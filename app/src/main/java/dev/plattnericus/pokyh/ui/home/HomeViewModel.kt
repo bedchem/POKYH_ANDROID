@@ -236,6 +236,12 @@ class HomeViewModel @Inject constructor(
         }
         // Votes from anyone else — browser or another phone — arrive through the same map.
         viewModelScope.launch { dishRatingsLive.updates.collect { } }
+        // So do comments: how many each dish has.
+        viewModelScope.launch {
+            dishRatingsLive.commentCounts.collect { counts ->
+                _state.update { s -> s.copy(mensaWeek = s.mensaWeek.map { day -> day.copy(dishes = day.dishes.map { counts.on(it) }) }) }
+            }
+        }
         // An offline session that just got its token back: the POKYH widgets can load for real.
         viewModelScope.launch {
             appState.session.map { it?.apiToken != null }.distinctUntilChanged().collect { hasToken ->
@@ -674,7 +680,7 @@ class HomeViewModel @Inject constructor(
             val date = runCatching { LocalDate.parse(dish.date.take(10)) }.getOrNull() ?: continue
             // What is eaten next: not on a day without school.
             if (date < today || dish.noSchool) continue
-            byDay.getOrPut(date) { mutableListOf() }.add(dish)
+            byDay.getOrPut(date) { mutableListOf() }.add(dishRatingsLive.commentCounts.value.on(dish))
         }
 
         return byDay.keys.map { date ->

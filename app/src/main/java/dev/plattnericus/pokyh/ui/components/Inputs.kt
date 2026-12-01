@@ -183,6 +183,7 @@ fun PokyhComposerField(
     submitDescription: String,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     PokyhTextField(
         value = value,
@@ -191,6 +192,7 @@ fun PokyhComposerField(
         placeholder = placeholder,
         singleLine = false,
         minLines = 1,
+        focusRequester = focusRequester,
         keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = { if (value.isNotBlank()) onSubmit() }),
         trailing = {

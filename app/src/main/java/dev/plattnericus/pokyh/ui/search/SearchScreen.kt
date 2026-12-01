@@ -1,6 +1,5 @@
 package dev.plattnericus.pokyh.ui.search
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -348,8 +347,8 @@ private fun ResultRow(title: String, subtitle: String?, tag: String?, icon: Imag
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.iconText),
     ) {
-        Box(Modifier.size(38.dp).background(tone?.fill ?: colors.nested, PokyhShapes.md), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tone?.ink ?: colors.textPrimary, modifier = Modifier.size(18.dp))
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tone?.ink ?: colors.textPrimary, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -306,7 +306,6 @@ internal fun MensaBlock(
         }
         val dishes = day.dishes.take(3)
         val lead = dishes.first()
-        val butter = PokyhDecorative.butter(colors.isDark)
         PokyhCard(padding = PokyhSpacing.sm) {
             Row(
                 Modifier.fillMaxWidth().rowPress { onOpen(lead) }.padding(8.dp),
@@ -317,19 +316,24 @@ internal fun MensaBlock(
                 if (!lead.imageUrl.isNullOrBlank()) {
                     AsyncImage(model = dev.plattnericus.pokyh.core.images.DishImages.url(lead.imageUrl, 384), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(96.dp))
                 } else {
-                    Box(Modifier.width(128.dp).aspectRatio(4f / 3f).clip(RoundedCornerShape(16.dp)).background(butter.fill), contentAlignment = Alignment.Center) {
-                        Icon(PokyhIcons.mensa, contentDescription = null, tint = butter.ink.copy(alpha = 0.6f), modifier = Modifier.size(30.dp))
-                    }
+                    dev.plattnericus.pokyh.ui.mensa.PixelPlate(size = dev.plattnericus.pokyh.ui.mensa.PlateSize.Plate, modifier = Modifier.width(96.dp))
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(lead.name, style = PokyhType.headline.bold(), color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (lead.extras.isNotEmpty()) {
-                        Text(lead.extras.joinToString(", "), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // What comes with it belongs to the name.
+                    Column {
+                        Text(lead.name, style = PokyhType.headline.bold(), color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (lead.extras.isNotEmpty()) {
+                            Text(lead.extras.joinToString(", "), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                    RatingRow(ratings[lead.id], ratingsLoading, ratingsUnavailable)
                     dietOf(lead)?.let { diet ->
                         val sage = PokyhDecorative.sage(colors.isDark)
                         Text(diet, style = PokyhType.caption.bold(), color = sage.ink, modifier = Modifier.clip(PokyhShapes.pill).background(sage.fill).padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                    dev.plattnericus.pokyh.ui.mensa.DishLine()
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RatingRow(ratings[lead.id], ratingsLoading, ratingsUnavailable)
+                        dev.plattnericus.pokyh.ui.mensa.CommentCount(lead.commentCount)
                     }
                 }
             }
@@ -342,16 +346,17 @@ internal fun MensaBlock(
                     if (!d.imageUrl.isNullOrBlank()) {
                         AsyncImage(model = dev.plattnericus.pokyh.core.images.DishImages.url(d.imageUrl, dev.plattnericus.pokyh.core.images.DishImages.PLATE), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(44.dp))
                     } else {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(butter.fill), contentAlignment = Alignment.Center) {
-                            Icon(PokyhIcons.mensa, contentDescription = null, tint = butter.ink.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
-                        }
+                        dev.plattnericus.pokyh.ui.mensa.PixelPlate(size = dev.plattnericus.pokyh.ui.mensa.PlateSize.Plate, modifier = Modifier.width(44.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         Text(d.name, style = PokyhType.callout.semibold(), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (d.extras.isNotEmpty()) {
                             Text(d.extras.joinToString(", "), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        RatingRow(ratings[d.id], ratingsLoading, ratingsUnavailable)
+                        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            RatingRow(ratings[d.id], ratingsLoading, ratingsUnavailable)
+                            dev.plattnericus.pokyh.ui.mensa.CommentCount(d.commentCount)
+                        }
                     }
                 }
             }
@@ -364,8 +369,10 @@ private fun RatingRow(rating: DishRatingsData?, loading: Boolean, unavailable: B
     val colors = PokyhTheme.colors
     val count = rating?.count ?: 0
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (count > 0 || loading) {
-            MiniStarsSlot(loading = loading && rating == null, average = rating?.average ?: 0.0, count = count, unknown = unavailable && rating == null, height = 14.dp)
+        if (count > 0) {
+            dev.plattnericus.pokyh.ui.mensa.AverageStars(rating?.average ?: 0.0, size = 14.dp)
+        } else if (loading) {
+            MiniStarsSlot(loading = rating == null, average = 0.0, count = 0, unknown = unavailable && rating == null, height = 14.dp)
         }
         if (count > 0) {
             Text(Fmt.fixed(rating!!.average, 1), style = PokyhType.footnote.semibold().monospacedDigits(), color = colors.textPrimary)

@@ -102,19 +102,27 @@ fun DishDetailScreen(
                                 if (dish.noSchool) NoSchoolChip()
                             }
                         }
-                        Text(
-                            dish.name,
-                            style = PokyhType.display.copy(fontSize = 34.sp, lineHeight = 36.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
-                            color = colors.textPrimary,
-                        )
-                        DishMetaLine(dish, ui.ratings, ui.ratingsUnavailable)
-                        if (dish.extras.isNotEmpty()) {
-                            Text(dish.extras.joinToString(", "), style = PokyhType.body, color = colors.textSecondary)
+                        // What comes with it belongs to the name.
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                dish.name,
+                                style = PokyhType.display.copy(fontSize = 34.sp, lineHeight = 36.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
+                                color = colors.textPrimary,
+                            )
+                            if (dish.extras.isNotEmpty()) {
+                                Text(dish.extras.joinToString(", "), style = PokyhType.body, color = colors.textSecondary)
+                            }
                         }
                         DietTags(dish.tags, Modifier.padding(top = 4.dp))
                         val price = dish.price
                         if (price != null && price > 0) {
                             TagChip(text = Fmt.fixed(price, 2) + " €", color = colors.textSecondary)
+                        }
+                        DishLine(Modifier.padding(vertical = 6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DishMetaLine(dish, ui.ratings, ui.ratingsUnavailable)
+                            // As many as stand below, as soon as they are there.
+                            CommentCount(if (ui.commentsLoading || !ui.canInteract) dish.commentCount else ui.comments.size)
                         }
                     }
 
@@ -151,10 +159,14 @@ fun DishDetailScreen(
                         onAdd = viewModel::addComment,
                         onDelete = viewModel::deleteComment,
                         onEdit = viewModel::editComment,
+                        onLike = viewModel::likeComment,
+                        onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
                         isAdmin = ui.isAdmin,
                         loading = ui.commentsLoading,
                         canWrite = ui.canInteract,
                         reportWhere = "https://pokyh.com/canteen/" + dish.id,
+                        shareText = dish.name,
+                        shareUrl = "https://www.pokyh.com/" + dev.plattnericus.pokyh.core.i18n.I18n.lang.value.code + "/canteen/dish/" + android.net.Uri.encode(dish.id) + "/",
                         modifier = Modifier.fadeIn(delayMillis = 160),
                     )
                 }

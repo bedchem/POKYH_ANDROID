@@ -37,41 +37,22 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
-import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 import androidx.compose.ui.graphics.toArgb
 
 /**
  * A dish served as pixel art — the web's `components/mensa/PixelPlate.tsx`: a glazed plate, lit
  * from the top left, with its shadow dithered onto the table. The dish photo fills the
- * well, cut to the plate's pixel edge (see [PHOTO_WELL]); without a photo a small pixel meal in the dish's style
- * stands in. Two sizes: [PlateSize.Table] for the next dish (between fork and knife, steam rising
+ * well, cut to the plate's pixel edge (see [PHOTO_WELL]); without a photo the plate is
+ * empty. Two sizes: [PlateSize.Table] for the next dish (between fork and knife, steam rising
  * in steps, the glaze glinting now and then) and [PlateSize.Plate] for the plan's rows.
  */
 enum class PlateSize { Table, Plate }
-
-/** Which pixel meal stands in for a dish without a photo. */
-enum class FoodStyle { Pasta, Salad, Meat, Fish }
-
-/** The web's `foodStyleOf(dishTone(dish))`. */
-fun foodStyleOf(dish: Dish): FoodStyle {
-    val c = "${dish.name} ${dish.tags.joinToString(" ")}".lowercase()
-    return when {
-        c.contains("salat") || c.contains("vegan") || c.contains("vegetar") -> FoodStyle.Salad
-        c.contains("suppe") || c.contains("pasta") || c.contains("nudel") -> FoodStyle.Pasta
-        c.contains("fisch") -> FoodStyle.Fish
-        else -> FoodStyle.Meat
-    }
-}
 
 private class Geometry(
     val w: Int, val h: Int, val cx: Double, val cy: Double,
@@ -137,22 +118,25 @@ private fun span(rows: MutableList<IntArray>, y0: Int, y1: Int, x0: Int, x1: Int
 
 private fun buildScene(g: Geometry, cutlery: Boolean): Scene {
     val plate = LayerBuilder()
+    // Widths grow with the plate, never thinner than a pixel: a thinner band would break up.
     val k = g.rOut / 28.5
+    val glaze = maxOf(2.6 * k, 1.6)
+    val shade = maxOf(2 * k, 1.2)
+    // Light and shade are crescents, running out to both sides instead of ending at an edge.
+    fun ramp(v: Double, from: Double, to: Double) = ((v - from) / (to - from)).coerceIn(0.0, 1.0)
     for (y in 0 until g.h) for (x in 0 until g.w) {
         val d = dist(x, y, g.cx, g.cy)
         if (d <= g.rOut) {
             val f = facing(g, x, y)
             when {
                 d > g.rRim -> when {
-                    d > g.rOut - 1 -> plate.add(if (f > 0.3) Tone.RimLo else Tone.Edge, x, y)
-                    f > 0.42 && d > g.rOut - 3.6 * k -> plate.add(Tone.RimHi, x, y)
-                    f < -0.38 -> plate.add(Tone.RimLo, x, y)
+                    d > g.rOut - 1 -> plate.add(Tone.Edge, x, y)
+                    d > g.rOut - 1 - glaze * ramp(f, 0.1, 0.65) -> plate.add(Tone.RimHi, x, y)
+                    d > g.rOut - 1 - (g.rOut - 1 - g.rRim) * ramp(-f, 0.05, 0.75) -> plate.add(Tone.RimLo, x, y)
                     else -> plate.add(Tone.Rim, x, y)
                 }
-                d > g.rRim - 1 -> plate.add(if (f > 0) Tone.RimLo else Tone.RimHi, x, y)
-                d <= g.rFood -> plate.add(Tone.Well, x, y)
-                d <= g.rFood + 1.5 * k && f < -0.2 -> plate.add(Tone.WellLo, x, y)
-                f > 0.3 && d > g.rRim - 3 * k -> plate.add(Tone.WellLo, x, y)
+                d > g.rRim - 1 -> plate.add(if (f < -0.72) Tone.RimHi else if (f < -0.3) Tone.Rim else Tone.RimLo, x, y)
+                d > g.rRim - 1 - shade * ramp(f, 0.0, 0.7) -> plate.add(Tone.WellLo, x, y)
                 else -> plate.add(Tone.Well, x, y)
             }
         } else if (dist(x, y, g.cx + g.shadow.first, g.cy + g.shadow.second) <= g.rOut) {
@@ -211,8 +195,6 @@ private fun sceneFor(size: PlateSize) = scenes.getOrPut(size) { buildScene(geome
  * the Mensa crawl with a plate per dish.
  */
 private val sceneImages = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
-private val mealImages = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
-
 private fun sceneImage(size: PlateSize, dark: Boolean, g: Geometry, scene: Scene, tones: PlateTones): ImageBitmap =
     sceneImages.getOrPut("$size-$dark") {
         val px = IntArray(g.w * g.h)
@@ -228,25 +210,6 @@ private fun sceneImage(size: PlateSize, dark: Boolean, g: Geometry, scene: Scene
         }
         Bitmap.createBitmap(px, g.w, g.h, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
-
-private fun inFood(g: Geometry, x: Int, y: Int) = dist(x, y, g.cx - g.boxX, g.cy - g.boxY) <= g.rFood
-
-/** The food's outline in whole pixels, so the photo keeps the plate's edge (the web's clip-path). */
-private class FoodShape(private val g: Geometry) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val n = g.boxN
-        val s = size.width / n
-        val path = Path()
-        for (y in 0 until n) {
-            var x0 = -1
-            var x1 = -1
-            for (x in 0 until n) if (inFood(g, x, y)) { if (x0 < 0) x0 = x; x1 = x }
-            if (x0 < 0) continue
-            path.addRect(androidx.compose.ui.geometry.Rect(x0 * s, y * s, (x1 + 1) * s, (y + 1) * s))
-        }
-        return Outline.Generic(path)
-    }
-}
 
 /** The well's outline in whole pixels, so the photo keeps the plate's pixel edge. */
 private class WellShape(private val g: Geometry) : Shape {
@@ -265,83 +228,6 @@ private class WellShape(private val g: Geometry) : Shape {
     }
 }
 
-private val FOOD_COLORS = mapOf(
-    FoodStyle.Pasta to (0xFFE9B54A to listOf(0xFFF6D27A, 0xFFC98F2A, 0xFFC2412D, 0xFF3F8F3A, 0xFFF6D27A)),
-    FoodStyle.Salad to (0xFF6FAE45 to listOf(0xFF3E7F2C, 0xFF9CCB62, 0xFFD9472F, 0xFFF2C744, 0xFF3E7F2C)),
-    FoodStyle.Meat to (0xFF9A5530 to listOf(0xFF7A3A1E, 0xFFB8703F, 0xFFE8C25A, 0xFF4F8F3A, 0xFF5E2614)),
-    FoodStyle.Fish to (0xFFEADBC2 to listOf(0xFFD6BF9B, 0xFFF4D43A, 0xFFF7F3EA, 0xFF4F8F3A, 0xFFC9A97E)),
-)
-
-/** The web's seeded random (FNV-1a seed, mulberry32 steps), so a dish always looks the same. */
-private class SeededRandom(seed: String) {
-    private var h: Int = 0x811C9DC5.toInt()
-    init {
-        for (ch in seed) h = (h xor ch.code) * 16777619
-    }
-    fun next(): Double {
-        h += 0x6d2b79f5
-        var t = h
-        t = (t xor (t ushr 15)) * (t or 1)
-        t = t xor (t + (t xor (t ushr 7)) * (t or 61))
-        return ((t xor (t ushr 14)).toLong() and 0xffffffffL).toDouble() / 4294967296.0
-    }
-}
-
-private val meals = object : android.util.LruCache<String, ImageBitmap>(64) {}
-
-/** The meal at one pixel per pixel: a heap of the base colour, spots, a white light, round. */
-private fun mealBitmap(g: Geometry, style: FoodStyle, seed: String): ImageBitmap {
-    val cacheKey = "${g.w}:$style:$seed"
-    meals.get(cacheKey)?.let { return it }
-    val rnd = SeededRandom(seed)
-    val (baseHex, spots) = FOOD_COLORS.getValue(style)
-    val n = g.boxN
-    val c = n / 2.0
-    val k = g.rFood / 19.5
-    val px = IntArray(n * n)
-    fun fill(x: Int, y: Int, w: Int, h: Int, color: Int) {
-        for (yy in maxOf(0, y) until minOf(n, y + h)) for (xx in maxOf(0, x) until minOf(n, x + w)) px[yy * n + xx] = color
-    }
-    val base = baseHex.toInt()
-    for (y in 0 until n) for (x in 0 until n) {
-        val r = hypot(x + 0.5 - c, y + 0.5 - c)
-        if (r <= g.rFood - (3 + rnd.next() * 2.5) * k) fill(x, y, 1, 1, base)
-    }
-    val count = ((if (style == FoodStyle.Pasta) 90 else 70) * k * k).roundToInt()
-    repeat(count) {
-        val a = rnd.next() * PI * 2
-        val r = sqrt(rnd.next()) * (g.rFood - 6 * k)
-        val x = Math.round(c + cos(a) * r).toInt()
-        val y = Math.round(c + sin(a) * r).toInt()
-        val color = spots[floor(rnd.next() * spots.size).toInt()].toInt()
-        if (style == FoodStyle.Pasta) {
-            val dir = if (rnd.next() > 0.5) 1 else -1
-            for (s in 0 until 3) fill(x + s, y + s * dir, 1, 1, color)
-        } else {
-            val w = if (rnd.next() > 0.5) 2 else 1
-            fill(x, y, w, if (rnd.next() > 0.6) 2 else 1, color)
-        }
-    }
-    val light = 0.22
-    for (y in 0 until n) for (x in 0 until n) {
-        val i = y * n + x
-        if (!inFood(g, x, y)) { px[i] = 0; continue }
-        val dx = x + 0.5 - c
-        val dy = y + 0.5 - c
-        val r = hypot(dx, dy)
-        if (r < g.rFood - 6 * k && r > g.rFood - 9 * k && (dx * LX + dy * LY) / (if (r == 0.0) 1.0 else r) > 0.5) {
-            val p = px[i]
-            val da = ((p ushr 24) and 0xff) / 255.0
-            val a = light + da * (1 - light)
-            fun ch(shift: Int) = ((255 * light + ((p ushr shift) and 0xff) * da * (1 - light)) / a).roundToInt().coerceIn(0, 255)
-            px[i] = ((a * 255).roundToInt() shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
-        }
-    }
-    val bmp = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).asImageBitmap()
-    meals.put(cacheKey, bmp)
-    return bmp
-}
-
 private class PlateTones(val map: Map<Tone, Color>, val steam: Color, val spark: Color)
 
 private val LightTones = PlateTones(
@@ -357,7 +243,7 @@ private val LightTones = PlateTones(
 
 private val DarkTones = PlateTones(
     mapOf(
-        Tone.Rim to Color(0xFF3E3E46), Tone.RimHi to Color(0xFF5B5B65), Tone.RimLo to Color(0xFF2D2D34), Tone.Edge to Color(0xFF1C1C21),
+        Tone.Rim to Color(0xFF3E3E46), Tone.RimHi to Color(0xFF5B5B65), Tone.RimLo to Color(0xFF2D2D34), Tone.Edge to Color(0xFF27272D),
         Tone.Well to Color(0xFF36363D), Tone.WellLo to Color(0xFF28282E), Tone.Shadow to Color(0, 0, 0, (0.45 * 255).toInt()),
         Tone.ShadowSoft to Color(0, 0, 0, (0.28 * 255).toInt()), Tone.Steel to Color(0xFFA9AEB7), Tone.SteelHi to Color(0xFFE6E8ED),
         Tone.SteelLo to Color(0xFF686E78),
@@ -377,23 +263,17 @@ private val SPARK_LATE = listOf(76 to 52)
 
 /**
  * A dish on its pixel plate, [size] wide as the space allows (the web's aspect ratio). [photo]
- * (when there is one) lies in the well; until it has loaded, and without one, the pixel meal
- * of [style] does. [empty]: the plate without a meal, the table laid while the menu loads.
+ * (when there is one) lies in the well; until it has loaded, and without one, the plate is empty.
  */
 @Composable
 fun PixelPlate(
-    style: FoodStyle,
-    seed: String,
     modifier: Modifier = Modifier,
     size: PlateSize = PlateSize.Table,
     photo: String? = null,
-    empty: Boolean = false,
 ) {
     val g = geometry(size)
     val scene = sceneFor(size)
     val tones = if (PokyhTheme.colors.isDark) DarkTones else LightTones
-    // Kept for the app's life: a list scrolled back and forth doesn't draw every meal again.
-    val meal = remember(size, style, seed) { mealImages.getOrPut("$size-$style-$seed") { mealBitmap(g, style, seed) } }
     val reduced = rememberReducedMotion()
     val table = size == PlateSize.Table
     // The steam and the glints run on their own clock, in steps as on the web (a tick every
@@ -427,7 +307,7 @@ fun PixelPlate(
             if (table) {
                 val t = clock
                 // Wisps: 2.8 s each, in 7 steps, rising from 2 px below to 5 px above, fading.
-                WISPS.forEachIndexed { w, pts ->
+                if (photoShown) WISPS.forEachIndexed { w, pts ->
                     val phase = ((t - w * 900L).mod(2800L)) / 2800.0
                     val step = floor(phase * 7) / 7
                     val alpha = when {
@@ -445,45 +325,25 @@ fun PixelPlate(
                 if (sparkOn(2600)) for ((x, y) in SPARK_LATE) px(x, y, tones.spark)
             }
         }
-        if (!empty) {
+        if (!photo.isNullOrBlank()) {
+            // The photo fills the well up to the step down from the rim, cut to its pixel edge.
             Box(
                 Modifier
-                    .offset(x = unit * g.boxX, y = unit * g.boxY)
-                    .size(unit * g.boxN)
-                    .clip(FoodShape(g)),
+                    .offset(x = unit * g.wellX, y = unit * g.wellY)
+                    .size(unit * g.wellN)
+                    .clip(WellShape(g)),
             ) {
-                if (!photoShown) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawImage(
-                            meal,
-                            srcOffset = IntOffset.Zero,
-                            srcSize = IntSize(g.boxN, g.boxN),
-                            dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()),
-                            filterQuality = FilterQuality.None,
-                        )
-                    }
-                }
-            }
-            if (!photo.isNullOrBlank()) {
-                // The photo fills the well up to the step down from the rim, cut to its pixel edge.
-                Box(
-                    Modifier
-                        .offset(x = unit * g.wellX, y = unit * g.wellY)
-                        .size(unit * g.wellN)
-                        .clip(WellShape(g)),
-                ) {
-                    AsyncImage(
-                        model = dev.plattnericus.pokyh.core.images.DishImages.url(photo, if (table) dev.plattnericus.pokyh.core.images.DishImages.TABLE else dev.plattnericus.pokyh.core.images.DishImages.PLATE),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        onSuccess = { photoShown = true },
-                        onError = { photoShown = false },
-                        modifier = Modifier
-                            .wrapContentSize(Alignment.TopStart, unbounded = true)
-                            .offset(x = unit * (g.cx - g.wellX - g.shot / 2).toFloat(), y = unit * (g.cy - g.wellY - g.shot / 2).toFloat())
-                            .requiredSize(unit * g.shot.toFloat()),
-                    )
-                }
+                AsyncImage(
+                    model = dev.plattnericus.pokyh.core.images.DishImages.url(photo, if (table) dev.plattnericus.pokyh.core.images.DishImages.TABLE else dev.plattnericus.pokyh.core.images.DishImages.PLATE),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { photoShown = true },
+                    onError = { photoShown = false },
+                    modifier = Modifier
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .offset(x = unit * (g.cx - g.wellX - g.shot / 2).toFloat(), y = unit * (g.cy - g.wellY - g.shot / 2).toFloat())
+                        .requiredSize(unit * g.shot.toFloat()),
+                )
             }
         }
     }

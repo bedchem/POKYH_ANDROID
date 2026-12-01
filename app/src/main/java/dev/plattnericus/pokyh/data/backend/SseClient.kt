@@ -4,6 +4,7 @@ import dev.plattnericus.pokyh.BuildConfig
 import dev.plattnericus.pokyh.data.model.ApiComment
 import dev.plattnericus.pokyh.data.model.ApiReminder
 import dev.plattnericus.pokyh.data.model.ApiTodo
+import dev.plattnericus.pokyh.data.model.DishCommentCounts
 import dev.plattnericus.pokyh.data.model.DishRatingEvent
 import dev.plattnericus.pokyh.data.model.DishRatingsResponse
 import dev.plattnericus.pokyh.data.network.Config
@@ -46,13 +47,17 @@ class SseClient @Inject constructor(
         connect(Config.Routes.sseReminders(classId), token) { json.decodeFromString(it) }
 
     fun sseReminderComments(reminderId: String, token: String): Flow<List<ApiComment>> =
-        connect(Config.Routes.sseReminderComments(reminderId), token) { json.decodeFromString(it) }
+        reconnecting { connect(Config.Routes.sseReminderComments(reminderId), token) { json.decodeFromString(it) } }
 
     fun sseDishRatings(dishId: String, token: String): Flow<DishRatingsResponse> =
         reconnecting { connect(Config.Routes.sseDishRatings(dishId), token) { json.decodeFromString(it) } }
 
     fun sseDishComments(dishId: String, token: String): Flow<List<ApiComment>> =
         reconnecting { connect(Config.Routes.sseDishComments(dishId), token) { json.decodeFromString(it) } }
+
+    /** How many comments the dishes of the own menu have, whenever that changes — web or app. */
+    fun sseDishCommentCounts(token: String): Flow<DishCommentCounts> =
+        reconnecting { connect(Config.Routes.sseDishCommentCounts, token) { json.decodeFromString(it) } }
 
     /** Ratings of every dish, whenever anyone votes — web or app. */
     fun sseAllDishRatings(token: String): Flow<DishRatingEvent> =

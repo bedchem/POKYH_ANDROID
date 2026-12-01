@@ -64,6 +64,11 @@ data class ApiComment(
     val stableUid: String,
     val username: String,
     val body: String,
+    /** How many gave it a heart (never who), and whether this account did; null from an older backend. */
+    val likes: Int? = null,
+    val liked: Boolean = false,
+    /** The comment it answers, if any; none from an older backend. */
+    val parentId: String? = null,
     val createdAt: String,
     val updatedAt: String? = null,
     /** Under a dish, signed in: the stars its author gave it (the backend matches them by account). */
@@ -123,6 +128,8 @@ data class DishDto(
     val name: JsonElement,
     /** What comes with it ("Gemüse / Salat", "Fruchtsalat"); none from an older backend. */
     val extras: List<String> = emptyList(),
+    /** How many comments it has; null from an older backend. */
+    val commentCount: Int? = null,
     /** Why the own school has no lessons on the day of the dish; null on a school day. */
     val noSchool: String? = null,
     val imageUrl: String? = null,
@@ -169,6 +176,26 @@ data class DishRatingsResponse(
     val myRating: Int? = null,
 )
 
+/**
+ * One event of `/sse/dish-comment-counts`: how many comments dishes have: every dish with
+ * comments on connect ([full]), then the one that changed.
+ */
+@Serializable
+data class DishCommentCounts(
+    val counts: Map<String, Int> = emptyMap(),
+    val full: Boolean = false,
+) {
+    /** With a later event taken in. */
+    fun plus(event: DishCommentCounts): DishCommentCounts =
+        if (event.full) event else copy(counts = counts + event.counts)
+
+    /** The dish with its count as it is now; as it came with the menu while none is known. */
+    fun on(dish: Dish): Dish {
+        val count = counts[dish.id] ?: if (full) 0 else return dish
+        return if (count == dish.commentCount) dish else dish.copy(commentCount = count)
+    }
+}
+
 /** One event of `/sse/dish-ratings`: a dish's ratings right after anyone voted on it. */
 @Serializable
 data class DishRatingEvent(
@@ -200,6 +227,7 @@ fun DishDto.toDomain(baseUrl: String): Dish {
         id = id,
         name = name.resolveLocalized(),
         extras = extras,
+        commentCount = commentCount,
         noSchool = noSchool != null,
         date = date,
         // The backend names its own pictures by path; a dish without one has "". The menu on

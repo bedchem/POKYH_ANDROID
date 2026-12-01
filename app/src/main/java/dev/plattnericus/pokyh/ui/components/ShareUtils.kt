@@ -124,6 +124,17 @@ fun shareFile(context: Context, fileName: String, mimeType: String, bytes: ByteA
     context.startActivity(Intent.createChooser(send, fileName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }.isSuccess
 
+/** The system's share sheet (WhatsApp, Telegram, mail, …) for a link, with a line about it. */
+fun shareLink(context: Context, text: String, url: String) {
+    runCatching {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "$text $url")
+        }
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 /**
  * Prints a PDF through Android's print dialog (a printer, or "Save as PDF"): the file is handed
  * over as it is. Returns false when the system has no print service to offer.

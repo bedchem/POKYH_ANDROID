@@ -215,7 +215,7 @@ private fun MensaPlan(
                         .clip(PokyhShapes.lg)
                         .clickable { onDishClick(served.id) },
                 ) {
-                    PixelPlate(style = foodStyleOf(served), seed = served.id, photo = served.imageUrl, modifier = Modifier.fillMaxWidth())
+                    PixelPlate(photo = served.imageUrl, modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -223,16 +223,23 @@ private fun MensaPlan(
                         Text(MensaSchedule.label(next.date), style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary)
                         if (next.noSchool) NoSchoolChip()
                     }
-                    Text(
-                        served.name,
-                        style = PokyhType.display.copy(fontSize = 32.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.045).em),
-                        color = colors.textPrimary,
-                    )
-                    if (served.extras.isNotEmpty()) {
-                        Text(served.extras.joinToString(", "), style = PokyhType.body.copy(fontSize = 17.sp, lineHeight = 28.sp), color = colors.textSecondary)
+                    // What comes with it belongs to the name.
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            served.name,
+                            style = PokyhType.display.copy(fontSize = 32.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.045).em),
+                            color = colors.textPrimary,
+                        )
+                        if (served.extras.isNotEmpty()) {
+                            Text(served.extras.joinToString(", "), style = PokyhType.body.copy(fontSize = 17.sp, lineHeight = 24.sp), color = colors.textSecondary)
+                        }
                     }
-                    RatingLine(ratings[served.id], loading = ratingsLoading, unknown = ratingsUnavailable)
                     DietTags(served.tags)
+                    DishLine(Modifier.padding(vertical = 4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RatingLine(ratings[served.id], loading = ratingsLoading, unknown = ratingsUnavailable)
+                        CommentCount(served.commentCount)
+                    }
                     KeyButton(text = t.rateAndComment, onClick = { onDishClick(served.id) }, modifier = Modifier.padding(top = 8.dp))
                     val others = next.dishes.filter { it != served }
                     if (others.isNotEmpty()) {
@@ -251,7 +258,7 @@ private fun MensaPlan(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    PixelPlate(style = foodStyleOf(d), seed = d.id, photo = d.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(36.dp))
+                                    PixelPlate(photo = d.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(36.dp))
                                     Text(d.name, style = PokyhType.subheadline.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -323,8 +330,8 @@ private fun PlanRow(
     val colors = PokyhTheme.colors
     val shape = dev.plattnericus.pokyh.ui.theme.SmoothCornerShape(40.dp)
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    // The web's plan row: a `.card` (surface, 24dp corners), 12dp in and 20dp on the right, the
-    // plate 72dp, 16dp to the day, the name at 17 bold and the rating.
+    // The web's plan row: a `.card` (surface, 24dp corners), 16dp in, the plate 84dp, 16dp to the
+    // day, the name at 17 bold with what comes with it, and under a line the rating and comments.
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -332,11 +339,11 @@ private fun PlanRow(
             .background(colors.card)
             .pressHighlight(interaction, shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 20.dp),
+            .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        PixelPlate(style = foodStyleOf(dish), seed = dish.id, photo = dish.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(72.dp))
+        PixelPlate(photo = dish.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(84.dp))
         Column(Modifier.weight(1f)) {
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -346,7 +353,7 @@ private fun PlanRow(
                 Text(dayLabel.replaceFirstChar { it.uppercase() }, style = PokyhType.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, maxLines = 1)
                 if (dish.noSchool) NoSchoolChip()
             }
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 dish.name,
                 style = PokyhType.headline.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.015).em),
@@ -355,7 +362,6 @@ private fun PlanRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (dish.extras.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
                 Text(
                     dish.extras.joinToString(", "),
                     style = PokyhType.footnote.copy(fontSize = 14.sp),
@@ -364,8 +370,11 @@ private fun PlanRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            RatingLine(rating, loading = ratingsLoading, unknown = ratingsUnavailable)
+            DishLine(Modifier.padding(vertical = 10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                RatingLine(rating, loading = ratingsLoading, unknown = ratingsUnavailable)
+                CommentCount(dish.commentCount)
+            }
         }
     }
 }
@@ -420,7 +429,12 @@ private fun RatingLine(rating: DishRatingsData?, loading: Boolean, unknown: Bool
     val count = rating?.count ?: 0
     // The web's `RatingLine`: 15dp stars, then 14sp in the second ink, 8dp apart.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MiniStarsSlot(loading = loading && rating == null, average = rating?.average ?: 0.0, count = count, unknown = unknown && rating == null)
+        // While they load or cannot be known, the slot says so; else the stars themselves.
+        if (rating == null && (loading || unknown)) {
+            MiniStarsSlot(loading = loading, average = 0.0, count = 0, unknown = unknown)
+        } else {
+            AverageStars(rating?.average ?: 0.0)
+        }
         if (count > 0) {
             val avg = Fmt.fixed(rating!!.average, 1)
             Text("$avg · ${if (count == 1) t.ratingOne else t.ratingMany(count)}", style = PokyhType.footnote.copy(fontSize = 14.sp).monospacedDigits(), color = colors.textSecondary)
@@ -438,7 +452,7 @@ private fun MensaLoading() {
         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
     ) {
         MensaIntro(Modifier.padding(bottom = 0.dp))
-        PixelPlate(style = FoodStyle.Pasta, seed = "loading", empty = true, modifier = Modifier.fillMaxWidth())
+        PixelPlate(modifier = Modifier.fillMaxWidth())
         SkeletonBlock(height = 16.dp, width = 96.dp)
         SkeletonBlock(height = 34.dp, width = 280.dp)
         SkeletonBlock(height = 20.dp, width = 176.dp)
@@ -446,7 +460,7 @@ private fun MensaLoading() {
         repeat(3) { i ->
             PokyhCard(padding = PokyhSpacing.md) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
-                    PixelPlate(style = FoodStyle.Pasta, seed = "loading-$i", empty = true, size = PlateSize.Plate, modifier = Modifier.width(72.dp))
+                    PixelPlate(size = PlateSize.Plate, modifier = Modifier.width(84.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                         SkeletonBlock(height = 12.dp, width = 96.dp)
                         SkeletonBlock(height = 18.dp, width = 200.dp)
@@ -514,14 +528,14 @@ private fun DishCard(
 /**
  * The dish photo as it is (the web's `Food`): POKYH's own photos are a plate from above on a
  * transparent ground, so it stands bare, whole and square, never cropped or framed. Without a
- * photo, or when it can't be loaded, the pixel plate serves the dish.
+ * photo, or when it can't be loaded, an empty pixel plate stands there.
  */
 @Composable
 fun DishPhoto(dish: Dish, modifier: Modifier = Modifier) {
     val url = dish.imageUrl
     var failed by remember(url) { mutableStateOf(false) }
     if (url.isNullOrBlank() || failed) {
-        PixelPlate(style = foodStyleOf(dish), seed = dish.id, modifier = modifier.fillMaxWidth())
+        PixelPlate(modifier = modifier.fillMaxWidth())
         return
     }
     coil3.compose.AsyncImage(

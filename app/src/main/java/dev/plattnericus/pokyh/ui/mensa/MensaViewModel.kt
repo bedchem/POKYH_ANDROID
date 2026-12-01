@@ -13,6 +13,8 @@ import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.data.model.MenuBreak
 import dev.plattnericus.pokyh.state.AppState
+import dev.plattnericus.pokyh.ui.components.CommentOutcome
+import dev.plattnericus.pokyh.ui.components.PENDING_COMMENT_PREFIX
 import dev.plattnericus.pokyh.ui.components.CommentUiItem
 import javax.inject.Inject
 import kotlin.time.Clock
@@ -139,6 +141,12 @@ class MensaViewModel @Inject constructor(
     private val imagePrefetcher: dev.plattnericus.pokyh.core.images.ImagePrefetcher,
 ) : ViewModel() {
 
+    /** The days with every dish's comments as many as they are now. */
+    private fun counted(groups: List<MensaSchedule.DayGroup>): List<MensaSchedule.DayGroup> {
+        val counts = dishRatingsLive.commentCounts.value
+        return groups.map { g -> g.copy(dishes = g.dishes.map { counts.on(it) }) }
+    }
+
     /** The photos load as soon as the menu is in, not one by one as the plates scroll into view. */
     private fun preload(groups: List<MensaSchedule.DayGroup>) {
         val photos = groups.flatMap { g -> g.dishes }.mapNotNull { it.imageUrl }
@@ -182,7 +190,7 @@ class MensaViewModel @Inject constructor(
                     if (state.groups.isNotEmpty()) {
                         state
                     } else {
-                        state.copy(groups = MensaSchedule.days(cached), loading = false, ratings = state.ratings).also { preload(it.groups) }
+                        state.copy(groups = counted(MensaSchedule.days(cached)), loading = false, ratings = state.ratings).also { preload(it.groups) }
                     }
                 }
                 seedRatingsFromCache(cached.map { it.id })
@@ -208,6 +216,10 @@ class MensaViewModel @Inject constructor(
         }
         // Votes from anyone else — browser or another phone — arrive through the same map.
         viewModelScope.launch { dishRatingsLive.updates.collect { } }
+        // So do comments: how many each dish has.
+        viewModelScope.launch {
+            dishRatingsLive.commentCounts.collect { _ui.update { it.copy(groups = counted(it.groups)) } }
+        }
         // Ratings need a backend token. On a cold start the session often resolves *after* the
         // dishes do, so fetching once on load would leave the stars permanently empty.
         viewModelScope.launch {
@@ -225,7 +237,7 @@ class MensaViewModel @Inject constructor(
             _ui.update { it.copy(loading = it.groups.isEmpty(), error = null) }
             runCatching { backendClient.dishes() }
                 .onSuccess { dishes ->
-                    _ui.update { it.copy(loading = false, error = null, groups = MensaSchedule.days(dishes)) }
+                    _ui.update { it.copy(loading = false, error = null, groups = counted(MensaSchedule.days(dishes))) }
                     preload(_ui.value.groups)
                     loadRatings(dishes.map { it.id })
                 }
@@ -478,10 +490,10 @@ class DishDetailViewModel @Inject constructor(
      * without touching anything real, and so the refetch (which brings the server's own id)
      * doesn't leave a duplicate behind.
      */
-    fun addComment(body: String, done: (Boolean) -> Unit) {
-        if (appState.session.value?.apiToken == null) return done(false)
+    fun addComment(body: String, parentId: String?, done: (CommentOutcome) -> Unit) {
+        if (appState.session.value?.apiToken == null) return done(CommentOutcome.Failed)
         val trimmed = body.trim()
-        if (trimmed.isEmpty()) return done(false)
+        if (trimmed.isEmpty()) return done(CommentOutcome.Failed)
 
         val pendingId = PENDING_COMMENT_PREFIX + Clock.System.now().toEpochMilliseconds()
         val pending = CommentUiItem(
@@ -489,13 +501,14 @@ class DishDetailViewModel @Inject constructor(
             authorId = currentUserId,
             authorName = appState.session.value?.username.orEmpty(),
             body = trimmed,
+            parentId = parentId,
             createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
         )
         _ui.update { it.copy(comments = it.comments + pending) }
 
         viewModelScope.launch {
-            val posted = runCatching { appState.withFreshApiToken { t -> backendClient.createDishComment(dishId, trimmed, t) } }
-            done(posted.isSuccess)
+            val posted = runCatching { appState.withFreshApiToken { t -> backendClient.createDishComment(dishId, trimmed, parentId, t) } }
+            done(CommentOutcome.of(posted))
             if (posted.isFailure) {
                 _ui.update { it.copy(comments = it.comments.filterNot { c -> c.id == pendingId }) }
                 return@launch
@@ -513,17 +526,32 @@ class DishDetailViewModel @Inject constructor(
         }
     }
 
-    fun editComment(item: CommentUiItem, body: String, done: (Boolean) -> Unit) {
-        if (appState.session.value?.apiToken == null) return done(false)
+    fun editComment(item: CommentUiItem, body: String, done: (CommentOutcome) -> Unit) {
+        if (appState.session.value?.apiToken == null) return done(CommentOutcome.Failed)
         viewModelScope.launch {
-            val ok = runCatching { appState.withFreshApiToken { t -> backendClient.updateDishComment(dishId, item.id, body, t) } }.isSuccess
-            done(ok)
-            if (ok) {
+            val saved = runCatching { appState.withFreshApiToken { t -> backendClient.updateDishComment(dishId, item.id, body, t) } }
+            done(CommentOutcome.of(saved))
+            if (saved.isSuccess) {
                 runCatching { appState.withFreshApiToken { t -> backendClient.dishComments(dishId, t) } }
                     .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
             }
         }
     }
+
+    /** A heart for a comment, shown at once and put back when the backend did not take it. */
+    fun likeComment(item: CommentUiItem, liked: Boolean) {
+        if (appState.session.value?.apiToken == null) return
+        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.copy(likes = value.likes, liked = value.liked) else c }) }
+        show(item.withHeart(liked))
+        viewModelScope.launch {
+            val ok = runCatching { appState.withFreshApiToken { t -> backendClient.likeDishComment(dishId, item.id, liked, t) } }.isSuccess
+            if (!ok) show(item)
+        }
+    }
+
+    /** Reports a comment to the moderators and says how it went. */
+    suspend fun reportComment(item: CommentUiItem, category: String, reason: String): CommentOutcome =
+        CommentOutcome.of(runCatching { appState.withFreshApiToken { t -> backendClient.reportDishComment(dishId, item.id, category, reason, t) } })
 
     fun deleteComment(item: CommentUiItem) {
         if (appState.session.value?.apiToken == null) return
@@ -543,9 +571,6 @@ class DishDetailViewModel @Inject constructor(
     }
 }
 
-/** Id prefix for a comment that exists only locally until the server confirms it. */
-private const val PENDING_COMMENT_PREFIX = "pending-"
-
 /** Map key for an optimistic vote when the session has no stable user id to key it by. */
 private const val LOCAL_VOTE_KEY = "__local__"
 
@@ -554,6 +579,9 @@ private fun ApiComment.toUi(): CommentUiItem = CommentUiItem(
     authorId = stableUid,
     authorName = username,
     body = body,
+    parentId = parentId,
+    likes = likes,
+    liked = liked,
     createdAtEpochMs = parseEpochMs(createdAt) ?: 0L,
     editedAtEpochMs = updatedAt?.takeIf { it != createdAt }?.let(::parseEpochMs),
     stars = stars,

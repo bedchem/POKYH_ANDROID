@@ -58,6 +58,24 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="api.pokyh.com" android:pathPrefix="/l/" />
             </intent-filter>
+            <!-- A shared comment's link on the website: its dish or reminder opens in the app
+                 (core/notifications/SharedLink.kt). The website's /.well-known/assetlinks.json
+                 (pokyh-frontend, public/) lets Android open it here without asking; it has to be
+                 online before a version with this is released. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/de/canteen/dish/" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/de/mensa/dish/" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/de/reminders" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/it/canteen/dish/" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/it/mensa/dish/" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/it/reminders" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/en/canteen/dish/" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/en/mensa/dish/" />
+                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/en/reminders" />
+            </intent-filter>
             <!-- The QR code as it is today, "POKYH-LOGIN:<code>": camera apps read it as a link
                  of the scheme pokyh-login and offer to open it — with this, in POKYH. Android
                  matches schemes case-sensitively, and cameras pass it on as written or lowercased,

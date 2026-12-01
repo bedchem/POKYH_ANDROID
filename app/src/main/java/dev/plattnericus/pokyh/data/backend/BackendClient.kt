@@ -405,8 +405,11 @@ class BackendClient @Inject constructor(
     suspend fun reminderComments(classId: String, reminderId: String, token: String): List<ApiComment> =
         decode(request(Config.Routes.reminders(classId) + "/" + reminderId + "/comments", token = token))
 
-    suspend fun createReminderComment(classId: String, reminderId: String, body: String, token: String): ApiComment {
-        val payload = buildJsonObject { put("body", body) }
+    suspend fun createReminderComment(classId: String, reminderId: String, body: String, parentId: String?, token: String): ApiComment {
+        val payload = buildJsonObject {
+            put("body", body)
+            if (parentId != null) put("parentId", parentId)
+        }
         return decode(
             request(
                 Config.Routes.reminders(classId) + "/" + reminderId + "/comments",
@@ -427,6 +430,26 @@ class BackendClient @Inject constructor(
             ),
         )
 
+    /** Gives a comment a heart, or takes it back. */
+    suspend fun likeReminderComment(classId: String, reminderId: String, commentId: String, liked: Boolean, token: String) {
+        request(
+            Config.Routes.reminders(classId) + "/" + reminderId + "/comments/" + commentId + "/like",
+            method = "PUT",
+            token = token,
+            jsonBody = buildJsonObject { put("liked", liked) }.toString(),
+        )
+    }
+
+    /** Reports a comment to the school's moderators. */
+    suspend fun reportReminderComment(classId: String, reminderId: String, commentId: String, category: String, reason: String, token: String) {
+        request(
+            Config.Routes.reminders(classId) + "/" + reminderId + "/comments/" + commentId + "/report",
+            method = "POST",
+            token = token,
+            jsonBody = buildJsonObject { put("category", category); put("reason", reason) }.toString(),
+        )
+    }
+
     suspend fun deleteReminderComment(classId: String, reminderId: String, commentId: String, token: String) {
         request(
             Config.Routes.reminders(classId) + "/" + reminderId + "/comments/" + commentId,
@@ -440,8 +463,11 @@ class BackendClient @Inject constructor(
     suspend fun dishComments(dishId: String, token: String): List<ApiComment> =
         decode(request(Config.Routes.dishComments + "/" + dishId.urlEncoded(), token = token))
 
-    suspend fun createDishComment(dishId: String, body: String, token: String): ApiComment {
-        val payload = buildJsonObject { put("body", body) }
+    suspend fun createDishComment(dishId: String, body: String, parentId: String?, token: String): ApiComment {
+        val payload = buildJsonObject {
+            put("body", body)
+            if (parentId != null) put("parentId", parentId)
+        }
         return decode(
             request(
                 Config.Routes.dishComments + "/" + dishId.urlEncoded(),
@@ -461,6 +487,26 @@ class BackendClient @Inject constructor(
                 jsonBody = buildJsonObject { put("body", body) }.toString(),
             ),
         )
+
+    /** Gives a comment a heart, or takes it back. */
+    suspend fun likeDishComment(dishId: String, commentId: String, liked: Boolean, token: String) {
+        request(
+            Config.Routes.dishComments + "/" + dishId.urlEncoded() + "/" + commentId + "/like",
+            method = "PUT",
+            token = token,
+            jsonBody = buildJsonObject { put("liked", liked) }.toString(),
+        )
+    }
+
+    /** Reports a comment to the school's moderators. */
+    suspend fun reportDishComment(dishId: String, commentId: String, category: String, reason: String, token: String) {
+        request(
+            Config.Routes.dishComments + "/" + dishId.urlEncoded() + "/" + commentId + "/report",
+            method = "POST",
+            token = token,
+            jsonBody = buildJsonObject { put("category", category); put("reason", reason) }.toString(),
+        )
+    }
 
     suspend fun deleteDishComment(dishId: String, commentId: String, token: String) {
         request(Config.Routes.dishComments + "/" + dishId.urlEncoded() + "/" + commentId, method = "DELETE", token = token)

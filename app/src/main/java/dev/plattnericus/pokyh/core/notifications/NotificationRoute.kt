@@ -31,6 +31,11 @@ object NotificationRoute {
         _pending.value = route
     }
 
+    /** Asks the shell to go to [route], as a tapped notification does. */
+    fun open(route: String) {
+        _pending.value = route
+    }
+
     /** The shell went to [route]. */
     fun consumed(route: String) {
         _pending.compareAndSet(route, null)

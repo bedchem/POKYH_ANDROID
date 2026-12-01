@@ -11,7 +11,9 @@ import dev.plattnericus.pokyh.data.model.ApiReminder
 import dev.plattnericus.pokyh.data.model.BackendStatus
 import dev.plattnericus.pokyh.data.model.UserSession
 import dev.plattnericus.pokyh.state.AppState
+import dev.plattnericus.pokyh.ui.components.CommentOutcome
 import dev.plattnericus.pokyh.ui.components.CommentUiItem
+import dev.plattnericus.pokyh.ui.components.PENDING_COMMENT_PREFIX
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -123,27 +125,64 @@ class ReminderDetailViewModel @Inject constructor(
         }
     }
 
-    fun addComment(body: String, done: (Boolean) -> Unit) {
+    fun addComment(body: String, parentId: String?, done: (CommentOutcome) -> Unit) {
         val s = appState.session.value
         val token = s?.apiToken
         val classId = s?.classId
-        if (token == null || classId == null || body.isBlank()) return done(false)
+        if (token == null || classId == null || body.isBlank()) return done(CommentOutcome.Failed)
+        // Shown at once; taken back when the backend did not take it.
+        val now = System.currentTimeMillis()
+        val pending = CommentUiItem(
+            id = PENDING_COMMENT_PREFIX + now,
+            authorId = _ui.value.currentUserId,
+            authorName = s?.username.orEmpty(),
+            body = body,
+            parentId = parentId,
+            createdAtEpochMs = now,
+        )
+        _ui.update { it.copy(comments = it.comments + pending) }
         viewModelScope.launch {
-            val ok = runCatching { backendClient.createReminderComment(classId, reminderId, body, token) }.isSuccess
-            done(ok)
-            if (ok) loadComments(classId, token)
+            val posted = runCatching { backendClient.createReminderComment(classId, reminderId, body, parentId, token) }
+            done(CommentOutcome.of(posted))
+            val real = posted.getOrNull()?.toCommentUiItem()
+            _ui.update { state ->
+                val others = state.comments.filterNot { c -> c.id == pending.id }
+                state.copy(comments = if (real == null || others.any { c -> c.id == real.id }) others else others + real)
+            }
+            if (posted.isSuccess) loadComments(classId, token)
         }
     }
 
-    fun editComment(comment: CommentUiItem, body: String, done: (Boolean) -> Unit) {
+    /** A heart for a comment, shown at once and put back when the backend did not take it. */
+    fun likeComment(item: CommentUiItem, liked: Boolean) {
+        val s = appState.session.value ?: return
+        val token = s.apiToken ?: return
+        val classId = s.classId ?: return
+        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.copy(likes = value.likes, liked = value.liked) else c }) }
+        show(item.withHeart(liked))
+        viewModelScope.launch {
+            val ok = runCatching { backendClient.likeReminderComment(classId, reminderId, item.id, liked, token) }.isSuccess
+            if (!ok) show(item)
+        }
+    }
+
+    /** Reports a comment to the moderators and says how it went. */
+    suspend fun reportComment(comment: CommentUiItem, category: String, reason: String): CommentOutcome {
+        val s = appState.session.value
+        val token = s?.apiToken ?: return CommentOutcome.Failed
+        val classId = s.classId ?: return CommentOutcome.Failed
+        return CommentOutcome.of(runCatching { backendClient.reportReminderComment(classId, reminderId, comment.id, category, reason, token) })
+    }
+
+    fun editComment(comment: CommentUiItem, body: String, done: (CommentOutcome) -> Unit) {
         val s = appState.session.value
         val token = s?.apiToken
         val classId = s?.classId
-        if (token == null || classId == null) return done(false)
+        if (token == null || classId == null) return done(CommentOutcome.Failed)
         viewModelScope.launch {
-            val ok = runCatching { backendClient.updateReminderComment(classId, reminderId, comment.id, body, token) }.isSuccess
-            done(ok)
-            if (ok) loadComments(classId, token)
+            val saved = runCatching { backendClient.updateReminderComment(classId, reminderId, comment.id, body, token) }
+            done(CommentOutcome.of(saved))
+            if (saved.isSuccess) loadComments(classId, token)
         }
     }
 
@@ -181,9 +220,11 @@ class ReminderDetailViewModel @Inject constructor(
         val token = s.apiToken ?: return
         val classId = s.classId ?: return
         // Optimistic removal so the UI doesn't wait on the round-trip.
+        val before = _ui.value.comments
         _ui.update { it.copy(comments = it.comments.filterNot { c -> c.id == comment.id }) }
         viewModelScope.launch {
-            runCatching { backendClient.deleteReminderComment(classId, reminderId, comment.id, token) }
+            val deleted = runCatching { backendClient.deleteReminderComment(classId, reminderId, comment.id, token) }
+            if (deleted.isFailure) _ui.update { it.copy(comments = before) }
             loadComments(classId, token)
         }
     }
@@ -193,6 +234,9 @@ class ReminderDetailViewModel @Inject constructor(
         authorId = stableUid,
         authorName = username,
         body = body,
+        parentId = parentId,
+        likes = likes,
+        liked = liked,
         createdAtEpochMs = (parseRemindAt(createdAt) ?: java.time.Instant.EPOCH).toEpochMilli(),
         editedAtEpochMs = updatedAt?.takeIf { it != createdAt }?.let { parseRemindAt(it)?.toEpochMilli() },
     )

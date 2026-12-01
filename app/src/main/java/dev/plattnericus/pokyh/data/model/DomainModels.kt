@@ -326,6 +326,8 @@ data class Dish(
     var id: String,
     var name: String,
     var extras: List<String> = emptyList(),
+    /** How many comments it has; null when unknown. */
+    var commentCount: Int? = null,
     /** The own school has no lessons on the day of the dish. */
     var noSchool: Boolean = false,
     var date: String,

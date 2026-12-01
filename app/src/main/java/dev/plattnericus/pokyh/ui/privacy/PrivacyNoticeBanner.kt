@@ -9,15 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalUriHandler
@@ -96,14 +90,6 @@ private fun PrivacyNoticeBanner(notice: PrivacyNoticePrompt, onAcknowledge: susp
         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(Brand.accent.copy(alpha = 0.14f), PokyhShapes.sm),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Shield, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(17.dp))
-            }
             Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
                 Text(title, style = PokyhType.headline, color = PokyhTheme.colors.textPrimary)
                 Text(message, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary)

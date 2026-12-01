@@ -50,6 +50,7 @@ object PokyhIcons {
 
     /** The caret on a menu trigger — rotates 180° when the menu is open. */
     val expandMenu = Ph.CaretDown
+    val collapseMenu = Ph.CaretUp
     val close = Ph.X
     val add = Ph.Plus
     val more = Ph.DotsThreeVertical
@@ -131,6 +132,10 @@ object PokyhIcons {
     val edit = Ph.PencilSimple
     /** Reporting someone else's comment. */
     val report = Ph.Flag
+    val reply = Ph.ArrowBendUpLeft
+    val heart = Ph.Heart
+    val heartFilled = Ph.HeartFill
+    val comment = Ph.ChatCircle
     val privacy = Ph.HandPalm
     val security = Ph.ShieldCheck
     val shield = Ph.Shield

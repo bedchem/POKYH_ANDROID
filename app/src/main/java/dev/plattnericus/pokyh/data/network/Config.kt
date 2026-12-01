@@ -126,5 +126,6 @@ object Config {
         fun sseDishRatings(dishId: String): String = "/sse/dish-ratings/$dishId"
         const val sseAllDishRatings = "/sse/dish-ratings"
         fun sseDishComments(dishId: String): String = "/sse/dish-comments/$dishId"
+        const val sseDishCommentCounts = "/sse/dish-comment-counts"
     }
 }

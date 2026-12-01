@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.backend
 
+import dev.plattnericus.pokyh.data.model.DishCommentCounts
 import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.state.AppState
 import javax.inject.Inject
@@ -10,12 +11,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 
 /**
  * Live ratings of every dish, from anyone on any platform.
@@ -42,4 +46,12 @@ class DishRatingsLive @Inject constructor(
         .map { event -> event.dishId to DishRatingsData(event.ratings, event.myRating) }
         .onEach { (dishId, data) -> backendClient.publishRating(dishId, data) }
         .shareIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L))
+
+    /** How many comments each dish has, live, for the Mensa list and the Home menu. */
+    val commentCounts: StateFlow<DishCommentCounts> = appState.session
+        .map { it?.apiToken }
+        .distinctUntilChanged()
+        .flatMapLatest { token -> if (token == null) emptyFlow() else sseClient.sseDishCommentCounts(token) }
+        .scan(DishCommentCounts()) { known, event -> known.plus(event) }
+        .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L), DishCommentCounts())
 }

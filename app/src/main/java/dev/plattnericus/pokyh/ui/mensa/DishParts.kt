@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +92,7 @@ internal fun dishDayLabel(dish: Dish): String {
     }
 }
 
-/** Under the name: ★ 4,2 (12) · 650 kcal. */
+/** Under the name: ★ 4,2 (12). */
 @Composable
 internal fun DishMetaLine(dish: Dish, ratings: DishRatingsData, unknown: Boolean) {
     val colors = PokyhTheme.colors
@@ -102,10 +104,6 @@ internal fun DishMetaLine(dish: Dish, ratings: DishRatingsData, unknown: Boolean
             color = colors.textPrimary,
         )
         Text("(${if (unknown) "–" else ratings.count})", style = PokyhType.callout, color = colors.textSecondary)
-        dish.calories?.let {
-            Text("·", style = PokyhType.callout, color = colors.textSecondary)
-            Text("${it.toInt()} kcal", style = PokyhType.callout, color = colors.textSecondary)
-        }
     }
 }
 
@@ -229,6 +227,46 @@ private fun NutrientTile(value: String, label: String, dot: Color?, modifier: Mo
             if (dot != null) Box(Modifier.size(8.dp).clip(PokyhShapes.pill).background(dot))
             Text(label, style = PokyhType.caption2, color = colors.textSecondary, maxLines = 1)
         }
+    }
+}
+
+/** A fine line between a dish and what others think of it (the web's `DishLine`). */
+@Composable
+internal fun DishLine(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(1.dp).background(PokyhTheme.colors.line))
+}
+
+/** Five stars, the last one filled as far as the average goes (the web's `Stars`). */
+@Composable
+internal fun AverageStars(value: Double, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 15.dp) {
+    val empty = PokyhTheme.colors.textPrimary.copy(alpha = 0.15f)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        repeat(5) { i ->
+            val fill = (value - i).coerceIn(0.0, 1.0).toFloat()
+            Box(Modifier.size(size)) {
+                Icon(PokyhIcons.starFilled, contentDescription = null, tint = empty, modifier = Modifier.size(size))
+                Icon(
+                    PokyhIcons.starFilled,
+                    contentDescription = null,
+                    tint = Brand.star,
+                    modifier = Modifier.size(size).drawWithContent {
+                        clipRect(right = this.size.width * fill) { this@drawWithContent.drawContent() }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** How many comments a dish has, under its stars; nothing while that is unknown (the web's `CommentCount`). */
+@Composable
+internal fun CommentCount(count: Int?, modifier: Modifier = Modifier) {
+    if (count == null) return
+    val colors = PokyhTheme.colors
+    val t = strings().mensa
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(PokyhIcons.comment, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(15.dp))
+        Text(if (count == 0) t.commentNone else if (count == 1) t.commentOne else t.commentMany(count), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1)
     }
 }
 

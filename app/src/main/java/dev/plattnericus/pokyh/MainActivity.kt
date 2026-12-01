@@ -52,6 +52,8 @@ class MainActivity : FragmentActivity() {
         dev.plattnericus.pokyh.core.notifications.NotificationRoute.offer(intent)
         // The website's sign-in code, read with the phone's own camera.
         dev.plattnericus.pokyh.ui.settings.WebSignInLink.offer(intent)
+        // A shared comment's link.
+        dev.plattnericus.pokyh.core.notifications.SharedLink.offer(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +65,8 @@ class MainActivity : FragmentActivity() {
             dev.plattnericus.pokyh.core.notifications.NotificationRoute.offer(intent)
             // Opened by the website's sign-in code: confirmed once the app is unlocked.
             dev.plattnericus.pokyh.ui.settings.WebSignInLink.offer(intent)
+            // Opened by a shared comment's link: its screen opens once the app is unlocked.
+            dev.plattnericus.pokyh.core.notifications.SharedLink.offer(intent)
         }
 
         // Now actually wired up (AndroidManifest.xml launches into Theme.Pokyh.Splash, which

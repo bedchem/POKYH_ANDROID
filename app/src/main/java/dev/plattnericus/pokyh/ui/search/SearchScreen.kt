@@ -183,7 +183,7 @@ class SearchViewModel @Inject constructor(
                 val today = java.time.LocalDate.now().toString()
                 backendClient.dishes().filter { it.date.take(10) >= today }.map { d ->
                     val date = d.date.take(10).replace("-", "").toIntOrNull() ?: 0
-                    ContentDoc("dish:${d.id}", Source.Dish, d.name, day(date, "EEEE d. MMM"), "${d.category} ${d.tags.joinToString(" ")}", route = PokyhDestinations.dishDetail(d.id))
+                    ContentDoc("dish:${d.id}", Source.Dish, d.name, day(date, "EEEE d. MMM"), (d.tags + d.extras).joinToString(" "), route = PokyhDestinations.dishDetail(d.id))
                 }
             }
         }

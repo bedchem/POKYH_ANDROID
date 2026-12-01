@@ -121,9 +121,11 @@ data class DishDto(
     val id: String,
     val internalId: String? = null,
     val name: JsonElement,
-    val description: JsonElement? = null,
+    /** What comes with it ("Gemüse / Salat", "Fruchtsalat"); none from an older backend. */
+    val extras: List<String> = emptyList(),
+    /** Why the own school has no lessons on the day of the dish; null on a school day. */
+    val noSchool: String? = null,
     val imageUrl: String? = null,
-    val category: String = "",
     val tags: List<String> = emptyList(),
     val prepTime: Int = 0,
     val calories: Double? = null,
@@ -157,6 +159,8 @@ data class MenuBreak(
 @Serializable
 data class MenuBody(
     val dishes: List<DishDto> = emptyList(),
+    /** The plan's dishes of the days without school, sent apart; none from an older backend. */
+    val offDishes: List<DishDto> = emptyList(),
 )
 
 @Serializable
@@ -174,7 +178,7 @@ data class DishRatingEvent(
 )
 
 /**
- * `name`/`description` are a plain string OR an object with de/it/en on the wire.
+ * `name` is a plain string OR an object with de/it/en on the wire.
  * Tries a direct string first, then the language in use, then de -> it -> en from the object
  * (web lib/mensa.ts `localized`), else empty string.
  */
@@ -195,8 +199,8 @@ fun DishDto.toDomain(baseUrl: String): Dish {
     return Dish(
         id = id,
         name = name.resolveLocalized(),
-        description = description?.resolveLocalized(),
-        category = category,
+        extras = extras,
+        noSchool = noSchool != null,
         date = date,
         // The backend names its own pictures by path; a dish without one has "". The menu on
         // disk is mapped here too when read back, so payloads saved before still load.

@@ -323,6 +323,9 @@ internal fun MensaBlock(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(lead.name, style = PokyhType.headline.bold(), color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (lead.extras.isNotEmpty()) {
+                        Text(lead.extras.joinToString(", "), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     RatingRow(ratings[lead.id], ratingsLoading, ratingsUnavailable)
                     dietOf(lead)?.let { diet ->
                         val sage = PokyhDecorative.sage(colors.isDark)
@@ -345,6 +348,9 @@ internal fun MensaBlock(
                     }
                     Column(Modifier.weight(1f)) {
                         Text(d.name, style = PokyhType.callout.semibold(), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (d.extras.isNotEmpty()) {
+                            Text(d.extras.joinToString(", "), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         RatingRow(ratings[d.id], ratingsLoading, ratingsUnavailable)
                     }
                 }

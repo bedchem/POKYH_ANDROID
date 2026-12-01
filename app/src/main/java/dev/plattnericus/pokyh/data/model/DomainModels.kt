@@ -325,8 +325,9 @@ enum class MessageFolder(val rawValue: String) {
 data class Dish(
     var id: String,
     var name: String,
-    var description: String? = null,
-    var category: String,
+    var extras: List<String> = emptyList(),
+    /** The own school has no lessons on the day of the dish. */
+    var noSchool: Boolean = false,
     var date: String,
     var imageUrl: String? = null,
     var price: Double? = null,

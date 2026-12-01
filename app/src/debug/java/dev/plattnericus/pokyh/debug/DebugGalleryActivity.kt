@@ -81,7 +81,7 @@ private fun entry(date: Int, subject: String, start: Int, end: Int, exam: Boolea
 )
 
 private fun dish(id: String, name: String, tags: List<String> = emptyList()) =
-    Dish(id = id, name = name, category = "Hauptgericht", date = java.time.LocalDate.now().toString(), allergens = emptyList(), tags = tags)
+    Dish(id = id, name = name, date = java.time.LocalDate.now().toString(), allergens = emptyList(), tags = tags)
 
 @androidx.compose.runtime.Composable
 private fun Gallery() {

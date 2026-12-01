@@ -183,7 +183,8 @@ private fun MensaPlan(
 ) {
     val t = strings().mensa
     val colors = PokyhTheme.colors
-    val next = groups.first()
+    // Served large is the next dish of a school day; the plan below has them all.
+    val next = groups.firstOrNull { !it.noSchool } ?: groups.first()
     val served = leadDish(next.dishes) ?: return
     val today = todayLocalDate()
     val thisWeek = weekIndex(today)
@@ -218,17 +219,20 @@ private fun MensaPlan(
                 }
                 Spacer(Modifier.height(32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(MensaSchedule.label(next.date), style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(MensaSchedule.label(next.date), style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary)
+                        if (next.noSchool) NoSchoolChip()
+                    }
                     Text(
                         served.name,
                         style = PokyhType.display.copy(fontSize = 32.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.045).em),
                         color = colors.textPrimary,
                     )
-                    served.description?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = PokyhType.body.copy(fontSize = 17.sp, lineHeight = 28.sp), color = colors.textSecondary)
+                    if (served.extras.isNotEmpty()) {
+                        Text(served.extras.joinToString(", "), style = PokyhType.body.copy(fontSize = 17.sp, lineHeight = 28.sp), color = colors.textSecondary)
                     }
                     RatingLine(ratings[served.id], loading = ratingsLoading, unknown = ratingsUnavailable)
-                    if (served.tags.isNotEmpty()) DietTags(served.tags, limit = 4)
+                    DietTags(served.tags)
                     KeyButton(text = t.rateAndComment, onClick = { onDishClick(served.id) }, modifier = Modifier.padding(top = 8.dp))
                     val others = next.dishes.filter { it != served }
                     if (others.isNotEmpty()) {
@@ -334,7 +338,14 @@ private fun PlanRow(
     ) {
         PixelPlate(style = foodStyleOf(dish), seed = dish.id, photo = dish.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(72.dp))
         Column(Modifier.weight(1f)) {
-            Text(dayLabel.replaceFirstChar { it.uppercase() }, style = PokyhType.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, maxLines = 1)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(dayLabel.replaceFirstChar { it.uppercase() }, style = PokyhType.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, maxLines = 1)
+                if (dish.noSchool) NoSchoolChip()
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 dish.name,
@@ -343,6 +354,16 @@ private fun PlanRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (dish.extras.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    dish.extras.joinToString(", "),
+                    style = PokyhType.footnote.copy(fontSize = 14.sp),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(4.dp))
             RatingLine(rating, loading = ratingsLoading, unknown = ratingsUnavailable)
         }
@@ -461,9 +482,6 @@ private fun DishCard(
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (dish.category.isNotEmpty()) {
-                    TagChip(text = dish.category.uppercase(), color = subjectColor(dish.category))
-                }
                 Spacer(Modifier.weight(1f))
                 val price = dish.price
                 if (price != null && price > 0) {
@@ -471,10 +489,9 @@ private fun DishCard(
                 }
             }
             Text(dish.name, style = PokyhType.title3, color = colors.textPrimary, modifier = Modifier.fillMaxWidth())
-            val desc = dish.description
-            if (!desc.isNullOrEmpty()) {
+            if (dish.extras.isNotEmpty()) {
                 Text(
-                    text = desc,
+                    text = dish.extras.joinToString(", "),
                     style = PokyhType.footnote,
                     color = colors.textSecondary,
                     maxLines = 2,
@@ -518,7 +535,7 @@ fun DishPhoto(dish: Dish, modifier: Modifier = Modifier) {
 
 /**
  * A fixed-size band the image fills regardless of its native aspect ratio (crop + clip), with a
- * category/name-hashed gradient placeholder while loading, on error, or when the dish simply has
+ * name-hashed gradient placeholder while loading, on error, or when the dish simply has
  * no image. The placeholder carries the app's own [PokyhIcons.dish] glyph rather than an
  * illustration, so a missing photo still looks like part of the product.
  */
@@ -547,7 +564,7 @@ private fun DishImagePlaceholder(dish: Dish, modifier: Modifier = Modifier) {
         modifier = modifier.background(
             Brush.linearGradient(
                 listOf(
-                    subjectColor(dish.category).copy(alpha = 0.34f),
+                    subjectColor(dish.name).copy(alpha = 0.34f),
                     subjectColor(dish.name).copy(alpha = 0.20f),
                 ),
             ),

@@ -672,7 +672,8 @@ class HomeViewModel @Inject constructor(
         val byDay = sortedMapOf<LocalDate, MutableList<Dish>>()
         for (dish in dishes) {
             val date = runCatching { LocalDate.parse(dish.date.take(10)) }.getOrNull() ?: continue
-            if (date < today) continue
+            // What is eaten next: not on a day without school.
+            if (date < today || dish.noSchool) continue
             byDay.getOrPut(date) { mutableListOf() }.add(dish)
         }
 

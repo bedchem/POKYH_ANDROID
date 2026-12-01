@@ -612,7 +612,8 @@ class BackendClient @Inject constructor(
                 _mensaBreaks.value = it.breaks
             }
             ?.menu
-            ?.dishes
+            // The school days first, as the web's `planFrom`.
+            ?.let { menu -> (menu.dishes + menu.offDishes).sortedBy { it.noSchool != null } }
             ?.map { it.toDomain(Config.backendURL) }
 
     private val _mensaBreaks = MutableStateFlow<List<dev.plattnericus.pokyh.data.model.MenuBreak>>(emptyList())

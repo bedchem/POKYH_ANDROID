@@ -87,14 +87,20 @@ fun DishDetailScreen(
                     // The photo large, square and whole; without one the dish on its pixel plate, as on the web.
                     DishPhoto(dish, Modifier.fadeIn())
 
-                    // The day it's served, the name, the stars and kcal, the text and the diet tags.
+                    // The day it's served, the name, the stars and kcal, what comes with it and the diet tags.
                     Column(
                         modifier = Modifier.fadeIn(delayMillis = 40),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         val day = dishDayLabel(dish)
                         if (day.isNotEmpty()) {
-                            Text(day, style = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = colors.textTertiary)
+                            androidx.compose.foundation.layout.Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(day, style = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = colors.textTertiary)
+                                if (dish.noSchool) NoSchoolChip()
+                            }
                         }
                         Text(
                             dish.name,
@@ -102,9 +108,8 @@ fun DishDetailScreen(
                             color = colors.textPrimary,
                         )
                         DishMetaLine(dish, ui.ratings, ui.ratingsUnavailable)
-                        val desc = dish.description
-                        if (!desc.isNullOrEmpty()) {
-                            Text(desc, style = PokyhType.body, color = colors.textSecondary)
+                        if (dish.extras.isNotEmpty()) {
+                            Text(dish.extras.joinToString(", "), style = PokyhType.body, color = colors.textSecondary)
                         }
                         DietTags(dish.tags, Modifier.padding(top = 4.dp))
                         val price = dish.price

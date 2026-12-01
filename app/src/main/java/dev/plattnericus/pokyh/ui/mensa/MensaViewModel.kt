@@ -38,7 +38,10 @@ import kotlinx.datetime.plus
  * (kein Rückfall auf alte Tage).
  */
 object MensaSchedule {
-    data class DayGroup(val date: LocalDate, val label: String, val dishes: List<Dish>)
+    data class DayGroup(val date: LocalDate, val label: String, val dishes: List<Dish>) {
+        /** The own school has no lessons that day. */
+        val noSchool: Boolean get() = dishes.any { it.noSchool }
+    }
 
     fun days(dishes: List<Dish>): List<DayGroup> {
         val today = todayLocalDate()

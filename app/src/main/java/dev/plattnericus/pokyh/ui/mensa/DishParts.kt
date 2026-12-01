@@ -42,25 +42,18 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType
 
 // The dish page's blocks as on the web (components/mensa/DishView.tsx and parts.tsx).
 
-/** Vegan first, then vegetarian, then the rest (web `prioritizedTags`). */
-internal fun prioritizedTags(tags: List<String>): List<String> = tags.sortedBy {
-    val t = it.lowercase()
-    when {
-        "vegan" in t -> 0
-        "vegetar" in t -> 1
-        else -> 2
-    }
-}
+/** Vegan, then vegetarian: the only tags shown (web `prioritizedTags`). */
+internal fun prioritizedTags(tags: List<String>): List<String> = tags
+    .filter { "vegan" in it.lowercase() || "vegetar" in it.lowercase() }
+    .sortedBy { if ("vegan" in it.lowercase()) 0 else 1 }
 
-/** A diet tag's colour: sage for vegan and vegetarian, butter gluten-free, periwinkle halal. */
+/** A diet tag in sage. */
 @Composable
 internal fun DietTag(tag: String) {
     val dark = PokyhTheme.colors.isDark
     val t = tag.lowercase()
     val tone = when {
         "vegan" in t || "vegetar" in t -> PokyhDecorative.sage(dark)
-        "glutenfrei" in t -> PokyhDecorative.butter(dark)
-        "halal" in t -> PokyhDecorative.periwinkle(dark)
         else -> null
     }
     Text(
@@ -77,9 +70,10 @@ internal fun DietTag(tag: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DietTags(tags: List<String>, modifier: Modifier = Modifier, limit: Int = Int.MAX_VALUE) {
-    if (tags.isEmpty()) return
+    val shown = prioritizedTags(tags).take(limit)
+    if (shown.isEmpty()) return
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        prioritizedTags(tags).take(limit).forEach { DietTag(it) }
+        shown.forEach { DietTag(it) }
     }
 }
 
@@ -236,6 +230,18 @@ private fun NutrientTile(value: String, label: String, dot: Color?, modifier: Mo
             Text(label, style = PokyhType.caption2, color = colors.textSecondary, maxLines = 1)
         }
     }
+}
+
+/** Beside a dish's day: the own school has no lessons then (the web's `NoSchool`). */
+@Composable
+internal fun NoSchoolChip(modifier: Modifier = Modifier) {
+    Text(
+        strings().mensa.noSchool,
+        style = PokyhType.caption.copy(fontWeight = FontWeight.SemiBold),
+        color = PokyhTheme.colors.dangerText,
+        maxLines = 1,
+        modifier = modifier.clip(PokyhShapes.pill).background(Brand.danger.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 2.dp),
+    )
 }
 
 /** The allergens as chips on a fill tone (no outlines). */

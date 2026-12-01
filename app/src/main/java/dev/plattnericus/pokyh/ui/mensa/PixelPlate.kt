@@ -64,7 +64,7 @@ enum class FoodStyle { Pasta, Salad, Meat, Fish }
 
 /** The web's `foodStyleOf(dishTone(dish))`. */
 fun foodStyleOf(dish: Dish): FoodStyle {
-    val c = "${dish.category} ${dish.tags.joinToString(" ")}".lowercase()
+    val c = "${dish.name} ${dish.tags.joinToString(" ")}".lowercase()
     return when {
         c.contains("salat") || c.contains("vegan") || c.contains("vegetar") -> FoodStyle.Salad
         c.contains("suppe") || c.contains("pasta") || c.contains("nudel") -> FoodStyle.Pasta

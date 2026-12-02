@@ -39,7 +39,6 @@ import dev.plattnericus.pokyh.ui.home.HomeGreeting
 import dev.plattnericus.pokyh.ui.home.HomeViewModel
 import dev.plattnericus.pokyh.ui.home.MensaBlock
 import dev.plattnericus.pokyh.ui.home.MessagesBlock
-import dev.plattnericus.pokyh.ui.mensa.FoodStyle
 import dev.plattnericus.pokyh.ui.mensa.PixelPlate
 import dev.plattnericus.pokyh.ui.mensa.PlateSize
 import dev.plattnericus.pokyh.ui.profile.AccountMenuButton
@@ -119,9 +118,9 @@ private fun Gallery() {
             ratings = mapOf("d1" to DishRatingsData(mapOf("a" to 4.0, "b" to 5.0))),
             ratingsLoading = false, ratingsUnavailable = false, onAll = {}, onOpen = {},
         )
-        PixelPlate(style = FoodStyle.Pasta, seed = "d1", modifier = Modifier.fillMaxWidth())
+        PixelPlate(modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FoodStyle.entries.forEach { PixelPlate(style = it, seed = it.name, size = PlateSize.Plate, modifier = Modifier.width(72.dp)) }
+            PixelPlate(size = PlateSize.Plate, modifier = Modifier.width(72.dp))
         }
         Row(Modifier.fillMaxWidth().height(260.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(DayKind.HOLIDAY to 12, DayKind.HOLIDAY to 4, DayKind.ALL_CANCELLED to 10, DayKind.ALL_REPLACEMENT to 10, DayKind.FULL_DAY_EVENT to 10).forEach { (kind, month) ->

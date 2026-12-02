@@ -1,6 +1,7 @@
 package dev.plattnericus.pokyh.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,16 +18,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,12 +45,15 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.model.ApiReaction
 import dev.plattnericus.pokyh.ui.theme.Brand
@@ -51,6 +61,7 @@ import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.webText
+import kotlinx.coroutines.CancellationException
 
 // What stands with a comment thread besides the comments: how it is sorted, the hearts and the
 // emoji reactions (the web's CommentSort.tsx and EmojiReact.tsx).
@@ -140,14 +151,13 @@ internal fun List<ApiReaction>.withReaction(from: String?, to: String?): List<Ap
 private const val SHOWN = 3
 
 private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
-private val MORE = listOf(
-    "😀", "😁", "😅", "🤣", "😊", "😇", "🙂", "😉", "😍", "🥰", "😘", "😋", "😛", "🤪", "😎", "🤩", "🥳", "😏", "😒", "😞",
-    "😔", "😟", "🙁", "😣", "😫", "🥺", "😭", "😤", "😡", "🤬", "🤯", "😳", "🥵", "🥶", "😱", "😨", "🤔", "🫣", "🤭", "🫡",
-    "🤫", "🫠", "😶", "😐", "😬", "🙄", "😯", "🥱", "😴", "🤤", "🤢", "🤮", "🤧", "😷", "🤒", "🤡", "💀", "👻", "👽", "🤖",
-    "💩", "👎", "👌", "✌️", "🤞", "🤟", "🤙", "👏", "🙌", "🫶", "🙏", "💪", "👀", "🧠", "🧡", "💛", "💚", "💙", "💜", "🖤",
-    "🤍", "💔", "💯", "✨", "⭐", "🎉", "🎂", "🏆", "⚽", "🎮", "🍕", "🍔", "🍟", "🌮", "🍝", "🥗", "🍜", "🍰", "🍫", "☕",
-    "🥤", "📚", "✏️", "⏰", "💤", "✅", "❌", "❓", "❗", "🚀",
-)
+
+/** Emojis in a row of the whole sheet, and its height. */
+private const val COLUMNS = 7
+private val SHEET_HEIGHT = 216.dp
+
+/** A part of the whole sheet: a group's name (none for what the search found) and its rows. */
+private class EmojiSection(val name: String?, val rows: List<List<String>>)
 
 /** The first emoji in what was typed, whole (skin tones, flags and joined ones too); the backend checks it again. */
 private fun firstEmoji(text: String): String? {
@@ -168,9 +178,10 @@ private fun firstEmoji(text: String): String? {
 
 /**
  * The emoji reactions under a comment: the most given ones and how many there are; a tap shows all
- * of them with their numbers and, under these, a row of six to choose from, behind the plus a whole
- * sheet and a field for one from the own keyboard. One each, anonymous as the hearts; choosing it
- * again takes it back.
+ * of them with their numbers and, under these, a row of six to choose from; behind the plus every
+ * emoji there is, by group, and a field that searches them by name in German, Italian and English
+ * or takes one from the own keyboard. One each, anonymous as the hearts; choosing it again takes it
+ * back.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -259,29 +270,107 @@ internal fun EmojiReact(reactions: List<ApiReaction>, value: String?, own: Decor
                         Icon(PokyhIcons.commentMoreEmojis, contentDescription = c.reactMore, tint = if (more) colors.textPrimary else colors.textTertiary, modifier = Modifier.size(18.dp).rotate(turn))
                     }
                 }
-                if (more) {
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(14.dp)).background(colors.cardAlt).padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(c.reactOwn, style = webText(14f), color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        BasicTextField(
-                            value = "",
-                            onValueChange = { typed -> firstEmoji(typed)?.let(pick) },
-                            singleLine = true,
-                            textStyle = webText(16f).copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(Brand.accent),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Column(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState())) {
-                        MORE.chunked(7).forEach { row ->
-                            Row { row.forEach { EmojiOption(it, it == value) { pick(it) } } }
-                        }
-                    }
+                if (more) EmojiSearch(value, pick)
+            }
+        }
+    }
+}
+
+/**
+ * Behind the plus: the field that searches (an emoji typed or pasted is taken at once, Done takes
+ * the first hit) and the whole sheet by group, or what the search found.
+ */
+@Composable
+private fun EmojiSearch(value: String?, pick: (String) -> Unit) {
+    val colors = PokyhTheme.colors
+    val c = strings().common
+    val context = LocalContext.current
+    val lang by I18n.lang.collectAsState()
+    var catalog by remember { mutableStateOf(EmojiCatalog.cached) }
+    var failed by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (catalog != null) return@LaunchedEffect
+        try {
+            catalog = EmojiCatalog.load(context)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    val found = remember(catalog, query) { catalog?.takeIf { query.isNotBlank() }?.search(query).orEmpty() }
+    val sections = remember(catalog, lang, query.isBlank(), found) {
+        val all = catalog ?: return@remember emptyList<EmojiSection>()
+        if (query.isNotBlank()) return@remember listOf(EmojiSection(null, found.chunked(COLUMNS)))
+        val byGroup = all.emojis.groupBy { it.group }
+        all.groupNames(lang.code).mapIndexed { i, name ->
+            EmojiSection(name, byGroup[i].orEmpty().map { it.emoji }.chunked(COLUMNS))
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Box(
+        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(14.dp)).background(colors.cardAlt).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (query.isEmpty()) {
+            Text(c.reactOwn, style = webText(14f), color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        BasicTextField(
+            value = query,
+            onValueChange = { typed ->
+                val emoji = firstEmoji(typed)
+                if (emoji != null) pick(emoji) else query = typed
+            },
+            singleLine = true,
+            textStyle = webText(16f).copy(color = colors.textPrimary),
+            cursorBrush = SolidColor(Brand.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { found.firstOrNull()?.let(pick) }),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = c.reactOwn },
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    if (catalog == null || (query.isNotBlank() && found.isEmpty())) {
+        Box(Modifier.fillMaxWidth().height(SHEET_HEIGHT), contentAlignment = Alignment.Center) {
+            val note = when {
+                failed -> c.reactFailed
+                catalog != null -> c.reactNone
+                else -> null
+            }
+            if (note != null) Text(note, style = webText(13.5f), color = colors.textTertiary)
+        }
+    } else {
+        EmojiSheet(sections, value, pick, resetKey = query.isBlank())
+    }
+}
+
+/**
+ * The emojis in rows of seven under the groups' names, the name of the group being scrolled through
+ * staying at the top. A lazy list: only the rows in sight are drawn, not all two thousand emojis.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EmojiSheet(sections: List<EmojiSection>, value: String?, pick: (String) -> Unit, resetKey: Boolean) {
+    val colors = PokyhTheme.colors
+    // Back to the top when the search starts or ends.
+    val state = remember(resetKey) { LazyListState() }
+    LazyColumn(state = state, modifier = Modifier.fillMaxWidth().height(SHEET_HEIGHT)) {
+        sections.forEachIndexed { s, section ->
+            section.name?.let { name ->
+                stickyHeader(key = "head$s", contentType = "head") { _ ->
+                    Text(
+                        name,
+                        style = webText(12.5f, weight = FontWeight.SemiBold),
+                        color = colors.textTertiary,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().background(colors.card).padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+                    )
                 }
+            }
+            items(section.rows.size, key = { "$s:$it" }, contentType = { "row" }) { r ->
+                Row { section.rows[r].forEach { EmojiOption(it, it == value) { pick(it) } } }
             }
         }
     }

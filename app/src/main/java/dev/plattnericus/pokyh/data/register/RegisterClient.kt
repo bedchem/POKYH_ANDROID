@@ -60,6 +60,8 @@ class RegisterClient internal constructor(
         val json: JsonDyn get() = JsonDyn.parse(text.ifBlank { "{}" })
         val error: String? get() = json["error"].string?.takeIf { it.isNotBlank() }
         val reason: String? get() = json["code"].string
+        /** Which step of an accepted sign-in failed ("user", "page", …) or "slow". */
+        val step: String? get() = json["step"].string
     }
 
     // ── Sign-in ──────────────────────────────────────────────────────────────
@@ -129,7 +131,13 @@ class RegisterClient internal constructor(
             "not_student" -> AppError(e.registerNotStudent, httpCode = a.code)
             "password_expired" -> AppError(e.registerPasswordExpired, httpCode = a.code)
             "locked" -> AppError(a.error ?: e.registerLocked, httpCode = a.code)
-            "unavailable" -> AppError(a.error ?: e.registerDown, isNetwork = a.code == 503, httpCode = a.code)
+            "unavailable" -> AppError(
+                when (a.step) { "slow" -> e.registerSlow; "pokyh" -> e.pokyhDown; else -> e.registerDown },
+                isNetwork = a.code == 503,
+                httpCode = a.code,
+            )
+            "unexpected" -> AppError(if (a.step == "user") e.registerUnreadable else e.registerUnexpected, httpCode = a.code)
+            "spid_required" -> AppError(e.registerSpid, httpCode = a.code)
             else -> AppError(a.error ?: e.loginFailed, httpCode = a.code)
         }
     }

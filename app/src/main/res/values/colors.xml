@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The POKYH logo's own background indigo, sampled from `pokyh_logo.png`.
-         Both the adaptive launcher icon's background layer AND the system splash use it, so the
-         mark always sits on exactly the color it was drawn on — that's what keeps a seam from
-         showing at whatever shape a launcher masks the icon to, and what lets the splash use the
-         same full-bleed logo bitmap without a visible square around it. -->
-    <color name="pokyh_mark_indigo">#534AB7</color>
+    <!-- The POKYH logo's own ground, sampled from `pokyh_logo.png`, behind the adaptive icon. -->
+    <color name="pokyh_mark_indigo">#5240F2</color>
+
+    <!-- The logo's dark ink (the pupils): the system splash, on which the logo stands out. -->
+    <color name="pokyh_splash">#2D1B6C</color>
 
     <!-- Conventional name the adaptive-icon XML expects. -->
     <color name="ic_launcher_background">@color/pokyh_mark_indigo</color>

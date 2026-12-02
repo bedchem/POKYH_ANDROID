@@ -154,6 +154,8 @@ fun ReminderDetailScreen(
                         onDelete = viewModel::deleteComment,
                         onEdit = viewModel::editComment,
                         onLike = viewModel::likeComment,
+                        onDislike = viewModel::dislikeComment,
+                        onReact = viewModel::reactToComment,
                         onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
                         reportWhere = "https://pokyh.com/reminders",
                         shareText = ui.reminder?.title,

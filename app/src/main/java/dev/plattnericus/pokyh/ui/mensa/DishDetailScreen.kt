@@ -1,232 +1,273 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package dev.plattnericus.pokyh.ui.mensa
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.plattnericus.pokyh.core.i18n.I18n
+import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.model.Dish
+import dev.plattnericus.pokyh.ui.components.CommentOrder
 import dev.plattnericus.pokyh.ui.components.CommentSection
-import dev.plattnericus.pokyh.ui.components.MiniBadge
-import dev.plattnericus.pokyh.ui.components.ErrorStateView
-import dev.plattnericus.pokyh.ui.components.MediaDetailSkeleton
-import dev.plattnericus.pokyh.ui.components.PokyhCard
-import dev.plattnericus.pokyh.ui.components.PokyhLabel
-import dev.plattnericus.pokyh.ui.components.PokyhSection
-import dev.plattnericus.pokyh.ui.components.PokyhStat
+import dev.plattnericus.pokyh.ui.components.CommentSort
+import dev.plattnericus.pokyh.ui.components.PixelState
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
-import dev.plattnericus.pokyh.ui.components.StarRating
-import dev.plattnericus.pokyh.ui.components.TagChip
+import dev.plattnericus.pokyh.ui.components.SkeletonBlock
+import dev.plattnericus.pokyh.ui.components.TabRootActions
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.theme.Brand
+import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
+import dev.plattnericus.pokyh.ui.pixel.PixelSprite
+import dev.plattnericus.pokyh.ui.profile.CurrentUserAvatar
+import dev.plattnericus.pokyh.ui.profile.rememberUnreadMessageCount
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
-import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.PokyhType.medium
-import dev.plattnericus.pokyh.ui.theme.appBackground
+import dev.plattnericus.pokyh.ui.theme.ProvidePokyhColors
+import dev.plattnericus.pokyh.ui.theme.SiteTones
+import dev.plattnericus.pokyh.ui.theme.SmoothCornerShape
 import dev.plattnericus.pokyh.ui.theme.fadeIn
-import dev.plattnericus.pokyh.ui.theme.subjectColor
-import dev.plattnericus.pokyh.core.i18n.strings
-import androidx.compose.ui.unit.sp
-import dev.plattnericus.pokyh.core.util.Fmt
+import dev.plattnericus.pokyh.ui.theme.pressHighlight
+import dev.plattnericus.pokyh.ui.theme.sitePalette
+import dev.plattnericus.pokyh.ui.theme.webText
+import dev.plattnericus.pokyh.ui.theme.wideContent
 
-/** One dish: image, rating, nutrients, allergens, comments. */
+/**
+ * One dish on its own page, as the web's (components/mensa/DishView.tsx), measure for measure: the
+ * app's top bar, the way back, the photo large and whole, what it is, how the school rated it and
+ * the own rating, nutrition, allergens and the comments, each block under a fine line on the page.
+ */
 @Composable
 fun DishDetailScreen(
     onBack: () -> Unit,
+    onNavigate: (String) -> Unit,
     viewModel: DishDetailViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
-    val colors = PokyhTheme.colors
+    val dark = PokyhTheme.colors.isDark
     val dish = ui.dish
 
     Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = colors.bg,
+        modifier = Modifier.wideContent(),
+        containerColor = PokyhTheme.colors.bg,
         topBar = {
             PokyhTopBar(
-                // As on the web: only the way back above the photo; the name stands large under it.
-                title = strings().mensa.backToPlan,
-                nav = TopBarNav.Back(onBack),
+                fillActions = true,
+                title = null,
+                nav = TopBarNav.None,
+                actions = {
+                    TabRootActions(
+                        avatarContent = { CurrentUserAvatar() },
+                        unreadMessages = rememberUnreadMessageCount(),
+                        onMessages = { onNavigate(PokyhDestinations.MESSAGES) },
+                        onProfile = { onNavigate(PokyhDestinations.PROFILE) },
+                        onNavigate = onNavigate,
+                    )
+                },
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
-            when {
-                dish == null && ui.loading -> MediaDetailSkeleton()
-                dish == null -> ErrorStateView(message = ui.error ?: strings().mensa.dishNotFound)
-                else -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = PokyhSpacing.screenH)
-                        .padding(bottom = PokyhSpacing.xxxl),
-                    verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
-                ) {
-                    // The photo large, square and whole; without one the dish on its pixel plate, as on the web.
-                    DishPhoto(dish, Modifier.fadeIn())
-
-                    // The day it's served, the name, the stars and kcal, what comes with it and the diet tags.
-                    Column(
-                        modifier = Modifier.fadeIn(delayMillis = 40),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        val day = dishDayLabel(dish)
-                        if (day.isNotEmpty()) {
-                            androidx.compose.foundation.layout.Row(
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Text(day, style = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = colors.textTertiary)
-                                if (dish.noSchool) NoSchoolChip()
-                            }
-                        }
-                        // What comes with it belongs to the name.
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                dish.name,
-                                style = PokyhType.display.copy(fontSize = 34.sp, lineHeight = 36.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
-                                color = colors.textPrimary,
-                            )
-                            if (dish.extras.isNotEmpty()) {
-                                Text(dish.extras.joinToString(", "), style = PokyhType.body, color = colors.textSecondary)
-                            }
-                        }
-                        DietTags(dish.tags, Modifier.padding(top = 4.dp))
-                        val price = dish.price
-                        if (price != null && price > 0) {
-                            TagChip(text = Fmt.fixed(price, 2) + " €", color = colors.textSecondary)
-                        }
-                        DishLine(Modifier.padding(vertical = 6.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DishMetaLine(dish, ui.ratings, ui.ratingsUnavailable)
-                            // As many as stand below, as soon as they are there.
-                            CommentCount(if (ui.commentsLoading || !ui.canInteract) dish.commentCount else ui.comments.size)
-                        }
-                    }
-
-                    PokyhSection(title = strings().mensa.rating, modifier = Modifier.fadeIn(delayMillis = 80)) {
-                        PokyhCard {
-                            if (ui.ratingsUnavailable) {
-                                Text(
-                                    text = strings().mensa.ratingNotSaved,
-                                    style = PokyhType.callout,
-                                    color = colors.textSecondary,
-                                )
-                            } else {
-                                DishRatingBlock(
-                                    ratings = ui.ratings,
-                                    onRate = if (ui.canInteract) viewModel::rate else null,
-                                )
-                            }
-                        }
-                    }
-
-                    NutrientsSection(dish, modifier = Modifier.fadeIn(delayMillis = 120))
-
-                    if (dish.allergens.isNotEmpty()) {
-                        PokyhSection(title = strings().mensa.allergens) {
-                            AllergenChips(dish.allergens)
-                        }
-                    }
-
-                    CommentSection(
-                        title = strings().common.comments,
-                        comments = ui.comments,
-                        currentUserId = viewModel.currentUserId,
-                        ratings = ui.ratings.ratings,
-                        onAdd = viewModel::addComment,
-                        onDelete = viewModel::deleteComment,
-                        onEdit = viewModel::editComment,
-                        onLike = viewModel::likeComment,
-                        onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
-                        isAdmin = ui.isAdmin,
-                        loading = ui.commentsLoading,
-                        canWrite = ui.canInteract,
-                        reportWhere = "https://pokyh.com/canteen/" + dish.id,
-                        shareText = dish.name,
-                        shareUrl = "https://www.pokyh.com/" + dev.plattnericus.pokyh.core.i18n.I18n.lang.value.code + "/canteen/dish/" + android.net.Uri.encode(dish.id) + "/",
-                        modifier = Modifier.fadeIn(delayMillis = 160),
-                    )
+        ProvidePokyhColors(remember(dark) { sitePalette(dark) }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .background(PokyhTheme.colors.bg)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PokyhSpacing.screenH)
+                    .padding(top = 4.dp, bottom = 96.dp),
+            ) {
+                BackToPlan(onBack)
+                Spacer(Modifier.height(24.dp))
+                when {
+                    dish == null && ui.loading -> DishSkeleton()
+                    dish == null -> DishMissing(ui.error, onBack)
+                    else -> DishArticle(dish, ui, viewModel)
                 }
             }
         }
     }
 }
 
-/**
- * kcal/Protein/KH/Fett as equal-width [PokyhStat]s in one card — only shown when at least one
- * nutrient value is present.
- *
- * **Two qualifiers are part of the content, not decoration**, and both are stated where the
- * numbers are rather than buried in a footer:
- *
- *  - *Geschätzt.* These values are not measured per portion by the kitchen; they are estimates
- *    attached to the dish. Anyone counting macros has to know that before they use them.
- *  - *Pro 100 g.* Without a reference quantity a nutrient number means nothing at all — "480
- *    kcal" of what? A plate, a ladle, a gram? The unit is what makes the figure a figure.
- *
- * The reference is the section's subtitle (it qualifies every number equally) and the estimate
- * is a chip in the header, where it reads as a property of the whole block.
- */
+/** "← Zum Speiseplan". */
 @Composable
-private fun NutrientsSection(dish: Dish, modifier: Modifier = Modifier) {
+private fun BackToPlan(onBack: () -> Unit) {
     val colors = PokyhTheme.colors
-    val items = buildList {
-        dish.calories?.let { add(it.toInt().toString() to "kcal") }
-        val t = dev.plattnericus.pokyh.core.i18n.I18n.s.mensa
-        dish.protein?.let { add("${it.toInt()} g" to t.protein) }
-        dish.carbs?.let { add("${it.toInt()} g" to t.carbsShort) }
-        dish.fat?.let { add("${it.toInt()} g" to t.fat) }
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .offset(x = (-4).dp)
+            .height(36.dp)
+            .clip(PokyhShapes.pill)
+            .pressHighlight(interaction, PokyhShapes.pill)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onBack)
+            .padding(start = 4.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(PokyhIcons.backBold, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(17.dp))
+        Text(strings().mensa.backToPlan, style = webText(15f, weight = FontWeight.SemiBold), color = colors.textSecondary)
     }
-    if (items.isEmpty()) return
+}
 
-    PokyhSection(title = strings().mensa.nutrition, modifier = modifier) {
-        PokyhCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-            ) {
-                Text(
-                    text = strings().mensa.per100,
-                    style = PokyhType.caption.medium(),
-                    color = colors.textSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                MiniBadge(strings().mensa.estimated, Brand.warning, icon = PokyhIcons.info)
+@Composable
+private fun DishSkeleton() {
+    Column {
+        // As tall as it is wide: the plate.
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(PokyhShapes.pill)) {
+            SkeletonBlock(height = 900.dp, shape = PokyhShapes.pill)
+        }
+        Spacer(Modifier.height(48.dp))
+        SkeletonBlock(height = 20.dp, width = 160.dp, shape = PokyhShapes.pill)
+        Spacer(Modifier.height(16.dp))
+        SkeletonBlock(height = 48.dp, shape = RoundedCornerShape(16.dp))
+        Spacer(Modifier.height(16.dp))
+        SkeletonBlock(height = 20.dp, width = 224.dp, shape = PokyhShapes.pill)
+        Spacer(Modifier.height(40.dp))
+        SkeletonBlock(height = 112.dp, shape = RoundedCornerShape(24.dp))
+    }
+}
+
+@Composable
+private fun DishMissing(error: String?, onBack: () -> Unit) {
+    val t = strings().mensa
+    val gone = error == null || error == t.dishNotFound
+    Box(Modifier.fillMaxWidth().background(PokyhTheme.colors.card, SmoothCornerShape(40.dp))) {
+        PixelState(
+            title = if (gone) t.dishNotFound else t.loadError,
+            sprite = if (gone) PixelSprite.Search else PixelSprite.Unplugged,
+            action = { KeyButton(text = t.backToPlan, onClick = onBack, arrow = false) },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: DishDetailViewModel) {
+    val colors = PokyhTheme.colors
+    val t = strings().mensa
+    Column(Modifier.fillMaxWidth()) {
+        // The photo large, square and whole; without one the dish on its pixel plate.
+        DishPhoto(dish, Modifier.fadeIn())
+        Spacer(Modifier.height(40.dp))
+
+        val day = dishDayLabel(dish)
+        if (day.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(day, style = webText(15f, weight = FontWeight.SemiBold), color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (dish.noSchool) NoSchoolChip()
             }
-            Spacer(Modifier.size(PokyhSpacing.lg))
-            // The figures as the web's tiles, with the macros' shares as one bar.
-            DishNutrition(dish)
-            Spacer(Modifier.size(PokyhSpacing.md))
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(dish.name, style = webText(32f, 1.04f, FontWeight.ExtraBold, -0.045f), color = colors.textPrimary)
+        if (dish.extras.isNotEmpty()) {
             Text(
-                text = strings().mensa.estimatedNote,
-                style = PokyhType.caption2,
-                color = colors.textTertiary,
-                modifier = Modifier.fillMaxWidth(),
+                dish.extras.joinToString(", "),
+                style = webText(17f, 1.45f),
+                color = colors.textSecondary,
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
+        DietTags(dish.tags, Modifier.padding(top = 20.dp))
+        DishLine(Modifier.padding(top = 20.dp, bottom = 16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DishMetaLine(ui.ratings, ui.ratingsUnavailable)
+            // As many as stand below, as soon as they are there.
+            CommentCount(if (ui.commentsLoading || !ui.canInteract) dish.commentCount else ui.comments.size, size = 15f)
+        }
+        Spacer(Modifier.height(32.dp))
+
+        DishBlock(t.rating) {
+            if (ui.ratingsUnavailable) {
+                Text(t.ratingNotSaved, style = webText(15f), color = colors.textSecondary)
+            } else {
+                DishRatingBlock(ratings = ui.ratings, onRate = if (ui.canInteract) viewModel::rate else null)
+            }
+        }
+
+        if (dish.calories != null || dish.protein != null || dish.carbs != null || dish.fat != null) {
+            DishBlock(t.nutrition, note = t.per100) { DishNutrition(dish) }
+        }
+
+        if (dish.allergens.isNotEmpty()) {
+            DishBlock(t.allergens) { AllergenChips(dish.allergens) }
+        }
+
+        var order by rememberSaveable { mutableStateOf(CommentOrder.Likes) }
+        DishBlock(strings().common.comments, action = if (ui.comments.size < 2) null else { { CommentSort(order, { order = it }, Modifier.offset(x = 10.dp)) } }) {
+            CommentSection(
+                title = null,
+                comments = ui.comments,
+                currentUserId = viewModel.currentUserId,
+                ratings = ui.ratings.ratings,
+                onAdd = viewModel::addComment,
+                onDelete = viewModel::deleteComment,
+                onEdit = viewModel::editComment,
+                onLike = viewModel::likeComment,
+                onDislike = viewModel::dislikeComment,
+                onReact = viewModel::reactToComment,
+                order = order,
+                onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
+                isAdmin = ui.isAdmin,
+                loading = ui.commentsLoading,
+                canWrite = ui.canInteract,
+                reportWhere = "https://pokyh.com/canteen/" + dish.id,
+                shareText = dish.name,
+                shareUrl = "https://www.pokyh.com/" + I18n.lang.value.code + "/canteen/dish/" + android.net.Uri.encode(dish.id) + "/",
+                tones = SiteTones.all(colors.isDark),
+            )
+        }
+    }
+}
+
+/** A block of the page (the web's `Block`): a fine line, 28dp, the title with its note, 16dp, what it holds, 28dp. */
+@Composable
+private fun DishBlock(title: String, note: String? = null, action: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    val colors = PokyhTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.separator))
+        Row(Modifier.fillMaxWidth().padding(top = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = webText(19f, weight = FontWeight.ExtraBold, tracking = -0.02f), color = colors.textPrimary, modifier = Modifier.alignByBaseline())
+                if (note != null) {
+                    Text(note, style = webText(14f, weight = FontWeight.SemiBold), color = colors.textTertiary, modifier = Modifier.alignByBaseline())
+                }
+            }
+            if (action != null) action()
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 28.dp)) { content() }
     }
 }

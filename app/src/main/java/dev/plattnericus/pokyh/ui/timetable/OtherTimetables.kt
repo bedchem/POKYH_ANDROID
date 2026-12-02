@@ -40,6 +40,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhMenuButton
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhSegmentedControl
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
+import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
@@ -118,7 +119,7 @@ internal fun OtherTimetableSheet(source: TimetableSource?, viewModel: TimetableV
     val list = lists[kind]
     val shown = list.orEmpty().filter { query.isBlank() || "${it.name} ${it.longName}".contains(query.trim(), ignoreCase = true) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.card, shape = PokyhShapes.topXxl) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.card, shape = PokyhShapes.topXxl) {
         Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
             Text(t.otherTimetables, style = PokyhType.title2, color = colors.textPrimary)
             val own = source == null

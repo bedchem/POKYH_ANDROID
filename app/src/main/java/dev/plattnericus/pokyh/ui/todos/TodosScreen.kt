@@ -57,6 +57,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.StatusLabel
 import dev.plattnericus.pokyh.ui.components.SwipeToDeleteBackground
 import dev.plattnericus.pokyh.ui.components.TopBarNav
+import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -303,6 +304,7 @@ private fun AddTodoSheet(
 
     ModalBottomSheet(
         onDismissRequest = ::dismiss,
+        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,

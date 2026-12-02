@@ -48,6 +48,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhRow
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
+import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -96,6 +97,7 @@ fun ComposeMessageSheet(
 
     ModalBottomSheet(
         onDismissRequest = ::dismiss,
+        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,

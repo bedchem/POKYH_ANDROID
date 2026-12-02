@@ -153,7 +153,7 @@ fun RowScope.TopBarSearchField(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        androidx.compose.material3.Icon(PokyhIcons.search, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(19.dp))
+        androidx.compose.material3.Icon(PokyhIcons.topSearch, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(19.dp))
         Text(
             dev.plattnericus.pokyh.core.i18n.strings().search.title,
             style = PokyhType.body.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(550)),
@@ -201,7 +201,7 @@ fun RowScope.TabRootActions(
     }
     if (hasUntis) Box {
         PokyhIconButton(
-            icon = PokyhIcons.messages,
+            icon = if (onNavigate != null) PokyhIcons.topMessages else PokyhIcons.messages,
             contentDescription = if (unreadMessages > 0) {
                 dev.plattnericus.pokyh.core.i18n.strings().nav.messagesUnread(unreadMessages)
             } else {

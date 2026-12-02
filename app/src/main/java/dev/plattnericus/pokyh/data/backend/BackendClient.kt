@@ -440,6 +440,26 @@ class BackendClient @Inject constructor(
         )
     }
 
+    /** Gives a comment a broken heart (instead of a heart), or takes it back. */
+    suspend fun dislikeReminderComment(classId: String, reminderId: String, commentId: String, disliked: Boolean, token: String) {
+        request(
+            Config.Routes.reminders(classId) + "/" + reminderId + "/comments" + "/" + commentId + "/dislike",
+            method = "PUT",
+            token = token,
+            jsonBody = buildJsonObject { put("disliked", disliked) }.toString(),
+        )
+    }
+
+    /** Reacts to a comment with one emoji (instead of the one before); null takes it back. */
+    suspend fun reactToReminderComment(classId: String, reminderId: String, commentId: String, emoji: String?, token: String) {
+        request(
+            Config.Routes.reminders(classId) + "/" + reminderId + "/comments" + "/" + commentId + "/reaction",
+            method = "PUT",
+            token = token,
+            jsonBody = buildJsonObject { put("emoji", emoji) }.toString(),
+        )
+    }
+
     /** Reports a comment to the school's moderators. */
     suspend fun reportReminderComment(classId: String, reminderId: String, commentId: String, category: String, reason: String, token: String) {
         request(
@@ -495,6 +515,26 @@ class BackendClient @Inject constructor(
             method = "PUT",
             token = token,
             jsonBody = buildJsonObject { put("liked", liked) }.toString(),
+        )
+    }
+
+    /** Gives a comment a broken heart (instead of a heart), or takes it back. */
+    suspend fun dislikeDishComment(dishId: String, commentId: String, disliked: Boolean, token: String) {
+        request(
+            Config.Routes.dishComments + "/" + dishId.urlEncoded() + "/" + commentId + "/dislike",
+            method = "PUT",
+            token = token,
+            jsonBody = buildJsonObject { put("disliked", disliked) }.toString(),
+        )
+    }
+
+    /** Reacts to a comment with one emoji (instead of the one before); null takes it back. */
+    suspend fun reactToDishComment(dishId: String, commentId: String, emoji: String?, token: String) {
+        request(
+            Config.Routes.dishComments + "/" + dishId.urlEncoded() + "/" + commentId + "/reaction",
+            method = "PUT",
+            token = token,
+            jsonBody = buildJsonObject { put("emoji", emoji) }.toString(),
         )
     }
 

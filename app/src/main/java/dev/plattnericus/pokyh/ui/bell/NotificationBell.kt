@@ -112,7 +112,7 @@ fun NotificationBell(onNavigate: (String) -> Unit, viewModel: BellViewModel = hi
 
     Box {
         PokyhIconButton(
-            icon = PokyhIcons.notifications,
+            icon = if (open) PokyhIcons.topBellOpen else PokyhIcons.topBell,
             contentDescription = if (state.newCount > 0) t.labelNew(state.newCount) else t.title,
             onClick = {
                 open = true

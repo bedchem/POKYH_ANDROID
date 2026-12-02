@@ -35,6 +35,7 @@ import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
+import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -63,6 +64,7 @@ fun PasswordResetSheet(viewModel: LoginViewModel, initialUsername: String, onDis
 
     ModalBottomSheet(
         onDismissRequest = ::dismiss,
+        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,

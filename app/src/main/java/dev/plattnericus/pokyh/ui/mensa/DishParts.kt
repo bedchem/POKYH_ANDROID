@@ -1,6 +1,10 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,14 +15,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,19 +35,19 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.ui.theme.Brand
-import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
-import dev.plattnericus.pokyh.ui.theme.PokyhType
+import dev.plattnericus.pokyh.ui.theme.SiteTones
+import dev.plattnericus.pokyh.ui.theme.webText
 
 // The dish page's blocks as on the web (components/mensa/DishView.tsx and parts.tsx).
 
@@ -55,16 +62,16 @@ internal fun DietTag(tag: String) {
     val dark = PokyhTheme.colors.isDark
     val t = tag.lowercase()
     val tone = when {
-        "vegan" in t || "vegetar" in t -> PokyhDecorative.sage(dark)
+        "vegan" in t || "vegetar" in t -> SiteTones.sage(dark)
         else -> null
     }
     Text(
         tag,
-        style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold),
+        style = webText(13f, weight = FontWeight.SemiBold),
         color = tone?.ink ?: PokyhTheme.colors.textSecondary,
         modifier = Modifier
             .clip(PokyhShapes.pill)
-            .background(tone?.fill ?: PokyhTheme.colors.nested)
+            .background(tone?.fill ?: PokyhTheme.colors.cardAlt)
             .padding(horizontal = 12.dp, vertical = 4.dp),
     )
 }
@@ -94,16 +101,16 @@ internal fun dishDayLabel(dish: Dish): String {
 
 /** Under the name: ★ 4,2 (12). */
 @Composable
-internal fun DishMetaLine(dish: Dish, ratings: DishRatingsData, unknown: Boolean) {
+internal fun DishMetaLine(ratings: DishRatingsData, unknown: Boolean) {
     val colors = PokyhTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(PokyhIcons.starFilled, contentDescription = null, tint = Brand.star, modifier = Modifier.size(15.dp))
+        Icon(PokyhIcons.starFilled, contentDescription = null, tint = Brand.star, modifier = Modifier.size(16.dp))
         Text(
             if (ratings.count > 0 && !unknown) Fmt.fixed(ratings.average, 1) else "–",
-            style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold),
+            style = webText(15f, weight = FontWeight.SemiBold, tabular = true),
             color = colors.textPrimary,
         )
-        Text("(${if (unknown) "–" else ratings.count})", style = PokyhType.callout, color = colors.textSecondary)
+        Text("(${if (unknown) "–" else ratings.count})", style = webText(15f, tabular = true), color = colors.textSecondary)
     }
 }
 
@@ -111,6 +118,7 @@ internal fun DishMetaLine(dish: Dish, ratings: DishRatingsData, unknown: Boolean
  * The rating as on the web: the average large with its stars and count, the 5→1 bars beside it,
  * and under them "Deine Bewertung" with the five stars to tap and the word for the chosen one.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DishRatingBlock(ratings: DishRatingsData, onRate: ((Int) -> Unit)?, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
@@ -125,22 +133,17 @@ internal fun DishRatingBlock(ratings: DishRatingsData, onRate: ((Int) -> Unit)?,
             Column(Modifier.widthIn(min = 88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     if (count > 0) Fmt.fixed(ratings.average, 1) else "–",
-                    style = PokyhType.display.copy(fontSize = 46.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold),
+                    style = webText(46f, 1f, FontWeight.ExtraBold, -0.05f, tabular = true),
                     color = colors.textPrimary,
                 )
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    for (s in 1..5) {
-                        val on = s <= Math.round(ratings.average)
-                        Icon(if (on) PokyhIcons.starFilled else PokyhIcons.starEmpty, contentDescription = null, tint = if (on) Brand.star else colors.textTertiary, modifier = Modifier.size(13.dp))
-                    }
-                }
+                AverageStars(if (count > 0) ratings.average else 0.0, Modifier.padding(top = 8.dp), size = 13.dp)
                 Text(
                     when (count) {
                         0 -> t.noRatingYet
                         1 -> t.ratingOne
                         else -> t.ratingMany(count)
                     },
-                    style = PokyhType.caption2,
+                    style = webText(12f),
                     color = colors.textTertiary,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -148,26 +151,30 @@ internal fun DishRatingBlock(ratings: DishRatingsData, onRate: ((Int) -> Unit)?,
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 bins.forEachIndexed { i, n ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${5 - i}", style = PokyhType.caption2, color = colors.textTertiary, modifier = Modifier.width(12.dp))
-                        Box(Modifier.weight(1f).height(6.dp).clip(PokyhShapes.pill).background(colors.nested)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(n / maxBin.toFloat()).clip(PokyhShapes.pill).background(Brand.star))
+                        Text("${5 - i}", style = webText(12f, tabular = true), color = colors.textTertiary, modifier = Modifier.width(12.dp))
+                        Box(Modifier.weight(1f).height(6.dp).clip(PokyhShapes.pill).background(colors.cardAlt)) {
+                            val share by animateFloatAsState(n / maxBin.toFloat(), tween(700, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)), label = "ratingBar")
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(share.coerceIn(0f, 1f)).clip(PokyhShapes.pill).background(Brand.star))
                         }
-                        Text("$n", style = PokyhType.caption2, color = colors.textTertiary, modifier = Modifier.width(22.dp))
+                        Text("$n", style = webText(12f, tabular = true), color = colors.textTertiary, textAlign = TextAlign.End, modifier = Modifier.width(22.dp))
                     }
                 }
             }
         }
         val mine = ratings.myRating ?: 0
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.nested).padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.cardAlt).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(t.yourRating, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
+            Column(Modifier.padding(end = 12.dp)) {
+                Text(t.yourRating, style = webText(14f, weight = FontWeight.SemiBold), color = colors.textPrimary)
                 Text(
                     if (onRate == null) t.offlineRating else labels.getOrNull(mine - 1) ?: " ",
-                    style = PokyhType.footnote,
+                    style = webText(13f),
                     color = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 20.dp),
                 )
             }
             if (onRate != null) Row {
@@ -189,27 +196,30 @@ internal fun DishRatingBlock(ratings: DishRatingsData, onRate: ((Int) -> Unit)?,
     }
 }
 
-/** kcal and the macros as tiles, each with its colour, and the macros' shares as one bar. */
-@OptIn(ExperimentalLayoutApi::class)
+/** kcal and the macros as tiles, two to a row, each with its colour, and the macros' shares as one bar. */
 @Composable
 internal fun DishNutrition(dish: Dish, modifier: Modifier = Modifier) {
-    val colors = PokyhTheme.colors
     val t = strings().mensa
-    val dark = colors.isDark
+    val dark = PokyhTheme.colors.isDark
     val macros = listOfNotNull(
-        dish.protein?.let { Triple(t.protein, it, PokyhDecorative.blush(dark).ink) },
-        dish.carbs?.let { Triple(t.carbsLong, it, PokyhDecorative.butter(dark).ink) },
-        dish.fat?.let { Triple(t.fat, it, PokyhDecorative.periwinkle(dark).ink) },
+        dish.protein?.let { Triple(t.protein, it, SiteTones.blush(dark).ink) },
+        dish.carbs?.let { Triple(t.carbsLong, it, SiteTones.butter(dark).ink) },
+        dish.fat?.let { Triple(t.fat, it, SiteTones.periwinkle(dark).ink) },
     )
-    if (dish.calories == null && macros.isEmpty()) return
+    val tiles = listOfNotNull(dish.calories?.let { Triple<String, String, Color?>(Fmt.num(it), "kcal", null) }) +
+        macros.map { (label, value, tone) -> Triple<String, String, Color?>("${Fmt.num(value)} g", label, tone) }
     val total = macros.sumOf { it.second }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            dish.calories?.let { NutrientTile("${it.toInt()}", "kcal", null, Modifier.weight(1f)) }
-            macros.forEach { (label, value, tone) -> NutrientTile("${value.toInt()} g", label, tone, Modifier.weight(1f)) }
+    Column(modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            tiles.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { (value, label, tone) -> NutrientTile(value, label, tone, Modifier.weight(1f)) }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
+            }
         }
         if (total > 0) {
-            Row(Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 macros.forEach { (_, value, tone) ->
                     Box(Modifier.weight((value / total).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().clip(PokyhShapes.pill).background(tone))
                 }
@@ -221,11 +231,11 @@ internal fun DishNutrition(dish: Dish, modifier: Modifier = Modifier) {
 @Composable
 private fun NutrientTile(value: String, label: String, dot: Color?, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(colors.nested).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text(value, style = PokyhType.headline.copy(fontWeight = FontWeight.ExtraBold), color = colors.textPrimary, maxLines = 1)
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(colors.cardAlt).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(value, style = webText(18f, weight = FontWeight.ExtraBold, tracking = -0.02f, tabular = true), color = colors.textPrimary, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (dot != null) Box(Modifier.size(8.dp).clip(PokyhShapes.pill).background(dot))
-            Text(label, style = PokyhType.caption2, color = colors.textSecondary, maxLines = 1)
+            Text(label, style = webText(12f), color = colors.textSecondary, maxLines = 1)
         }
     }
 }
@@ -260,13 +270,13 @@ internal fun AverageStars(value: Double, modifier: Modifier = Modifier, size: an
 
 /** How many comments a dish has, under its stars; nothing while that is unknown (the web's `CommentCount`). */
 @Composable
-internal fun CommentCount(count: Int?, modifier: Modifier = Modifier) {
+internal fun CommentCount(count: Int?, modifier: Modifier = Modifier, size: Float = 14f) {
     if (count == null) return
     val colors = PokyhTheme.colors
     val t = strings().mensa
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(PokyhIcons.comment, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(15.dp))
-        Text(if (count == 0) t.commentNone else if (count == 1) t.commentOne else t.commentMany(count), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1)
+        Icon(PokyhIcons.commentCount, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(15.dp))
+        Text(if (count == 0) t.commentNone else if (count == 1) t.commentOne else t.commentMany(count), style = webText(size, tabular = true), color = colors.textSecondary, maxLines = 1)
     }
 }
 
@@ -275,14 +285,14 @@ internal fun CommentCount(count: Int?, modifier: Modifier = Modifier) {
 internal fun NoSchoolChip(modifier: Modifier = Modifier) {
     Text(
         strings().mensa.noSchool,
-        style = PokyhType.caption.copy(fontWeight = FontWeight.SemiBold),
+        style = webText(12f, weight = FontWeight.SemiBold),
         color = PokyhTheme.colors.dangerText,
         maxLines = 1,
         modifier = modifier.clip(PokyhShapes.pill).background(Brand.danger.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 2.dp),
     )
 }
 
-/** The allergens as chips on a fill tone (no outlines). */
+/** The allergens as outlined chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AllergenChips(allergens: List<String>, modifier: Modifier = Modifier) {
@@ -290,9 +300,10 @@ internal fun AllergenChips(allergens: List<String>, modifier: Modifier = Modifie
         allergens.forEach {
             Text(
                 it,
-                style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold),
+                style = webText(13f, weight = FontWeight.SemiBold),
                 color = PokyhTheme.colors.textPrimary,
-                modifier = Modifier.clip(PokyhShapes.pill).background(PokyhTheme.colors.nested).padding(horizontal = 12.dp, vertical = 4.dp),
+                // The border is part of the web's box, so 1dp more each way.
+                modifier = Modifier.border(1.dp, PokyhTheme.colors.line, CircleShape).padding(horizontal = 13.dp, vertical = 5.dp),
             )
         }
     }

@@ -50,6 +50,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhRow
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
+import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
@@ -396,6 +397,7 @@ private fun AbsenceSheetFrame(
 
     ModalBottomSheet(
         onDismissRequest = { if (onBack != null) onBack() else dismiss() },
+        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,

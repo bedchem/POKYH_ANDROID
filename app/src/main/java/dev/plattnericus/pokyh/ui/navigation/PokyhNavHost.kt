@@ -145,6 +145,7 @@ fun PokyhNavHost(
         ) {
             dev.plattnericus.pokyh.ui.mensa.DishDetailScreen(
                 onBack = { navController.popBackStack() },
+                onNavigate = { route -> navController.navigate(route) },
             )
         }
         composable(PokyhDestinations.TODOS) {

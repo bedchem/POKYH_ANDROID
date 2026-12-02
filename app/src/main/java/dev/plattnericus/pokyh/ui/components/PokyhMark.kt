@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.Dp
 import dev.plattnericus.pokyh.R
 
 /**
- * The real POKYH brand mark (clock ring + "P" monogram + fork/knife) — the maintainer's own
+ * The real POKYH brand mark (the mascot on its indigo tile) — the maintainer's own
  * source PNG (`pokyh_logo.png`), not a hand-drawn vector recreation, so it's pixel-identical to
  * the canonical icon everywhere it's used. Self-contained — bakes in its own rounded-square
  * background — so it drops in anywhere at any size.

@@ -58,6 +58,10 @@ data class ApiClass(
     val members: List<ApiClassMember> = emptyList(),
 )
 
+/** One emoji under a comment and how many gave it. */
+@Serializable
+data class ApiReaction(val emoji: String, val count: Int)
+
 @Serializable
 data class ApiComment(
     val id: String,
@@ -67,6 +71,12 @@ data class ApiComment(
     /** How many gave it a heart (never who), and whether this account did; null from an older backend. */
     val likes: Int? = null,
     val liked: Boolean = false,
+    /** The same for the broken heart (given instead of a heart). */
+    val dislikes: Int? = null,
+    val disliked: Boolean = false,
+    /** Which emoji it was given how often (never by whom), the most given first, and this account's. */
+    val reactions: List<ApiReaction>? = null,
+    val reaction: String? = null,
     /** The comment it answers, if any; none from an older backend. */
     val parentId: String? = null,
     val createdAt: String,

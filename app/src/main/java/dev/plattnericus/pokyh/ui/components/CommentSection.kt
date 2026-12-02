@@ -1,48 +1,83 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.plattnericus.pokyh.core.i18n.I18n
+import dev.plattnericus.pokyh.core.i18n.strings
+import dev.plattnericus.pokyh.core.notifications.SharedLink
+import dev.plattnericus.pokyh.data.model.ApiReaction
+import dev.plattnericus.pokyh.ui.pixel.PixelSprite
 import dev.plattnericus.pokyh.ui.theme.Brand
+import dev.plattnericus.pokyh.ui.theme.DecorativeTone
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.senderColor
+import dev.plattnericus.pokyh.ui.theme.webText
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import dev.plattnericus.pokyh.core.i18n.I18n
-import dev.plattnericus.pokyh.core.i18n.strings
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.plattnericus.pokyh.core.notifications.SharedLink
 import kotlinx.coroutines.delay
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 
 /**
@@ -60,6 +95,12 @@ data class CommentUiItem(
     /** How many gave it a heart (never who), and whether this account did; null from an older backend. */
     val likes: Int? = null,
     val liked: Boolean = false,
+    /** The same for the broken heart, given instead of a heart. */
+    val dislikes: Int? = null,
+    val disliked: Boolean = false,
+    /** Which emoji it was given how often, the most given first, and this account's; null from an older backend. */
+    val reactions: List<ApiReaction>? = null,
+    val reaction: String? = null,
     val createdAtEpochMs: Long,
     val editedAtEpochMs: Long? = null,
     /** The stars its author gave the dish, as the backend matched them (dish comments only). */
@@ -71,7 +112,18 @@ const val PENDING_COMMENT_PREFIX = "pending-"
 
 /** The comment with this account's heart given or taken back. */
 fun CommentUiItem.withHeart(value: Boolean): CommentUiItem =
-    if (value == liked) this else copy(liked = value, likes = ((likes ?: 0) + if (value) 1 else -1).coerceAtLeast(0))
+    if (value == liked) this else copy(liked = value, likes = ((likes ?: 0) + if (value) 1 else -1).coerceAtLeast(0)).let { if (value) it.withBrokenHeart(false) else it }
+
+/** The same with a broken heart; giving one takes a heart back, and the other way round. */
+fun CommentUiItem.withBrokenHeart(value: Boolean): CommentUiItem =
+    if (value == disliked) this else copy(disliked = value, dislikes = ((dislikes ?: 0) + if (value) 1 else -1).coerceAtLeast(0)).let { if (value) it.withHeart(false) else it }
+
+/** The comment with this account's emoji, or without one. */
+fun CommentUiItem.withEmoji(emoji: String?): CommentUiItem = copy(reactions = reactions.orEmpty().withReaction(reaction, emoji), reaction = emoji)
+
+/** The hearts and reactions of [other], everything else as it is. */
+fun CommentUiItem.withMarksOf(other: CommentUiItem): CommentUiItem =
+    copy(likes = other.likes, liked = other.liked, dislikes = other.dislikes, disliked = other.disliked, reactions = other.reactions, reaction = other.reaction)
 
 /** How posting a comment went: taken, not taken, or refused for what it says. */
 enum class CommentOutcome {
@@ -97,8 +149,11 @@ enum class CommentOutcome {
 /** A comment in its thread: [answer] when it stands under the one it belongs to ([root]), [to] whom it answers; [answers] under a [root]. */
 private data class PlacedComment(val comment: CommentUiItem, val answer: Boolean, val to: String?, val root: String, val answers: Int = 0)
 
-/** The comments with each one's answers under it, in the order they were written (the web's `threads`). */
-private fun threads(comments: List<CommentUiItem>): List<PlacedComment> {
+/**
+ * The comments sorted (a tie: as they were written), each one's answers under it in the order they
+ * were written (the web's `threads`). [likes] is how many hearts each counts with.
+ */
+private fun threads(comments: List<CommentUiItem>, order: CommentOrder, likes: Map<String, Int>): List<PlacedComment> {
     val byId = comments.associateBy { it.id }
     fun rootOf(c: CommentUiItem): CommentUiItem {
         var at = c
@@ -106,7 +161,13 @@ private fun threads(comments: List<CommentUiItem>): List<PlacedComment> {
         return at
     }
     val grouped = comments.groupBy { rootOf(it).id }
-    return comments.filter { rootOf(it).id == it.id }.flatMap { root ->
+    val roots = comments.filter { rootOf(it).id == it.id }
+    val sorted = when (order) {
+        CommentOrder.Likes -> roots.sortedByDescending { likes[it.id] ?: 0 }
+        CommentOrder.Newest -> roots.asReversed()
+        CommentOrder.Oldest -> roots
+    }
+    return sorted.flatMap { root ->
         val answers = grouped[root.id].orEmpty().filter { it.id != root.id }
         listOf(PlacedComment(root, answer = root.parentId != null, to = null, root = root.id, answers = answers.size)) +
             answers.map { PlacedComment(it, answer = true, to = it.parentId?.let { id -> byId[id]?.authorName }, root = root.id) }
@@ -116,9 +177,8 @@ private fun threads(comments: List<CommentUiItem>): List<PlacedComment> {
 /**
  * The comment thread, shared by reminder detail and dish detail.
  *
- * Comments are a grouped [PokyhListCard], not one card per comment — a thread is one object, and
- * per-comment cards made a five-comment thread look like five unrelated things. The composer
- * sits under it as the section's own input.
+ * As the web's (components/ui/CommentSection.tsx): the comments stand on the page, a fine line
+ * between them, each with its author's initials in their tone; the composer under them.
  *
  * [currentUserId] decides which rows show a delete button; [isAdmin] additionally allows
  * deleting others' comments, shown in [Brand.warning] so it's visibly a moderation action rather
@@ -126,7 +186,8 @@ private fun threads(comments: List<CommentUiItem>): List<PlacedComment> {
  */
 @Composable
 fun CommentSection(
-    title: String,
+    /** The section's title; without it the thread stands under a title of the page's own. */
+    title: String?,
     comments: List<CommentUiItem>,
     currentUserId: String,
     modifier: Modifier = Modifier,
@@ -138,6 +199,10 @@ fun CommentSection(
     onEdit: ((CommentUiItem, String, (CommentOutcome) -> Unit) -> Unit)? = null,
     /** Gives a comment a heart or takes it back (anonymous: others only see the number). */
     onLike: ((CommentUiItem, Boolean) -> Unit)? = null,
+    /** The same with a broken heart, given instead of a heart. */
+    onDislike: ((CommentUiItem, Boolean) -> Unit)? = null,
+    /** Reacts to a comment with one emoji, or takes it back (anonymous as the heart). */
+    onReact: ((CommentUiItem, String?) -> Unit)? = null,
     /** Reports a comment to the moderators; false when the backend does not take it (then by mail). */
     onReport: (suspend (comment: CommentUiItem, category: String, reason: String) -> CommentOutcome)? = null,
     /** Stars per account (stableUid → 1–5), shown beside the author's name — under a dish. */
@@ -152,6 +217,10 @@ fun CommentSection(
     shareUrl: String? = null,
     /** What the thread is about (the dish, the reminder), sent along with the link. */
     shareText: String? = null,
+    /** The authors' tones, in the web's order. */
+    tones: List<DecorativeTone> = PokyhDecorative.all(PokyhTheme.colors.isDark),
+    /** How the comments are sorted; with a [title] the section has the control for it itself. */
+    order: CommentOrder? = null,
 ) {
     val c = strings().common
     var draft by rememberSaveable { mutableStateOf("") }
@@ -162,7 +231,13 @@ fun CommentSection(
     var reported by remember { mutableStateOf(emptySet<String>()) }
     // The comments whose answers are shown.
     var unfolded by remember { mutableStateOf(emptySet<String>()) }
-    val placedComments = remember(comments) { threads(comments) }
+    var ownOrder by rememberSaveable { mutableStateOf(CommentOrder.Likes) }
+    val sorting = order ?: ownOrder
+    // The hearts the comments are sorted by: taken when the list or the sorting changes, so giving
+    // one does not move a comment away under the finger.
+    val ids = remember(comments) { comments.map { it.id } }
+    val counted = remember(ids, sorting) { comments.associate { it.id to (it.likes ?: 0) } }
+    val placedComments = remember(comments, sorting, counted) { threads(comments, sorting, counted) }
     // A shared link: its thread unfolded, the comment in view and marked for a moment.
     var marked by remember { mutableStateOf<String?>(null) }
     val shared by SharedLink.comment.collectAsStateWithLifecycle()
@@ -184,59 +259,64 @@ fun CommentSection(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val composer = remember { androidx.compose.ui.focus.FocusRequester() }
 
-    PokyhSection(
-        modifier = modifier,
-        title = title,
-        trailing = if (comments.isEmpty()) null else {
-            { PokyhLabel("${comments.size}") }
-        },
-        contentSpacing = PokyhSpacing.md,
-    ) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (title != null) {
+            PokyhSectionHeader(title = title, trailing = if (comments.size < 2) null else { { CommentSort(sorting, { ownOrder = it }) } })
+        }
         when {
             loading && comments.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.textTertiary)
             }
-            comments.isEmpty() -> Text(
-                text = if (canWrite && currentUserId.isNotEmpty()) "${c.noComments} ${c.noCommentsHint}" else c.noComments,
-                style = PokyhType.footnote,
-                color = colors.textTertiary,
+            comments.isEmpty() -> PixelState(
+                title = c.noComments,
+                sprite = PixelSprite.Chat,
+                note = c.noCommentsHint.takeIf { canWrite && currentUserId.isNotEmpty() },
+                compact = true,
             )
             // Answers show once their thread is unfolded.
-            else -> PokyhListCard(items = placedComments.filter { it.comment.id == it.root || it.root in unfolded }) { placed ->
-                val comment = placed.comment
-                val mine = comment.authorId == currentUserId && currentUserId.isNotEmpty()
-                CommentRow(
-                    comment = comment,
-                    marked = marked == comment.id,
-                    answer = placed.answer,
-                    answerTo = placed.to,
-                    answers = placed.answers,
-                    unfolded = placed.root in unfolded,
-                    onToggleAnswers = { unfolded = if (placed.root in unfolded) unfolded - placed.root else unfolded + placed.root },
-                    reported = comment.id in reported,
-                    onLike = onLike?.takeIf { comment.likes != null && currentUserId.isNotEmpty() }?.let { like -> { value: Boolean -> like(comment, value) } },
-                    onShare = shareUrl?.let { base -> { shareLink(context, if (shareText.isNullOrBlank()) c.shareText else c.shareAbout(shareText), android.net.Uri.parse(base).buildUpon().appendQueryParameter("comment", comment.id).build().toString()) } },
-                    canReply = canWrite && currentUserId.isNotEmpty(),
-                    onReply = { replyTo = comment; failed = null; scope.launch { delay(100); runCatching { composer.requestFocus() } } },
-                    // The live vote under the same account first; else what the backend matched.
-                    stars = ratings[comment.authorId]?.toInt() ?: comment.stars,
-                    mine = mine,
-                    canDelete = mine || isAdmin,
-                    isModeration = !mine && isAdmin,
-                    editing = editingId == comment.id,
-                    canEdit = mine && onEdit != null && canWrite,
-                    canReport = !mine && currentUserId.isNotEmpty() && comment.id !in reported,
-                    onStartEdit = { editingId = comment.id },
-                    onCancelEdit = { editingId = null },
-                    onSaveEdit = { body, done ->
-                        onEdit?.invoke(comment, body) { outcome ->
-                            if (outcome == CommentOutcome.Ok) editingId = null
-                            done(outcome)
-                        }
-                    },
-                    onReport = { if (onReport != null) reporting = comment else scope.launch { reportByMail(context, comment, reportWhere) } },
-                    onDelete = { onDelete(comment) },
-                )
+            else -> Column(Modifier.fillMaxWidth()) {
+                placedComments.filter { it.comment.id == it.root || it.root in unfolded }.forEachIndexed { at, placed ->
+                    androidx.compose.runtime.key(placed.comment.id) {
+                        val comment = placed.comment
+                        val mine = comment.authorId == currentUserId && currentUserId.isNotEmpty()
+                        CommentRow(
+                            comment = comment,
+                            first = at == 0,
+                            tones = tones,
+                            marked = marked == comment.id,
+                            answer = placed.answer,
+                            answerTo = placed.to,
+                            answers = placed.answers,
+                            unfolded = placed.root in unfolded,
+                            onToggleAnswers = { unfolded = if (placed.root in unfolded) unfolded - placed.root else unfolded + placed.root },
+                            reported = comment.id in reported,
+                            onLike = onLike?.takeIf { comment.likes != null && currentUserId.isNotEmpty() }?.let { like -> { value: Boolean -> like(comment, value) } },
+                            onDislike = onDislike?.takeIf { comment.dislikes != null && currentUserId.isNotEmpty() }?.let { dislike -> { value: Boolean -> dislike(comment, value) } },
+                            onReact = onReact?.takeIf { comment.reactions != null && currentUserId.isNotEmpty() }?.let { react -> { emoji: String? -> react(comment, emoji) } },
+                            onShare = shareUrl?.let { base -> { shareLink(context, if (shareText.isNullOrBlank()) c.shareText else c.shareAbout(shareText), android.net.Uri.parse(base).buildUpon().appendQueryParameter("comment", comment.id).build().toString()) } },
+                            canReply = canWrite && currentUserId.isNotEmpty(),
+                            onReply = { replyTo = comment; failed = null; scope.launch { delay(100); runCatching { composer.requestFocus() } } },
+                            // The live vote under the same account first; else what the backend matched.
+                            stars = ratings[comment.authorId]?.toInt() ?: comment.stars,
+                            mine = mine,
+                            canDelete = mine || isAdmin,
+                            isModeration = !mine && isAdmin,
+                            editing = editingId == comment.id,
+                            canEdit = mine && onEdit != null && canWrite,
+                            canReport = !mine && currentUserId.isNotEmpty() && comment.id !in reported,
+                            onStartEdit = { editingId = comment.id },
+                            onCancelEdit = { editingId = null },
+                            onSaveEdit = { body, done ->
+                                onEdit?.invoke(comment, body) { outcome ->
+                                    if (outcome == CommentOutcome.Ok) editingId = null
+                                    done(outcome)
+                                }
+                            },
+                            onReport = { if (onReport != null) reporting = comment else scope.launch { reportByMail(context, comment, reportWhere) } },
+                            onDelete = { onDelete(comment) },
+                        )
+                    }
+                }
             }
         }
 
@@ -258,15 +338,16 @@ fun CommentSection(
         if (canWrite) {
             Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
                 replyTo?.let { to ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.replyTo(to.authorName), style = PokyhType.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        PokyhTextButton(text = c.cancel, onClick = { replyTo = null })
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(c.replyTo(to.authorName), style = webText(13f, weight = FontWeight.SemiBold), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        PokyhIconButton(icon = PokyhIcons.commentCancel, contentDescription = c.cancel, onClick = { replyTo = null }, tint = colors.textTertiary, size = 28.dp, iconSize = 13.dp)
                     }
                 }
-                PokyhComposerField(
+                CommentComposer(
                     value = draft,
                     // The backend takes up to 2000 characters, as on the web.
                     onValueChange = { draft = it.take(COMMENT_MAX); failed = null },
+                    sending = sending,
                     onSubmit = {
                         val text = draft.trim()
                         if (text.isNotEmpty() && !sending) {
@@ -288,22 +369,24 @@ fun CommentSection(
                             }
                         }
                     },
-                    submitIcon = PokyhIcons.send,
-                    submitDescription = c.send,
-                    placeholder = c.writeComment,
                     focusRequester = composer,
                 )
-                if (failed != null || sending || draft.length > COMMENT_MAX - 200) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        when {
-                            failed != null -> Text(if (failed == CommentOutcome.Blocked) c.commentBlocked else c.commentFailed, style = PokyhType.caption, color = Brand.danger, modifier = Modifier.weight(1f))
-                            sending -> Text(c.sending, style = PokyhType.caption, color = colors.textTertiary, modifier = Modifier.weight(1f))
-                            else -> Box(Modifier.weight(1f))
-                        }
-                        if (draft.length > COMMENT_MAX - 200) {
-                            Text("${draft.length}/$COMMENT_MAX", style = PokyhType.caption, color = if (draft.length >= COMMENT_MAX) Brand.danger else colors.textTertiary)
-                        }
-                    }
+                if (failed != null) {
+                    Text(
+                        if (failed == CommentOutcome.Blocked) c.commentBlocked else c.commentFailed,
+                        style = webText(13f, weight = FontWeight.SemiBold),
+                        color = colors.dangerText,
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                    )
+                }
+                if (draft.length > COMMENT_MAX * 0.9) {
+                    Text(
+                        "${draft.length} / $COMMENT_MAX",
+                        style = webText(12f, tabular = true),
+                        color = colors.textTertiary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    )
                 }
             }
         }
@@ -433,9 +516,90 @@ private suspend fun reportByMail(context: android.content.Context, comment: Comm
     runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
+/** A 2dp ring around the field, outside it, as the web's `box-shadow: 0 0 0 2px`. */
+private fun Modifier.fieldRing(color: Color?, radius: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+    if (color == null) return@drawBehind
+    val r = 2.dp.toPx()
+    drawRoundRect(color, Offset(-r, -r), Size(size.width + 2 * r, size.height + 2 * r), CornerRadius(radius.toPx() + r))
+}
+
+/** The field new comments are written in: it grows with its text; the round button sends. */
+@Composable
+private fun CommentComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    sending: Boolean,
+    onSubmit: () -> Unit,
+    focusRequester: FocusRequester,
+) {
+    val colors = PokyhTheme.colors
+    val c = strings().common
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val canSend = value.isNotBlank() && !sending
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fieldRing(Brand.accent.takeIf { focused }, 22.dp)
+            .background(if (focused) colors.card else colors.cardAlt, shape)
+            .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = webText(15.5f).copy(color = colors.textPrimary),
+            cursorBrush = SolidColor(Brand.accent),
+            interactionSource = interaction,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { if (canSend) onSubmit() }),
+            decorationBox = { field ->
+                Box(Modifier.heightIn(min = 40.dp).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(c.writeComment, style = webText(15.5f), color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    field()
+                }
+            },
+            modifier = Modifier.weight(1f).heightIn(max = 168.dp).focusRequester(focusRequester),
+        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (canSend) Brand.accent else Color.Transparent)
+                .clickable(enabled = canSend, onClick = onSubmit),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (sending) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.textTertiary)
+            } else {
+                Icon(PokyhIcons.commentSend, contentDescription = c.send, tint = if (canSend) Brand.onAccent else colors.textTertiary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** The web's `initialsOf`: the first letters of the first two words, or the first two of the only one. */
+private fun initialsOf(name: String): String {
+    val words = name.replace(Regex("[._-]+"), " ").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return when (words.size) {
+        0 -> "?"
+        1 -> words[0].take(2).uppercase()
+        else -> "${words[0][0]}${words[1][0]}".uppercase()
+    }
+}
+
+/** The same person always gets the same tone, the web's `toneOf` (the JVM's string hash is the same one). */
+private fun toneOf(name: String, tones: List<DecorativeTone>): DecorativeTone =
+    tones[(kotlin.math.abs(name.hashCode().toLong()) % tones.size).toInt()]
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CommentRow(
     comment: CommentUiItem,
+    first: Boolean,
+    tones: List<DecorativeTone>,
     marked: Boolean,
     answer: Boolean,
     answerTo: String?,
@@ -444,6 +608,8 @@ private fun CommentRow(
     onToggleAnswers: () -> Unit,
     reported: Boolean,
     onLike: ((Boolean) -> Unit)?,
+    onDislike: ((Boolean) -> Unit)?,
+    onReact: ((String?) -> Unit)?,
     onShare: (() -> Unit)?,
     canReply: Boolean,
     onReply: () -> Unit,
@@ -472,144 +638,219 @@ private fun CommentRow(
             intoView.bringIntoView()
         }
     }
+    val tone = remember(comment.authorName, tones) { toneOf(comment.authorName, tones) }
     Row(
-        // An answer stands indented under the comment it belongs to.
+        // An answer stands indented under the comment it belongs to, without a line above it.
         modifier = Modifier
             .fillMaxWidth()
             .bringIntoViewRequester(intoView)
             .alpha(if (pending) 0.6f else 1f)
-            .background(if (marked) colors.nested else androidx.compose.ui.graphics.Color.Transparent)
-            .padding(start = if (answer) 28.dp else 0.dp)
-            .padding(PokyhSpacing.card),
-        horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.iconText),
+            .padding(start = if (answer) 32.dp else 0.dp)
+            .drawBehind {
+                if (marked) {
+                    val r = 10.dp.toPx()
+                    drawRoundRect(colors.cardAlt, Offset(-r, -r), Size(size.width + 2 * r, size.height + 2 * r), CornerRadius(28.dp.toPx()))
+                } else if (!first && !answer) {
+                    drawRect(colors.line, size = Size(size.width, 1.dp.toPx()))
+                }
+            }
+            .padding(top = if (first) 4.dp else 14.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        InitialAvatar(
-            name = comment.authorName,
-            size = 34.dp,
-            color = senderColor(comment.authorId),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
+        Box(Modifier.size(36.dp).background(tone.fill, CircleShape), contentAlignment = Alignment.Center) {
+            Text(initialsOf(comment.authorName), style = webText(12.5f, weight = FontWeight.Bold), color = tone.ink, maxLines = 1)
+        }
+        Column(modifier = Modifier.weight(1f)) {
             if (answer) {
                 Text(
                     if (answerTo != null) c.replyTo(answerTo) else c.replyToGone,
-                    style = PokyhType.caption2,
+                    style = webText(12.5f, weight = FontWeight.SemiBold),
                     color = colors.textTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-            ) {
-                Text(
-                    text = comment.authorName,
-                    style = PokyhType.caption,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (mine) {
-                    val tone = dev.plattnericus.pokyh.ui.theme.PokyhDecorative.periwinkle(colors.isDark)
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.weight(1f).heightIn(min = 36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(comment.authorName, style = webText(14.5f, weight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (mine) {
+                        Text(
+                            c.you,
+                            style = webText(11.5f, weight = FontWeight.Bold),
+                            color = tones[0].ink,
+                            modifier = Modifier.background(tones[0].fill, CircleShape).padding(horizontal = 8.dp, vertical = 1.dp),
+                        )
+                    }
+                    if (stars != null && stars > 0) CommentStars(stars)
                     Text(
-                        c.you,
-                        style = PokyhType.caption2,
-                        color = tone.ink,
-                        modifier = Modifier.background(tone.fill, dev.plattnericus.pokyh.ui.theme.PokyhShapes.pill).padding(horizontal = 8.dp, vertical = 1.dp),
+                        text = (if (pending) c.sending else timeAgo(comment.createdAtEpochMs)) +
+                            (if (comment.editedAtEpochMs != null) " · " + c.edited else ""),
+                        style = webText(12.5f),
+                        color = colors.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (stars != null && stars > 0) CommentStars(stars)
-                Text(
-                    text = (if (pending) c.sending else timeAgo(comment.createdAtEpochMs)) +
-                        (if (comment.editedAtEpochMs != null) " · " + c.edited else ""),
-                    style = PokyhType.caption2,
-                    color = colors.textTertiary,
-                )
+                // Everything that can be done with it, behind three dots.
+                if (!editing && !pending && (canReply || onShare != null || canEdit || canReport || canDelete)) Box {
+                    var open by remember { mutableStateOf(false) }
+                    PokyhIconButton(
+                        icon = PokyhIcons.commentMore,
+                        contentDescription = c.commentActions,
+                        onClick = { open = true },
+                        tint = if (open) colors.textPrimary else colors.textTertiary,
+                        containerColor = colors.cardAlt.takeIf { open },
+                        size = 36.dp,
+                        iconSize = 22.dp,
+                    )
+                    val danger = if (isModeration) {
+                        if (colors.isDark) Color(0xFFFB923C) else Color(0xFFC2410C)
+                    } else {
+                        colors.dangerText
+                    }
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = open,
+                        onDismissRequest = { open = false },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = colors.card,
+                        modifier = Modifier.widthIn(min = 180.dp),
+                    ) {
+                        if (canReply) CommentMenuItem(c.reply, PokyhIcons.commentReply, colors.textPrimary) { open = false; onReply() }
+                        if (onShare != null) CommentMenuItem(c.shareComment, PokyhIcons.commentShare, colors.textPrimary) { open = false; onShare() }
+                        if (canEdit) CommentMenuItem(c.editComment, PokyhIcons.commentEdit, colors.textPrimary) { open = false; onStartEdit() }
+                        if (canReport) CommentMenuItem(c.reportSend, PokyhIcons.commentReport, colors.textPrimary) { open = false; onReport() }
+                        if (canDelete) CommentMenuItem(c.delete, PokyhIcons.commentDelete, danger) { open = false; onDelete() }
+                    }
+                }
             }
             if (editing) {
-                var body by remember(comment.id) { mutableStateOf(comment.body) }
-                var busy by remember { mutableStateOf(false) }
-                var refused by remember { mutableStateOf<CommentOutcome?>(null) }
-                PokyhTextField(
-                    value = body,
-                    onValueChange = { body = it.take(COMMENT_MAX); refused = null },
-                    singleLine = false,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (refused != null) Text(if (refused == CommentOutcome.Blocked) c.commentBlocked else c.commentFailed, style = PokyhType.caption, color = Brand.danger)
-                Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-                    PokyhTextButton(text = c.cancel, onClick = onCancelEdit)
-                    PokyhTextButton(
-                        text = c.save,
-                        onClick = {
-                            val text = body.trim()
-                            if (text.isNotEmpty() && !busy) {
-                                busy = true
-                                refused = null
-                                onSaveEdit(text) { outcome ->
-                                    busy = false
-                                    refused = outcome.takeIf { it != CommentOutcome.Ok }
-                                }
-                            }
-                        },
-                    )
-                }
+                CommentEditor(comment, onCancelEdit, onSaveEdit)
             } else {
-                Text(comment.body, style = PokyhType.callout, color = colors.textPrimary)
-                if (answers > 0) {
-                    PokyhTextButton(
-                        text = if (answers == 1) c.answersOne else c.answersMany(answers),
-                        onClick = onToggleAnswers,
-                        icon = if (unfolded) PokyhIcons.collapseMenu else PokyhIcons.expandMenu,
-                    )
+                Text(comment.body, style = webText(15f, 1.55f), color = colors.textPrimary)
+                // The heart, the broken heart and the emojis, then the answers, as on the web.
+                if (!pending && (onLike != null || onDislike != null || onReact != null)) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.offset(x = (-8).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (onLike != null) {
+                            CommentMark(
+                                icon = if (comment.liked) PokyhIcons.heartFilled else PokyhIcons.commentHeart,
+                                label = c.heart,
+                                count = comment.likes ?: 0,
+                                tint = if (comment.liked) Color(0xFFE5484D) else colors.textTertiary,
+                                onClick = { onLike(!comment.liked) },
+                            )
+                        }
+                        if (onDislike != null) {
+                            CommentMark(
+                                icon = if (comment.disliked) PokyhIcons.commentBrokenFilled else PokyhIcons.commentBroken,
+                                label = c.brokenHeart,
+                                count = comment.dislikes ?: 0,
+                                tint = if (comment.disliked) colors.accentText else colors.textTertiary,
+                                onClick = { onDislike(!comment.disliked) },
+                            )
+                        }
+                        if (onReact != null) EmojiReact(comment.reactions.orEmpty(), comment.reaction, tones[0], onReact)
+                    }
                 }
-                val likes = comment.likes ?: 0
-                if (onLike != null && !pending) {
-                    // Only the heart and the number, as on the web.
-                    val tint = if (comment.liked) androidx.compose.ui.graphics.Color(0xFFE5484D) else colors.textTertiary
+                if (answers > 0) {
+                    val turn by animateFloatAsState(if (unfolded) 180f else 0f, label = "answersCaret")
+                    Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
-                            .clip(dev.plattnericus.pokyh.ui.theme.PokyhShapes.pill)
-                            .clickable(onClickLabel = c.heart) { onLike(!comment.liked) }
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                            .offset(x = (-8).dp)
+                            .height(32.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleAnswers)
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        androidx.compose.material3.Icon(
-                            imageVector = if (comment.liked) PokyhIcons.heartFilled else PokyhIcons.heart,
-                            contentDescription = c.heart,
-                            tint = tint,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        if (likes > 0) Text("$likes", style = PokyhType.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = tint)
+                        Icon(PokyhIcons.commentAnswers, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(14.dp).rotate(turn))
+                        Text(if (answers == 1) c.answersOne else c.answersMany(answers), style = webText(13.5f, weight = FontWeight.Bold), color = colors.accentText)
                     }
                 }
-                if (reported) Text(c.reported, style = PokyhType.caption, color = colors.textSecondary)
+                if (reported) Text(c.reported, style = webText(13f, weight = FontWeight.SemiBold), color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        // Everything that can be done with it, behind three dots.
-        if (!editing && !pending && (canReply || onShare != null || canEdit || canReport || canDelete)) Box {
-            var open by remember { mutableStateOf(false) }
-            PokyhIconButton(icon = PokyhIcons.more, contentDescription = c.commentActions, onClick = { open = true }, tint = colors.textTertiary, size = 36.dp, iconSize = 18.dp)
-            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.card) {
-                if (canReply) CommentMenuItem(c.reply, PokyhIcons.reply, colors.textPrimary) { open = false; onReply() }
-                if (onShare != null) CommentMenuItem(c.shareComment, PokyhIcons.share, colors.textPrimary) { open = false; onShare() }
-                if (canEdit) CommentMenuItem(c.editComment, PokyhIcons.edit, colors.textPrimary) { open = false; onStartEdit() }
-                if (canReport) CommentMenuItem(c.reportSend, PokyhIcons.report, colors.textPrimary) { open = false; onReport() }
-                if (canDelete) CommentMenuItem(c.delete, PokyhIcons.delete, if (isModeration) Brand.warning else colors.dangerText) { open = false; onDelete() }
+    }
+}
+
+/** An own comment while it is changed: the field in the accent ring, "Abbrechen" and "Speichern" in it. */
+@Composable
+private fun CommentEditor(comment: CommentUiItem, onCancel: () -> Unit, onSave: (String, (CommentOutcome) -> Unit) -> Unit) {
+    val colors = PokyhTheme.colors
+    val c = strings().common
+    var body by remember(comment.id) { mutableStateOf(comment.body) }
+    var busy by remember { mutableStateOf(false) }
+    var refused by remember { mutableStateOf<CommentOutcome?>(null) }
+    val canSave = body.isNotBlank() && !busy
+    Column(
+        Modifier
+            .padding(top = 6.dp)
+            .fillMaxWidth()
+            .fieldRing(Brand.accent, 16.dp)
+            .background(colors.cardAlt, RoundedCornerShape(16.dp))
+            .padding(6.dp),
+    ) {
+        BasicTextField(
+            value = body,
+            onValueChange = { body = it.take(COMMENT_MAX); refused = null },
+            enabled = !busy,
+            textStyle = webText(15f).copy(color = colors.textPrimary),
+            cursorBrush = SolidColor(Brand.accent),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 168.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+        if (refused != null) {
+            Text(
+                if (refused == CommentOutcome.Blocked) c.commentBlocked else c.commentFailed,
+                style = webText(13f, weight = FontWeight.SemiBold),
+                color = colors.dangerText,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+            EditorButton(c.cancel, PokyhIcons.commentCancel, Color.Transparent, colors.textSecondary, enabled = true, onClick = onCancel)
+            EditorButton(c.save, PokyhIcons.commentSave, Brand.accent, Brand.onAccent, enabled = canSave) {
+                busy = true
+                refused = null
+                onSave(body.trim()) { outcome ->
+                    busy = false
+                    refused = outcome.takeIf { it != CommentOutcome.Ok }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CommentMenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+private fun EditorButton(text: String, icon: ImageVector, fill: Color, ink: Color, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .height(32.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp))
+        Text(text, style = webText(13f, weight = FontWeight.SemiBold), color = ink)
+    }
+}
+
+@Composable
+private fun CommentMenuItem(text: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
     androidx.compose.material3.DropdownMenuItem(
-        text = { Text(text, style = PokyhType.callout, color = color) },
-        leadingIcon = { androidx.compose.material3.Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp)) },
+        text = { Text(text, style = webText(14.5f, weight = FontWeight.SemiBold), color = color) },
+        leadingIcon = { Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(17.dp)) },
         onClick = onClick,
     )
 }
@@ -624,8 +865,8 @@ private fun CommentStars(value: Int) {
         modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = I18n.s.common.ratedStars(value) },
     ) {
         for (s in 1..5) {
-            androidx.compose.material3.Icon(
-                imageVector = if (s <= value) PokyhIcons.starFilled else PokyhIcons.starEmpty,
+            Icon(
+                imageVector = if (s <= value) PokyhIcons.starFilled else PokyhIcons.commentStarEmpty,
                 contentDescription = null,
                 tint = if (s <= value) Brand.star else colors.textTertiary.copy(alpha = 0.4f),
                 modifier = Modifier.size(12.dp),

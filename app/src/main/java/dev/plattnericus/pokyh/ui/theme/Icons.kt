@@ -58,6 +58,31 @@ object PokyhIcons {
     val share = Ph.Export
     val send = Ph.ArrowCircleUp
 
+    // The web’s glyphs at the web’s weights: the top bar, the dish page and the comments.
+    val topSearch = PhBold.MagnifyingGlass
+    val topMessages = PhBold.EnvelopeSimple
+    val topBell = PhBold.Bell
+    val topBellOpen = PhFill.Bell
+    val backBold = PhBold.ArrowLeft
+    val commentCount = PhBold.ChatCircle
+    val commentHeart = PhBold.Heart
+    val commentBroken = PhBold.HeartBreak
+    val commentBrokenFilled = PhFill.HeartBreak
+    val commentReact = PhBold.Smiley
+    val commentMoreEmojis = PhBold.Plus
+    val commentSort = PhBold.SortDescending
+    val commentMore = PhBold.DotsThree
+    val commentAnswers = PhBold.CaretDown
+    val commentStarEmpty = PhBold.Star
+    val commentReply = PhBold.ArrowBendUpLeft
+    val commentShare = PhBold.ShareNetwork
+    val commentEdit = PhBold.PencilSimple
+    val commentReport = PhBold.Flag
+    val commentDelete = PhBold.Trash
+    val commentSave = PhBold.Check
+    val commentCancel = PhBold.X
+    val commentSend = PhFill.PaperPlaneRight
+
     /** The diagonal "open this" arrow in the corner of a feature tile. */
     val openTile = Ph.ArrowUpRight
 

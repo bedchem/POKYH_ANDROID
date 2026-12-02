@@ -42,6 +42,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.openOrShareFile
+import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -429,6 +430,7 @@ private fun ReadStatusSheet(list: List<dev.plattnericus.pokyh.data.model.ReadSta
     val t = strings().messages
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.sheetBelowStatusBar(),
         containerColor = PokyhTheme.colors.card,
         shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.topXxl,
     ) {

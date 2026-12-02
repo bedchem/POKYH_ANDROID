@@ -14,6 +14,10 @@ import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.components.CommentOutcome
 import dev.plattnericus.pokyh.ui.components.CommentUiItem
 import dev.plattnericus.pokyh.ui.components.PENDING_COMMENT_PREFIX
+import dev.plattnericus.pokyh.ui.components.withBrokenHeart
+import dev.plattnericus.pokyh.ui.components.withEmoji
+import dev.plattnericus.pokyh.ui.components.withHeart
+import dev.plattnericus.pokyh.ui.components.withMarksOf
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -158,11 +162,30 @@ class ReminderDetailViewModel @Inject constructor(
         val s = appState.session.value ?: return
         val token = s.apiToken ?: return
         val classId = s.classId ?: return
-        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.copy(likes = value.likes, liked = value.liked) else c }) }
+        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
         show(item.withHeart(liked))
         viewModelScope.launch {
             val ok = runCatching { backendClient.likeReminderComment(classId, reminderId, item.id, liked, token) }.isSuccess
             if (!ok) show(item)
+        }
+    }
+
+    /** A broken heart for a comment, as the heart. */
+    fun dislikeComment(item: CommentUiItem, disliked: Boolean) =
+        mark(item, item.withBrokenHeart(disliked)) { classId, token -> backendClient.dislikeReminderComment(classId, reminderId, item.id, disliked, token) }
+
+    /** An emoji for a comment, or none any more, as the heart. */
+    fun reactToComment(item: CommentUiItem, emoji: String?) =
+        mark(item, item.withEmoji(emoji)) { classId, token -> backendClient.reactToReminderComment(classId, reminderId, item.id, emoji, token) }
+
+    private fun mark(item: CommentUiItem, after: CommentUiItem, send: suspend (classId: String, token: String) -> Unit) {
+        val s = appState.session.value ?: return
+        val token = s.apiToken ?: return
+        val classId = s.classId ?: return
+        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
+        show(after)
+        viewModelScope.launch {
+            if (runCatching { send(classId, token) }.isFailure) show(item)
         }
     }
 
@@ -237,6 +260,10 @@ class ReminderDetailViewModel @Inject constructor(
         parentId = parentId,
         likes = likes,
         liked = liked,
+        dislikes = dislikes,
+        disliked = disliked,
+        reactions = reactions,
+        reaction = reaction,
         createdAtEpochMs = (parseRemindAt(createdAt) ?: java.time.Instant.EPOCH).toEpochMilli(),
         editedAtEpochMs = updatedAt?.takeIf { it != createdAt }?.let { parseRemindAt(it)?.toEpochMilli() },
     )

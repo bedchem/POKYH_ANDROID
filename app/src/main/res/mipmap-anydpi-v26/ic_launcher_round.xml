@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The real POKYH mark. `pokyh_logo.png` is already an icon-shaped rounded square whose artwork
-     (fork … clock/"P" … knife) runs nearly edge to edge, so it can't be used full-bleed here: a
-     circular launcher mask would clip the cutlery. The foreground bitmap is therefore the logo
-     scaled into the adaptive safe zone (central 72 of the 108 canvas) over the logo's own
-     sampled background color — generated from the source PNG, see the repo's icon-generation
-     notes.
+<!-- The POKYH mascot. The logo is full-bleed, so it fills the visible 72 of the 108 canvas; the
+     18 around it, which only a launcher's drag effect uncovers, continue its ground. Eyes, mouth
+     and cheeks stand within the safe circle, so any mask leaves the face whole.
 
-     `monochrome` is the themed-icon layer for Android 13+. It is NOT derived from the foreground
-     bitmap — a silhouette taken from a gradient bitmap is a solid blob — but drawn from the
-     vector mark instead; see `drawable/ic_launcher_monochrome.xml`. Without it, a themed launcher
-     falls back to drawing the full-colour icon on a grey plate, which is the one place the app
-     looked unfinished on a modern launcher. -->
+     `monochrome` is the themed-icon layer for Android 13+: the mascot's head as a flat shape,
+     its face cut out (a silhouette of the bitmap would be a solid blob). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />

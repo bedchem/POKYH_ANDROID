@@ -16,6 +16,10 @@ import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.components.CommentOutcome
 import dev.plattnericus.pokyh.ui.components.PENDING_COMMENT_PREFIX
 import dev.plattnericus.pokyh.ui.components.CommentUiItem
+import dev.plattnericus.pokyh.ui.components.withBrokenHeart
+import dev.plattnericus.pokyh.ui.components.withEmoji
+import dev.plattnericus.pokyh.ui.components.withHeart
+import dev.plattnericus.pokyh.ui.components.withMarksOf
 import javax.inject.Inject
 import kotlin.time.Clock
 import kotlinx.coroutines.Job
@@ -91,14 +95,18 @@ object MensaSchedule {
         return dev.plattnericus.pokyh.core.i18n.I18n.s.common.dayMonth(d.dayOfMonth, d.monthNumber)
     }
 
-    /** "Heute", "Morgen", or "Donnerstag, 30. Oktober" in the language in use (the web's dayLabel). */
-    fun label(date: LocalDate, today: LocalDate = todayLocalDate()): String {
+    /** "Heute", "Morgen", or "Donnerstag, 30. Oktober" ("Do, 30. Okt." when short) in the language in use (the web's dayLabel). */
+    fun label(date: LocalDate, today: LocalDate = todayLocalDate(), short: Boolean = false): String {
         val tomorrow = today.plus(1, DateTimeUnit.DAY)
         val t = dev.plattnericus.pokyh.core.i18n.I18n.s
         return when (date) {
             today -> t.mensa.today
             tomorrow -> t.mensa.tomorrow
-            else -> "${t.common.weekdays[date.dayOfWeek.ordinal]}, ${t.common.dayMonth(date.dayOfMonth, date.monthNumber)}"
+            else -> if (short) {
+                "${t.common.weekdaysShort[date.dayOfWeek.ordinal]}, ${t.common.dayMonthShort(date.dayOfMonth, date.monthNumber)}"
+            } else {
+                "${t.common.weekdays[date.dayOfWeek.ordinal]}, ${t.common.dayMonth(date.dayOfMonth, date.monthNumber)}"
+            }
         }
     }
 
@@ -541,11 +549,26 @@ class DishDetailViewModel @Inject constructor(
     /** A heart for a comment, shown at once and put back when the backend did not take it. */
     fun likeComment(item: CommentUiItem, liked: Boolean) {
         if (appState.session.value?.apiToken == null) return
-        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.copy(likes = value.likes, liked = value.liked) else c }) }
+        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
         show(item.withHeart(liked))
         viewModelScope.launch {
             val ok = runCatching { appState.withFreshApiToken { t -> backendClient.likeDishComment(dishId, item.id, liked, t) } }.isSuccess
             if (!ok) show(item)
+        }
+    }
+
+    /** A broken heart for a comment, as the heart. */
+    fun dislikeComment(item: CommentUiItem, disliked: Boolean) = mark(item, item.withBrokenHeart(disliked)) { t -> backendClient.dislikeDishComment(dishId, item.id, disliked, t) }
+
+    /** An emoji for a comment, or none any more, as the heart. */
+    fun reactToComment(item: CommentUiItem, emoji: String?) = mark(item, item.withEmoji(emoji)) { t -> backendClient.reactToDishComment(dishId, item.id, emoji, t) }
+
+    private fun mark(item: CommentUiItem, after: CommentUiItem, send: suspend (String) -> Unit) {
+        if (appState.session.value?.apiToken == null) return
+        fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
+        show(after)
+        viewModelScope.launch {
+            if (runCatching { appState.withFreshApiToken { t -> send(t) } }.isFailure) show(item)
         }
     }
 
@@ -582,6 +605,10 @@ private fun ApiComment.toUi(): CommentUiItem = CommentUiItem(
     parentId = parentId,
     likes = likes,
     liked = liked,
+    dislikes = dislikes,
+    disliked = disliked,
+    reactions = reactions,
+    reaction = reaction,
     createdAtEpochMs = parseEpochMs(createdAt) ?: 0L,
     editedAtEpochMs = updatedAt?.takeIf { it != createdAt }?.let(::parseEpochMs),
     stars = stars,

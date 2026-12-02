@@ -190,6 +190,8 @@ private fun MensaPlan(
     val thisWeek = weekIndex(today)
     val weeks = groups.groupBy { weekIndex(it.date) }.toList()
     val c = strings().common
+    // A phone's card is narrow: the short date keeps the day-off pill beside it (the web's sm breakpoint).
+    val shortDates = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 640
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = 96.dp),
@@ -220,7 +222,7 @@ private fun MensaPlan(
                 Spacer(Modifier.height(32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(MensaSchedule.label(next.date), style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary)
+                        Text(MensaSchedule.label(next.date), style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (next.noSchool) NoSchoolChip()
                     }
                     // What comes with it belongs to the name.
@@ -302,7 +304,7 @@ private fun MensaPlan(
                     item(key = "${day.date}:${dish.id}") {
                         PlanRow(
                             dish = dish,
-                            dayLabel = MensaSchedule.label(day.date),
+                            dayLabel = MensaSchedule.label(day.date, short = shortDates),
                             rating = ratings[dish.id],
                             ratingsLoading = ratingsLoading,
                             ratingsUnavailable = ratingsUnavailable,
@@ -345,12 +347,16 @@ private fun PlanRow(
     ) {
         PixelPlate(photo = dish.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(84.dp))
         Column(Modifier.weight(1f)) {
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(dayLabel.replaceFirstChar { it.uppercase() }, style = PokyhType.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, maxLines = 1)
+            // The pill stays beside the day, never below it.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    dayLabel.replaceFirstChar { it.uppercase() },
+                    style = PokyhType.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    color = colors.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 if (dish.noSchool) NoSchoolChip()
             }
             Spacer(Modifier.height(4.dp))
@@ -399,7 +405,7 @@ private fun MensaIntro(modifier: Modifier = Modifier) {
  * light theme, indigo in the dark one; 17sp at 650, an arrow after the text.
  */
 @Composable
-private fun KeyButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun KeyButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, arrow: Boolean = true) {
     val dark = PokyhTheme.colors.isDark
     val bg = if (dark) Color(0xFF4D45AD) else Color(0xFF1C1A17)
     val fg = if (dark) Color.White else Color(0xFFF5F2ED)
@@ -417,7 +423,7 @@ private fun KeyButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(text, style = PokyhType.headline.copy(fontSize = 17.sp, fontWeight = FontWeight(650), letterSpacing = (-0.01).em), color = fg)
-        Text("→", style = PokyhType.headline.copy(fontSize = 17.sp, fontWeight = FontWeight(650)), color = fg)
+        if (arrow) Text("→", style = PokyhType.headline.copy(fontSize = 17.sp, fontWeight = FontWeight(650)), color = fg)
     }
 }
 
@@ -427,17 +433,19 @@ private fun RatingLine(rating: DishRatingsData?, loading: Boolean, unknown: Bool
     val t = strings().mensa
     val colors = PokyhTheme.colors
     val count = rating?.count ?: 0
-    // The web's `RatingLine`: 15dp stars, then 14sp in the second ink, 8dp apart.
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // While they load or cannot be known, the slot says so; else the stars themselves.
-        if (rating == null && (loading || unknown)) {
-            MiniStarsSlot(loading = loading, average = 0.0, count = 0, unknown = unknown)
-        } else {
-            AverageStars(rating?.average ?: 0.0)
+    // The web's `RatingLine` on phones: the 15dp stars and the average, how many voted under them.
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // While they load or cannot be known, the slot says so; else the stars themselves.
+            if (rating == null && (loading || unknown)) {
+                MiniStarsSlot(loading = loading, average = 0.0, count = 0, unknown = unknown)
+            } else {
+                AverageStars(rating?.average ?: 0.0)
+            }
+            if (count > 0) Text(Fmt.fixed(rating!!.average, 1), style = PokyhType.footnote.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold).monospacedDigits(), color = colors.textPrimary)
         }
         if (count > 0) {
-            val avg = Fmt.fixed(rating!!.average, 1)
-            Text("$avg · ${if (count == 1) t.ratingOne else t.ratingMany(count)}", style = PokyhType.footnote.copy(fontSize = 14.sp).monospacedDigits(), color = colors.textSecondary)
+            Text(if (count == 1) t.ratingOne else t.ratingMany(count), style = PokyhType.footnote.copy(fontSize = 14.sp).monospacedDigits(), color = colors.textSecondary)
         } else if (!loading && !unknown) {
             Text(t.noRatingYet, style = PokyhType.footnote.copy(fontSize = 14.sp), color = colors.textSecondary)
         }

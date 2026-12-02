@@ -453,8 +453,9 @@ private fun AbsenceProp(absence: LessonAbsence, sent: UntisClient.SentExcuse?) {
         else -> PokyhDecorative.sage(colors.isDark).ink
     }
     val reasons = absence.covering.mapNotNull { it.reasonName?.takeIf { r -> r.isNotBlank() } }.distinct()
+    val lang = strings().lang
     val sentDate = sent?.let { s ->
-        val l = I18n.lang.value
+        val l = lang
         val pattern = java.time.format.DateTimeFormatter.ofPattern(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM" else "d MMM", l.locale)
         runCatching { java.time.OffsetDateTime.parse(s.sentAt).format(pattern) }.getOrNull()
             ?: runCatching { java.time.LocalDateTime.parse(s.sentAt.take(19)).format(pattern) }.getOrNull()

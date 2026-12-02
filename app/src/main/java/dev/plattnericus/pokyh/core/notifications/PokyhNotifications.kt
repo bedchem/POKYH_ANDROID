@@ -249,6 +249,11 @@ class PokyhNotifications @Inject constructor(
 
     /** Hands a notification to the system; one it refuses (a full shade, a vendor's own rules) is skipped. */
     private fun post(id: Int, notification: android.app.Notification) {
+        // Android 13 and later: without the permission there is nothing to post.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
         runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
             .onFailure { android.util.Log.w("POKYH", "Notification $id not posted", it) }
     }

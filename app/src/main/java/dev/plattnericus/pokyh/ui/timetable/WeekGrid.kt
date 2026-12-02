@@ -142,7 +142,7 @@ fun WeekGrid(
         }
         val allEntries = remember(dayEntries) { dayEntries.flatten() }
         // Colours are handed out for the whole week before any cell asks for one.
-        remember(allEntries) { SubjectHues.register(allEntries.map { it.subjectName }) }
+        remember(allEntries) { SubjectHues.register(allEntries.map { it.subjectName }); allEntries }
         val minute = rememberSchoolMinute()
         val minMins = remember(allEntries) {
             allEntries.minOfOrNull { Fmt.minutes(it.startTime) } ?: TIMETABLE_PERIODS.first().startMinute

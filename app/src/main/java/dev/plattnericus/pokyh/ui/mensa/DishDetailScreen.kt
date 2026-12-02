@@ -37,7 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.ui.components.CommentOrder
@@ -246,7 +245,7 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
                 canWrite = ui.canInteract,
                 reportWhere = "https://pokyh.com/canteen/" + dish.id,
                 shareText = dish.name,
-                shareUrl = "https://www.pokyh.com/" + I18n.lang.value.code + "/canteen/dish/" + android.net.Uri.encode(dish.id) + "/",
+                shareUrl = "https://www.pokyh.com/" + strings().lang.code + "/canteen/dish/" + android.net.Uri.encode(dish.id) + "/",
                 tones = SiteTones.all(colors.isDark),
             )
         }

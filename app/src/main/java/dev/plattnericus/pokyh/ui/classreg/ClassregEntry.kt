@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import dev.plattnericus.pokyh.core.i18n.I18n
+import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.model.ClassregEvent
 import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
@@ -82,7 +82,7 @@ internal fun ClassregEntryRow(ev: ClassregEvent, first: Boolean) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    day?.month?.getDisplayName(java.time.format.TextStyle.SHORT, I18n.lang.value.locale)?.replace(".", "")?.uppercase().orEmpty(),
+                    day?.month?.getDisplayName(java.time.format.TextStyle.SHORT, strings().lang.locale)?.replace(".", "")?.uppercase().orEmpty(),
                     style = PokyhType.caption2.copy(fontSize = 10.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.04.em),
                     color = tone.ink,
                     modifier = Modifier.alpha(0.8f),

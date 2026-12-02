@@ -97,7 +97,7 @@ fun ReminderDetailScreen(
                         reminder.createdByUsername.equals(session?.username, ignoreCase = true)
                     // "in 3 Tagen · Mittwoch, 29. Oktober, 08:00", as the web's sheet.
                     if (at != null) {
-                        val l = dev.plattnericus.pokyh.core.i18n.I18n.lang.value
+                        val l = strings().lang
                         val local = at.atZone(java.time.ZoneId.systemDefault())
                         Text(
                             timeUntil(at) + " · " + strings().tasks.dateTime(
@@ -159,7 +159,7 @@ fun ReminderDetailScreen(
                         onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
                         reportWhere = "https://pokyh.com/reminders",
                         shareText = ui.reminder?.title,
-                        shareUrl = ui.reminder?.let { "https://www.pokyh.com/" + dev.plattnericus.pokyh.core.i18n.I18n.lang.value.code + "/reminders/?reminder=" + android.net.Uri.encode(it.id) },
+                        shareUrl = ui.reminder?.let { "https://www.pokyh.com/" + strings().lang.code + "/reminders/?reminder=" + android.net.Uri.encode(it.id) },
                         modifier = Modifier.fadeIn(delayMillis = 40),
                     )
                 }

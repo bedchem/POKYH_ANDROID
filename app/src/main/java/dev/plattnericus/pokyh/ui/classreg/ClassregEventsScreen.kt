@@ -162,7 +162,7 @@ private fun ClassregStats(events: List<ClassregEvent>, modifier: Modifier = Modi
     val figures = buildList {
         add(t.totalEntries to "${events.size}")
         add(t.subjectsLabel to "$subjects")
-        add(t.lastEntry to if (latest > 0) classregDate(latest, if (dev.plattnericus.pokyh.core.i18n.I18n.lang.value == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM" else "d MMM") else "-")
+        add(t.lastEntry to if (latest > 0) classregDate(latest, if (strings().lang == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM" else "d MMM") else "-")
         if (top.isNotEmpty()) add(t.topCategory to top)
     }
     Column(

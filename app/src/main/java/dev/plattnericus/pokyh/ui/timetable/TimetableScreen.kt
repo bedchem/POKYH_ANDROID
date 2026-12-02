@@ -287,7 +287,7 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
         LessonDetailSheet(
             slot = slot,
             onDismiss = viewModel::dismissDetail,
-            absences = if (viewModel.source.value != null) emptyList() else absences[schoolYear].orEmpty(),
+            absences = if (source != null) emptyList() else absences[schoolYear].orEmpty(),
             detailLoading = lessonDetail.loading,
             detail = lessonDetail.detail,
             sentExcuses = viewModel.sentExcuses.collectAsStateWithLifecycle().value,
@@ -527,7 +527,8 @@ private fun DayModeContent(
                             )
                         }
                     } else {
-                        remember(pageState.entries) { SubjectHues.register(pageState.entries.map { it.subjectName }) }
+                        // Colours for the day's subjects, handed out once per set of entries.
+                        remember(pageState.entries) { SubjectHues.register(pageState.entries.map { it.subjectName }); pageState.entries }
                         val slots = TimetableSlots.buildSlots(dayEntries)
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),

@@ -1175,8 +1175,19 @@ class UntisClient @Inject constructor(
      * what pokyh-backend's `/webuntis/absences/times` reads for the website.
      */
     suspend fun absenceTimes(session: UserSession, studentId: Int, startDateYyyyMMdd: String, endDateYyyyMMdd: String): List<dev.plattnericus.pokyh.ui.absences.AbsenceCalc.OfficialMinute> {
-        // The register counts no missed minutes for POKYH: the app works them out from the timetable.
-        if (session.isRegister) return emptyList()
+        // The register's own minutes per lesson hour, as the backend reads them.
+        if (session.isRegister) {
+            val root = register.json(session, "/absences/times?startDate=$startDateYyyyMMdd&endDate=$endDateYyyyMMdd")
+            return root["lessons"].array.map { r ->
+                dev.plattnericus.pokyh.ui.absences.AbsenceCalc.OfficialMinute(
+                    absenceId = r["absenceId"].int ?: 0,
+                    minutes = maxOf(0, r["minutes"].int ?: 0),
+                    date = r["date"].int ?: 0,
+                    subject = r["subject"].string?.trim().orEmpty(),
+                    excused = r["excused"].bool == true,
+                )
+            }
+        }
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val url = "${session.schoolRef.base}/api/classreg/absencetimes/student?startDate=$startDateYyyyMMdd&endDate=$endDateYyyyMMdd" +
             "&studentId=$studentId&excuseStatusId=-1&excludeAbsences=false&excludeLateness=false"

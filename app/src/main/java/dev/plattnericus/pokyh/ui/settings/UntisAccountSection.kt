@@ -105,6 +105,9 @@ internal class UntisAccountHolder(private val appState: AppState, val untis: Unt
 
     val account: UntisClient.UntisAccount? get() = (load as? UntisAccountLoad.Ready)?.account
 
+    /** The Digitales Register: the e-mail address (it wants the password) and two-factor stay in the register. */
+    val register: Boolean get() = appState.session.value?.isRegister == true
+
     fun reload() {
         load = UntisAccountLoad.Loading
         scope.launch {
@@ -181,15 +184,17 @@ internal fun UntisEmailRow(holder: UntisAccountHolder, appState: AppState) {
                 title = t.email,
                 value = mail.ifEmpty { null },
                 hint = if (mail.isNotEmpty()) t.emailCardHint else t.emailNone,
-                highlight = mail.isEmpty(),
+                highlight = mail.isEmpty() && !holder.register,
                 status = if (mail.isEmpty()) { { StatusPill(t.missing, missing) } } else null,
-                actions = {
-                    WebButton(
-                        if (mail.isNotEmpty()) t.emailChange else t.emailAdd,
-                        onClick = { editing = true },
-                        variant = if (mail.isNotEmpty()) WebButtonVariant.Tone else WebButtonVariant.Primary,
-                        icon = PokyhIcons.edit,
-                    )
+                actions = if (holder.register) null else {
+                    {
+                        WebButton(
+                            if (mail.isNotEmpty()) t.emailChange else t.emailAdd,
+                            onClick = { editing = true },
+                            variant = if (mail.isNotEmpty()) WebButtonVariant.Tone else WebButtonVariant.Primary,
+                            icon = PokyhIcons.edit,
+                        )
+                    }
                 },
             )
         }
@@ -234,7 +239,7 @@ internal fun UntisTwoFactorRow(holder: UntisAccountHolder, appState: AppState) {
     val t = strings().account
     val ts = strings().settings
     val a = holder.account ?: return
-    if (!a.twoFactorAvailable && !a.twoFactorEnabled) return
+    if (holder.register || (!a.twoFactorAvailable && !a.twoFactorEnabled)) return
     var mode by remember { mutableStateOf<String?>(null) } // "setup" | "disable"
     val dark = PokyhTheme.colors.isDark
     val actions: (@Composable RowScope.() -> Unit)? = when {
@@ -279,7 +284,7 @@ internal fun UntisAccountItems(holder: UntisAccountHolder) {
     val a = holder.account ?: return
     SettingsItem(
         title = t.acctForward,
-        hint = if (a.email.isNotEmpty()) t.acctForwardHint else t.acctForwardNeedsEmail,
+        hint = if (a.email.isEmpty()) t.acctForwardNeedsEmail else if (holder.register) t.acctForwardHintRegister else t.acctForwardHint,
         control = {
             WebSwitch(
                 checked = a.forwardToEmail,
@@ -291,8 +296,8 @@ internal fun UntisAccountItems(holder: UntisAccountHolder) {
     if (a.languages.isNotEmpty()) {
         var open by remember { mutableStateOf(false) }
         SettingsItem(
-            title = t.untisLanguage,
-            hint = t.untisLanguageHint,
+            title = if (holder.register) t.untisLanguageRegister else t.untisLanguage,
+            hint = if (holder.register) t.untisLanguageHintRegister else t.untisLanguageHint,
             control = {
                 Box {
                     WebButton(

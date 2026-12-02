@@ -247,7 +247,7 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
         add(PageItem("profile", strings().profile.title, PokyhIcons.person, peri, "konto account") { go(PokyhDestinations.PROFILE) })
         add(PageItem("stats", t.profileStats, PokyhIcons.decorSubjects, peri, "aktivität activity online tage anmeldungen") { go(PokyhDestinations.PROFILE_STATS) })
         add(PageItem("settings", strings().settings.title, PokyhIcons.settings, PokyhDecorative.sage(dark), "einstellungen impostazioni darstellung theme") { go(PokyhDestinations.SETTINGS) })
-        if (untis) add(PageItem("compose", t.actionCompose, PokyhIcons.compose, null, "nachricht schreiben senden lehrer") { go(PokyhDestinations.messagesCompose()) })
+        if (untis && session?.isRegister != true) add(PageItem("compose", t.actionCompose, PokyhIcons.compose, null, "nachricht schreiben senden lehrer") { go(PokyhDestinations.messagesCompose()) })
         if (untis) add(PageItem("report", t.actionReport, PokyhIcons.decorAbsences, null, "krank fehlen abwesend") { go(PokyhDestinations.absencesReport()) })
         add(PageItem("theme", t.actionTheme, PokyhIcons.themeDark, null, "dark mode dunkel hell theme farbe") {
             viewModel.appState.setThemeMode(if (dark) PokyhThemeMode.Light else PokyhThemeMode.Dark)

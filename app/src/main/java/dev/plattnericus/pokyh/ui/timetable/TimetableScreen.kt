@@ -176,13 +176,13 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                 nav = TopBarNav.None,
                 actions = {
                     if (!phone) {
-                        SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) })
+                        if (viewModel.otherTimetables) SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) })
                         YearMenu(
                             shownYear = shownYear,
                             years = viewModel.availableSchoolYears,
                             short = false,
                             onPick = viewModel::selectSchoolYear,
-                            onOther = { pickingSource = true },
+                            onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,
                         )
                         Box {
                             PokyhIconButton(
@@ -244,7 +244,7 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                             years = viewModel.availableSchoolYears,
                             short = true,
                             onPick = viewModel::selectSchoolYear,
-                            onOther = { pickingSource = true },
+                            onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,
                         )
                     }
                 } else null,

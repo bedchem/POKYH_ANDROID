@@ -379,7 +379,7 @@ internal fun IntroFlow(viewModel: LoginViewModel, onClassic: () -> Unit) {
                     }
                 }
             }
-            IntroStep.User -> Question(t.introUserTitle, t.introUserSub) {
+            IntroStep.User -> Question(t.introUserTitle, if (school?.isRegister == true) t.introUserSubRegister else t.introUserSub) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { delay(450); runCatching { focus.requestFocus() } }
                 IntroInput(

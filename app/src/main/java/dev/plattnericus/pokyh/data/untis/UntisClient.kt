@@ -74,7 +74,11 @@ import dev.plattnericus.pokyh.data.model.ReadStatusRecipient
 class TwoFactorRequiredException(val wrongCode: Boolean) : Exception("two_factor_required")
 
 @Singleton
-class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
+class UntisClient @Inject constructor(
+    private val okHttpClient: OkHttpClient,
+    /** Accounts of the Digitales Register: the same calls, answered by pokyh-backend (data/register). */
+    private val register: dev.plattnericus.pokyh.data.register.RegisterClient,
+) {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -114,6 +118,11 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** The school's breaks from a month ago on (JSON-RPC getHolidays), merged and named. */
     suspend fun holidays(s: UserSession): List<dev.plattnericus.pokyh.core.util.SchoolHoliday> {
+        // The register's schools: South Tyrol's school calendar, as the backend reckons it.
+        if (s.isRegister) return register.json(s, "/holidays")["holidays"].array.mapNotNull { h ->
+            val start = h["start"].string ?: return@mapNotNull null
+            dev.plattnericus.pokyh.core.util.SchoolHoliday(start, h["end"].string ?: start, h["names"].array.mapNotNull { it.string })
+        }
         val from = java.time.LocalDate.now().minusDays(31).toString()
         return dev.plattnericus.pokyh.core.util.SchoolHolidays.read(rpc("getHolidays", s, "holidays"), from)
     }
@@ -149,6 +158,9 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * sign-in — asked for after a [TwoFactorRequiredException].
      */
     suspend fun login(username: String, password: String, token: String? = null, school: School = School.Default): UserSession {
+        // A school of the Digitales Register: through pokyh-backend. Called here only by the app
+        // signing itself in again (background sync, refreshing a saved account).
+        if (school.isRegister) return register.login(school, username, password, token, renewal = true)
         val user = username.trim().lowercase()
         if (user.isEmpty() || password.isEmpty()) {
             throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.needCredentials)
@@ -732,6 +744,8 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * captured at login is missing.
      */
     suspend fun fetchProfileImageUrl(session: UserSession): String? {
+        // The register's picture needs the session to be fetched: no address to hand out.
+        if (session.isRegister) return null
         val appData = runCatching { fetchAppData(session) }.getOrNull() ?: return null
         return extractImageUrl(appData.json, session.isParent)
     }
@@ -815,6 +829,11 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         /** Another timetable, as far as the school shows it to this account (WebUntis refuses the rest). */
         source: dev.plattnericus.pokyh.data.model.TimetableSource? = null,
     ): List<TimetableEntry> {
+        if (session.isRegister) {
+            // The register shows pupils and parents their own timetable only.
+            if (source != null) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+            return parseTimetable(register.json(session, "/timetable?date=$weekStartYyyyMMdd"))
+        }
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val start = LocalDate.parse(weekStartYyyyMMdd)
         val end = start.plus(DatePeriod(days = 5)).toString()
@@ -835,6 +854,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * them (`timetable/filter`; backend webuntis/timetableFilter.ts). Often only the own class.
      */
     suspend fun timetableFilters(session: UserSession, type: String): List<dev.plattnericus.pokyh.data.model.TimetableResource> {
+        if (session.isRegister) return emptyList()
         val monday = java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         val url = "${session.schoolRef.base}/api/rest/view/v1/timetable/filter?resourceType=$type&timetableType=STANDARD&start=$monday&end=${monday.plusDays(5)}"
         val (body, resp) = get(url, session, timeoutMs = 12_000)
@@ -969,7 +989,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * as WebUntis dates it; null when it can't be read. The grade scale reads the country from it
      * (an Italian school year ends by 20 June, core/util/GradeScale.kt).
      */
-    suspend fun schoolYearEnd(session: UserSession, schoolYear: Int?): Int? = runCatching {
+    suspend fun schoolYearEnd(session: UserSession, schoolYear: Int?): Int? = if (session.isRegister) null else runCatching {
         if (schoolYear == null) {
             rpcFull("getCurrentSchoolyear", session, "sy")["result"]["endDate"].int?.let { return@runCatching it }
         }
@@ -981,6 +1001,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** `schoolYear` null = the current school year (resolved via getCurrentSchoolyear). */
     suspend fun grades(session: UserSession, studentId: Int, schoolYear: Int? = null): List<SubjectGrades> {
+        if (session.isRegister) return registerGrades(register.json(session, "/grades" + (schoolYear?.let { "?year=$it" } ?: "")))
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val syId = schoolyearId(schoolYear, session) ?: throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.noSchoolYear)
         if (syId == -1) throw AppError.sessionExpired
@@ -1015,6 +1036,42 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         return subjects.filter { it.subjectName.isNotEmpty() }
             .sortedBy { it.subjectName.lowercase() }
     }
+
+    /**
+     * The register's grades as the backend lists them (one subject with the grades of both
+     * semesters, marks 1 to 10). The register weighs each grade (`weight`, 100 = full): the
+     * subject's average does too, as in the register.
+     */
+    private fun registerGrades(json: JsonDyn): List<SubjectGrades> = json["subjects"].array.mapNotNull { subject ->
+        val name = subject["subjectName"].string?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val weighted = subject["grades"].array.mapNotNull { g ->
+            val value = g["markDisplayValue"].double ?: g["markValue"].double ?: return@mapNotNull null
+            val date = g["date"].int ?: 0
+            if (value <= 0 || date <= 0) return@mapNotNull null
+            GradeEntry(
+                id = g["id"].long ?: 0L,
+                text = g["text"].string.orEmpty(),
+                date = date,
+                markName = g["markName"].string.orEmpty(),
+                markValue = g["markValue"].double ?: value,
+                markDisplayValue = value,
+                examType = g["examType"].string.orEmpty(),
+                enteredAt = g["enteredAt"].long,
+            ) to (g["weight"].double?.takeIf { it > 0 } ?: 100.0)
+        }
+        val entries = weighted.map { it.first }
+        val vals = entries.map { it.markDisplayValue }
+        val totalWeight = weighted.sumOf { it.second }
+        SubjectGrades(
+            lessonId = subject["lessonId"].int ?: 0,
+            subjectName = name,
+            teacherName = subject["teacherName"].string.orEmpty(),
+            grades = entries,
+            average = if (totalWeight > 0) weighted.sumOf { it.first.markDisplayValue * it.second } / totalWeight else 0.0,
+            positiveCount = vals.count { it >= 6 },
+            negativeCount = vals.count { it < 6 },
+        )
+    }.sortedBy { it.subjectName.lowercase() }
 
     private suspend fun gradesForLesson(
         session: UserSession,
@@ -1118,6 +1175,8 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * what pokyh-backend's `/webuntis/absences/times` reads for the website.
      */
     suspend fun absenceTimes(session: UserSession, studentId: Int, startDateYyyyMMdd: String, endDateYyyyMMdd: String): List<dev.plattnericus.pokyh.ui.absences.AbsenceCalc.OfficialMinute> {
+        // The register counts no missed minutes for POKYH: the app works them out from the timetable.
+        if (session.isRegister) return emptyList()
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val url = "${session.schoolRef.base}/api/classreg/absencetimes/student?startDate=$startDateYyyyMMdd&endDate=$endDateYyyyMMdd" +
             "&studentId=$studentId&excuseStatusId=-1&excludeAbsences=false&excludeLateness=false"
@@ -1139,6 +1198,9 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     }
 
     suspend fun absences(session: UserSession, studentId: Int, startDateYyyyMMdd: String, endDateYyyyMMdd: String): List<AbsenceEntry> {
+        if (session.isRegister) {
+            return register.json(session, "/absences?startDate=$startDateYyyyMMdd&endDate=$endDateYyyyMMdd")["data"]["absences"].array.map(::parseAbsence)
+        }
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val pageSize = 100
         val baseUrl = "${session.schoolRef.base}${Config.Routes.absences}?studentId=$studentId&startDate=$startDateYyyyMMdd" +
@@ -1212,6 +1274,12 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     // ── Nachrichten / Messages ────────────────────────────────────────────────
 
     suspend fun messages(session: UserSession, folder: MessageFolder, query: String? = null): List<MessagePreview> {
+        if (session.isRegister) {
+            // The register: the inbox only (nothing is written from POKYH but replies).
+            if (folder != MessageFolder.Inbox) return emptyList()
+            val q = query?.trim()?.take(80)?.takeIf { it.isNotEmpty() }?.let { "?q=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            return parseMessages(register.json(session, "/messages$q"))
+        }
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val path = when (folder) {
             MessageFolder.Inbox -> Config.Routes.messages
@@ -1292,17 +1360,19 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
             .distinct()
 
     suspend fun messageDetail(session: UserSession, id: Int, outgoing: Boolean = false): MessageDetail {
-        // A sent message has its own page (with the read status and whether it can be taken back).
-        val sentUrl = "${session.schoolRef.base}${Config.Routes.messagesSent}/$id"
-        val url = "${session.schoolRef.base}${Config.Routes.messageDetail(id)}"
-        val (body, resp) = if (outgoing) {
-            get(sentUrl, session).takeIf { it.second.code == 200 } ?: get(url, session)
-        } else {
-            get(url, session)
+        val m = if (session.isRegister) register.json(session, "/messages?id=$id") else {
+            // A sent message has its own page (with the read status and whether it can be taken back).
+            val sentUrl = "${session.schoolRef.base}${Config.Routes.messagesSent}/$id"
+            val url = "${session.schoolRef.base}${Config.Routes.messageDetail(id)}"
+            val (body, resp) = if (outgoing) {
+                get(sentUrl, session).takeIf { it.second.code == 200 } ?: get(url, session)
+            } else {
+                get(url, session)
+            }
+            if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+            if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.message(resp.code))
+            JsonDyn.parse(body)
         }
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
-        if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.message(resp.code))
-        val m = JsonDyn.parse(body)
         val sender = m["sender"]
         val senderName = sender["displayName"].string ?: sender["name"].string ?: m["senderName"].string
             ?: recipientNames(m).takeIf { it.isNotEmpty() }?.let { dev.plattnericus.pokyh.core.i18n.I18n.s.messages.toNames(it) }
@@ -1333,6 +1403,8 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** Confirms reading a message whose sender asked for it. */
     suspend fun confirmMessageRead(session: UserSession, id: Int) {
+        // The register asks for no read confirmations: reading it is marking it read.
+        if (session.isRegister) return markMessageRead(session, id)
         val code = withContext(Dispatchers.IO) {
             noCookieClient.newCall(
                 Request.Builder().url("${session.schoolRef.base}${Config.Routes.messages}/$id/read-confirmation").withAuth(session).post("".toRequestBody()).build(),
@@ -1344,6 +1416,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** Who of a sent message's recipients confirmed reading (a class: per person). */
     suspend fun messageReadStatus(session: UserSession, id: Int): List<ReadStatusRecipient> {
+        if (session.isRegister) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messagesSent}/$id/request-confirmation-status", session, timeoutMs = 12_000)
         if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.messages.readStatusFailed)
@@ -1362,6 +1435,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** Takes a sent message back: the recipients no longer see it. */
     suspend fun revokeMessage(session: UserSession, id: Int) {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val code = withContext(Dispatchers.IO) {
             noCookieClient.newCall(
                 Request.Builder().url("${session.schoolRef.base}${Config.Routes.messages}/$id/revoke").withAuth(session).post("".toRequestBody()).build(),
@@ -1372,7 +1446,10 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     }
 
     /** Deletes messages (or a draft): all in one call, else one by one. Returns the ids deleted. */
-    suspend fun deleteMessages(session: UserSession, ids: List<Int>): List<Int> = withContext(Dispatchers.IO) {
+    suspend fun deleteMessages(session: UserSession, ids: List<Int>): List<Int> = if (session.isRegister) {
+        if (ids.isEmpty()) emptyList() else register.json(session, "/messages?ids=${ids.take(100).joinToString(",")}", "DELETE")["deleted"].array
+            .mapNotNull { it.int ?: it.string?.toIntOrNull() }
+    } else withContext(Dispatchers.IO) {
         fun delete(url: String): Int = noCookieClient.newCall(Request.Builder().url(url).withAuth(session).delete().build()).execute().use { it.code }
         val base = "${session.schoolRef.base}${Config.Routes.messages}"
         val all = delete("$base?ids=${ids.joinToString(",")}")
@@ -1385,6 +1462,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     class Draft(val id: Int, val subject: String, val content: String, val recipients: List<MessageRecipient>)
 
     suspend fun draft(session: UserSession, id: Int): Draft {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messagesDrafts}/$id", session, timeoutMs = 12_000)
         if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.message(resp.code))
@@ -1405,6 +1483,10 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     }
 
     suspend fun markMessageRead(session: UserSession, id: Int) {
+        if (session.isRegister) {
+            register.json(session, "/messages?id=$id", "POST")
+            return
+        }
         val url = "${session.schoolRef.base}${Config.Routes.messageMarkRead(id)}"
         runCatching {
             withContext(Dispatchers.IO) {
@@ -1469,6 +1551,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * "none found", never an error.
      */
     suspend fun messageAttachments(session: UserSession, id: Int): List<MessageAttachment> {
+        if (session.isRegister) return runCatching { parseAttachments(register.json(session, "/messages?id=$id&attachments=1")) }.getOrDefault(emptyList())
         for (path in listOf(Config.Routes.messageAttachments(id), Config.Routes.messageDetail(id))) {
             val (body, resp) = runCatching { get("${session.schoolRef.base}$path", session) }.getOrNull() ?: continue
             if (resp.code != 200 || body.firstOrNull() == '<') continue
@@ -1492,6 +1575,10 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         messageId: Int,
         attachment: MessageAttachment,
     ): DownloadedAttachment? {
+        if (session.isRegister) {
+            val name = java.net.URLEncoder.encode(attachment.name, "UTF-8")
+            return register.file(session, "/attachment?messageId=$messageId&attachmentId=${attachment.id}&name=$name", attachment.name)
+        }
         storageDownload(session, attachment)?.let { return it }
         for (path in Config.Routes.attachmentCandidates(messageId, attachment.storageId, attachment.id)) {
             fetchFile("${session.schoolRef.base}$path", attachment.name, session = session)?.let { return it }
@@ -1554,6 +1641,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** The people this account may write to, grouped by the API into class teachers / others. */
     suspend fun messageRecipients(session: UserSession): List<MessageRecipient> {
+        if (session.isRegister) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messageRecipients}", session)
         if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
         if (resp.code != 200) return emptyList()
@@ -1596,6 +1684,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         /** The draft this is: saved in its place, or sent from it (and so leaves the drafts). */
         draftId: Int? = null,
     ) {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val token = freshMessageToken(session)
         val schoolYearId = runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull()
         val permissions = messagePermissions(session, token, schoolYearId)
@@ -1741,6 +1830,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** `year` null = the current school year. */
     suspend fun classregEvents(session: UserSession, studentId: Int, year: Int? = null): List<ClassregEvent> {
+        if (session.isRegister) return emptyList()
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val y = year ?: currentSchoolYear()
         val url = "${session.schoolRef.base}${Config.Routes.classregEvents}?startDate=${y}0908&endDate=${y + 1}0612&studentId=$studentId"
@@ -1767,6 +1857,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** The class duties of the current school year and who holds them, each person-duty once. */
     suspend fun classServices(session: UserSession): List<ClassService> {
+        if (session.isRegister) return emptyList()
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val y = currentSchoolYear()
         val url = "${session.schoolRef.base}${Config.Routes.classServices}?startDate=${y}0901&endDate=${y + 1}0630"
@@ -1794,12 +1885,14 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * timetable doesn't always carry. As timetable entries, so Home can take them as they are.
      */
     suspend fun exams(session: UserSession, startDate: Int, endDate: Int): List<TimetableEntry> {
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
-        val url = "${session.schoolRef.base}/api/exams?studentId=${session.studentId}&klasseId=-1&startDate=$startDate&endDate=$endDate"
-        val (body, resp) = get(url, session, timeoutMs = 12_000)
-        if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
-        if (resp.code != 200) return emptyList()
-        val root = JsonDyn.parse(body)
+        val root = if (session.isRegister) register.json(session, "/exams?startDate=$startDate&endDate=$endDate") else {
+            if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+            val url = "${session.schoolRef.base}/api/exams?studentId=${session.studentId}&klasseId=-1&startDate=$startDate&endDate=$endDate"
+            val (body, resp) = get(url, session, timeoutMs = 12_000)
+            if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+            if (resp.code != 200) return emptyList()
+            JsonDyn.parse(body)
+        }
         val data = if (root["data"].exists) root["data"] else root
         return data["exams"].array.mapIndexedNotNull { index, exam ->
             val date = exam["examDate"].int ?: return@mapIndexedNotNull null
@@ -1819,12 +1912,14 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     }
 
     suspend fun homeworks(session: UserSession, startDate: Int, endDate: Int): List<HomeworkItem> {
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
-        val url = "${session.schoolRef.base}${Config.Routes.homeworks}?startDate=$startDate&endDate=$endDate"
-        val (body, resp) = get(url, session, timeoutMs = 15_000)
-        if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
-        if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.homework(resp.code))
-        val root = JsonDyn.parse(body)
+        val root = if (session.isRegister) register.json(session, "/homework?startDate=$startDate&endDate=$endDate") else {
+            if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+            val url = "${session.schoolRef.base}${Config.Routes.homeworks}?startDate=$startDate&endDate=$endDate"
+            val (body, resp) = get(url, session, timeoutMs = 15_000)
+            if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+            if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.homework(resp.code))
+            JsonDyn.parse(body)
+        }
         val data = if (root["data"].exists) root["data"] else root
         // "Mathematik (4BFS_M)" → "Mathematik", as on the web.
         val subjects = data["lessons"].array.mapNotNull { lesson ->
@@ -1855,19 +1950,24 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
             val t = time.toString().padStart(4, '0')
             return "${d.substring(0, 4)}-${d.substring(4, 6)}-${d.substring(6, 8)}T${t.substring(0, 2)}:${t.substring(2, 4)}:00"
         }
-        val url = "${session.schoolRef.base}${Config.Routes.lessonDetail}?elementId=${session.studentId}&elementType=5" +
-            "&startDateTime=${URLEncoder.encode(iso(entry.startTime), "UTF-8")}" +
-            "&endDateTime=${URLEncoder.encode(iso(entry.endTime), "UTF-8")}&homeworkOption=DUE"
-        val (body, resp) = get(url, session, timeoutMs = 10_000)
-        if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
-        if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.details)
+        val answer = if (session.isRegister) {
+            register.json(session, "/lesson-detail?date=${entry.date}&startTime=${entry.startTime}&endTime=${entry.endTime}")
+        } else {
+            val url = "${session.schoolRef.base}${Config.Routes.lessonDetail}?elementId=${session.studentId}&elementType=5" +
+                "&startDateTime=${URLEncoder.encode(iso(entry.startTime), "UTF-8")}" +
+                "&endDateTime=${URLEncoder.encode(iso(entry.endTime), "UTF-8")}&homeworkOption=DUE"
+            val (body, resp) = get(url, session, timeoutMs = 10_000)
+            if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+            if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.details)
+            JsonDyn.parse(body)
+        }
         val texts = mutableListOf<Pair<String, String>>()
         val classes = linkedSetOf<String>()
         val homeworks = mutableListOf<String>()
         var group = ""
         var examName = ""
         var examDescription = ""
-        for (e in JsonDyn.parse(body)["calendarEntries"].array) {
+        for (e in answer["calendarEntries"].array) {
             for ((label, key) in DetailTextFields) {
                 plainText(e[key].string).takeIf { it.isNotEmpty() }?.let { texts.add(label to it) }
             }
@@ -1895,6 +1995,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     /** Reasons and the preset range of WebUntis' own report dialog. */
     /** The reasons alone, when the report dialog's meta can't be read (web backend /absence-reasons). */
     suspend fun absenceReasons(session: UserSession): List<AbsenceReason> {
+        if (session.isRegister) return emptyList()
         val d = java.time.LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.absences}?studentId=${session.studentId}&startDate=$d&endDate=$d&excuseStatusId=-1", session, timeoutMs = 12_000)
         if (resp.code != 200 || body.firstOrNull() == '<') return emptyList()
@@ -1908,6 +2009,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     }
 
     suspend fun absenceMeta(session: UserSession): AbsenceMeta {
+        if (session.isRegister) return AbsenceMeta(reasons = emptyList())
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.absenceMeta}", session, timeoutMs = 12_000)
         if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.reasons)
@@ -1935,6 +2037,8 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * web. The write rights in the app data are no stand-in: minors hold them too.
      */
     suspend fun canReportAbsence(session: UserSession): Boolean {
+        // Absences are reported in the register itself for now.
+        if (session.isRegister) return false
         if (session.bearerToken.isEmpty()) return false
         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
         val day = today.year * 10000 + today.monthNumber * 100 + today.dayOfMonth
@@ -1960,6 +2064,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         reasonId: Int,
         text: String,
     ) {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         if (endDate.toLong() * 10_000 + endTime <= startDate.toLong() * 10_000 + startTime) {
             throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.endAfterStart)
         }
@@ -1989,6 +2094,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * absence (only when WebUntis says it may be edited), then save it with its own dates.
      */
     suspend fun excuseAbsences(session: UserSession, absenceIds: List<Int>, reasonId: Int, text: String) {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         var failure: String? = null
         for (id in absenceIds.take(20)) {
             val (body, resp) = get("${session.schoolRef.base}${Config.Routes.absenceSingle}?absenceId=$id", session, timeoutMs = 12_000)
@@ -2032,6 +2138,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * offers it only for upcoming absences that are not excused; WebUntis decides as well.
      */
     suspend fun deleteAbsences(session: UserSession, absenceIds: List<Int>) {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val reply = classicWrite(
             session,
             Config.Routes.absences,
@@ -2074,6 +2181,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * the deputy, whom WebUntis lists beside them ([ClassTeacher]). Null when it can't be told.
      */
     suspend fun mainClassTeacher(session: UserSession, classTeachers: List<MessageRecipient>): MessageRecipient? {
+        if (session.isRegister) return null
         val monday = java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         val url = "${session.schoolRef.base}/api/rest/view/v1/timetable/filter?resourceType=CLASS&timetableType=STANDARD&start=$monday&end=${monday.plusDays(5)}"
         val teachers = runCatching {
@@ -2098,6 +2206,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         note: String,
         lang: dev.plattnericus.pokyh.core.i18n.Lang,
     ): ExcuseResult {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val t = dev.plattnericus.pokyh.core.i18n.I18n.s.absences
         if (!canReportAbsence(session)) throw AppError(t.exNotAllowed)
         val open = absences.filter { !it.isExcused }
@@ -2168,6 +2277,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * teachers who got the same excuse are one entry, the newest sending wins. Read-only.
      */
     suspend fun sentExcuses(session: UserSession): List<SentExcuse> {
+        if (session.isRegister) return emptyList()
         if (session.bearerToken.isEmpty()) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messagesSent}?pageSize=100&start=0", session, timeoutMs = 12_000)
         if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
@@ -2201,6 +2311,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * given (the same report the official absence list prints). Read-only.
      */
     suspend fun excuseLetter(session: UserSession, startDate: Int, endDate: Int, absenceIds: List<Int>): DownloadedAttachment {
+        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val params = buildString {
             append("name=Excuse&format=pdf&rpt_sd=$startDate&rpt_ed=$endDate&excuseStatusId=1")
             append("&withLateness=true&withAbsences=true&excuseGroup=1")
@@ -2242,6 +2353,16 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         if (oldPassword.isEmpty() || newPassword.isEmpty()) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.bothPasswords)
         if (oldPassword.length > 200 || newPassword.length > 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.tooLong)
         if (oldPassword == newPassword) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.samePassword)
+        if (session.isRegister) {
+            register.json(
+                session, "/password", "POST",
+                kotlinx.serialization.json.buildJsonObject {
+                    put("oldPassword", kotlinx.serialization.json.JsonPrimitive(oldPassword))
+                    put("newPassword", kotlinx.serialization.json.JsonPrimitive(newPassword))
+                },
+            )
+            return
+        }
         val reply = classicWrite(
             session,
             Config.Routes.profilePassword,
@@ -2259,6 +2380,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
      * session: the login page sets the cookie and carries the CSRF token and tenant for it.
      */
     suspend fun requestPasswordReset(username: String, email: String, school: School = School.Default) {
+        if (school.isRegister) return register.requestPasswordReset(school, username, email)
         val user = username.trim()
         val mail = email.trim()
         if (user.isEmpty() || mail.isEmpty()) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.userAndMail)
@@ -2311,6 +2433,15 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** The reply form: subject and recipient prefilled by WebUntis. Fails when the sender forbade replies. */
     suspend fun replyForm(session: UserSession, messageId: Int): ReplyForm {
+        if (session.isRegister) {
+            // The register's reply goes to the sender, with the message's subject.
+            val m = register.json(session, "/messages?id=$messageId")
+            val subject = m["subject"].string.orEmpty()
+            return ReplyForm(
+                subject = if (subject.isBlank() || subject.startsWith("Re:", ignoreCase = true)) subject else "Re: $subject",
+                recipientName = m["sender"]["displayName"].string.orEmpty(),
+            )
+        }
         val token = freshMessageToken(session)
         val schoolYearId = runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull()
         val (body, code) = withContext(Dispatchers.IO) {
@@ -2337,6 +2468,15 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         content: String,
         attachments: List<OutgoingAttachment> = emptyList(),
     ) {
+        if (session.isRegister) {
+            // Text only: the register takes no files with a reply from here.
+            if (attachments.isNotEmpty()) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+            register.json(
+                session, "/messages/reply?id=$messageId", "POST",
+                kotlinx.serialization.json.buildJsonObject { put("content", kotlinx.serialization.json.JsonPrimitive(content.take(10_000))) },
+            )
+            return
+        }
         val token = freshMessageToken(session)
         val schoolYearId = runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull()
         val permissions = messagePermissions(session, token, schoolYearId)
@@ -2387,7 +2527,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         val languages: List<Pair<String, String>> = emptyList(),
     )
 
-    suspend fun untisAccount(s: UserSession): UntisAccount = coroutineScope {
+    suspend fun untisAccount(s: UserSession): UntisAccount = if (s.isRegister) registerAccount(s) else coroutineScope {
         val general = async { get("${s.schoolRef.base}/api/profile/general", s, timeoutMs = 12_000) }
         val access = async { runCatching { get("${s.schoolRef.base}/api/profile/access", s, timeoutMs = 12_000) }.getOrNull() }
         val languages = async { runCatching { get("${s.schoolRef.base}/api/profile/languages", s, timeoutMs = 12_000) }.getOrNull() }
@@ -2411,8 +2551,38 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
         )
     }
 
+    /** The register's account settings (backend /webuntis/account): e-mail and two-factor stay in the register. */
+    private suspend fun registerAccount(s: UserSession): UntisAccount {
+        val d = register.json(s, "/account")
+        val p = d["profile"]
+        return UntisAccount(
+            email = p["email"].string.orEmpty(),
+            forwardToEmail = p["forwardMessageToEmail"].bool == true,
+            passwordChangeAllowed = p["passwordChangeAllowed"].bool != false,
+            twoFactorAvailable = false,
+            twoFactorEnabled = d["twoFactor"]["enabled"].bool == true,
+            twoFactorRequired = false,
+            languageCode = p["languageCode"].string.orEmpty(),
+            languages = d["languages"].array.mapNotNull { l ->
+                val k = l["key"].string.orEmpty()
+                val n = l["name"].string.orEmpty()
+                if (k.isNotEmpty() && n.isNotEmpty()) k to n else null
+            },
+        )
+    }
+
     /** Changes some of the settings; WebUntis takes the whole set, so the others go as they are. */
     suspend fun saveUntisAccount(s: UserSession, email: String? = null, forwardToEmail: Boolean? = null, languageCode: String? = null) {
+        if (s.isRegister) {
+            // A new address needs the password in the register itself.
+            if (email != null) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+            val body = kotlinx.serialization.json.buildJsonObject {
+                if (forwardToEmail != null) put("forwardMessageToEmail", kotlinx.serialization.json.JsonPrimitive(forwardToEmail))
+                if (languageCode != null) put("languageCode", kotlinx.serialization.json.JsonPrimitive(languageCode))
+            }
+            if (body.isNotEmpty()) register.json(s, "/account", "PUT", body)
+            return
+        }
         val (body, resp) = get("${s.schoolRef.base}/api/profile/general", s, timeoutMs = 12_000)
         if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
         val p = JsonDyn.parse(body)["data"]["profile"]
@@ -2435,6 +2605,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     class TwoFactorSetup(val secret: String, val link: String)
 
     suspend fun startTwoFactorSetup(s: UserSession): TwoFactorSetup {
+        if (s.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val reply = classicWrite(s, "/api/profile/access/totp/create", "POST", JSONObject())
         if (reply.expired) throw AppError.sessionExpired
         val totp = reply.json["data"]["totpCredentials"]
@@ -2445,6 +2616,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
 
     /** Turns two-factor sign-in on with the app's current code. */
     suspend fun enableTwoFactor(s: UserSession, secret: String, code: String) {
+        if (s.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val reply = classicWrite(s, "/api/profile/access/totp", "POST", JSONObject().put("key", secret).put("token", code.toInt()).put("algorithm", "STANDARD"))
         if (reply.expired) throw AppError.sessionExpired
         if (reply.ok && reply.json["errors"].array.isEmpty() && reply.json["data"]["totpCredentials"].exists) return
@@ -2452,6 +2624,7 @@ class UntisClient @Inject constructor(private val okHttpClient: OkHttpClient) {
     }
 
     suspend fun disableTwoFactor(s: UserSession) {
+        if (s.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val reply = classicWrite(s, "/api/profile/access/totp", "DELETE", JSONObject())
         if (reply.expired) throw AppError.sessionExpired
         if (reply.ok && reply.json["errors"].array.isEmpty()) return

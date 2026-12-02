@@ -219,14 +219,17 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    SecurityRow(
-                        icon = PixelIconName.Qr,
-                        title = t.webSignIn,
-                        hint = t.webSignInHint,
-                        actions = {
-                            WebButton(ta.webSignInScan, onClick = { webSignIn.scan() }, variant = WebButtonVariant.Tone, icon = PokyhIcons.webSignIn, loading = webSignIn.working)
-                        },
-                    )
+                    // Not for the Digitales Register yet: the website cannot take over its sign-in.
+                    if (session?.isRegister != true) {
+                        SecurityRow(
+                            icon = PixelIconName.Qr,
+                            title = t.webSignIn,
+                            hint = t.webSignInHint,
+                            actions = {
+                                WebButton(ta.webSignInScan, onClick = { webSignIn.scan() }, variant = WebButtonVariant.Tone, icon = PokyhIcons.webSignIn, loading = webSignIn.working)
+                            },
+                        )
+                    }
                     if (untis) {
                         UntisAccountItems(account)
                         SettingsLinkItem(title = t.profile, hint = t.profileHint, onClick = { onNavigate(PokyhDestinations.PROFILE) })

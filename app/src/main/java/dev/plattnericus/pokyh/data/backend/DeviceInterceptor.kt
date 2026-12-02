@@ -21,6 +21,8 @@ import javax.inject.Singleton
  *  - `User-Agent: POKYH-Android/<version> (Android <release>; <manufacturer> <model>)`
  *  - `X-Pokyh-Device: <random id>`: made once on first use and kept in this app's private
  *    storage; it names nothing about the person or the phone.
+ *  - `X-Pokyh-Providers`: the school systems this version can sign in at; without it the
+ *    backend marks schools of the Digitales Register as needing an update.
  *
  * Only requests to the POKYH backend carry them — WebUntis never sees the device id.
  */
@@ -53,6 +55,8 @@ class DeviceInterceptor @Inject constructor(
             request.newBuilder()
                 .header("User-Agent", userAgent)
                 .header("X-Pokyh-Device", deviceId)
+                // This app signs in at schools of the Digitales Register too (data/register).
+                .header("X-Pokyh-Providers", "webuntis,digitalesregister")
                 .build(),
         )
     }

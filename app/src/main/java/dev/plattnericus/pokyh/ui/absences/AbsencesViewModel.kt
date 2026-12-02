@@ -99,6 +99,9 @@ class AbsencesViewModel @Inject constructor(
     private val offlineStore: OfflineStore,
 ) : ViewModel() {
 
+    /** An account of the Digitales Register: no excuse letter, no reporting or excusing from here. */
+    val register: Boolean get() = appState.session.value?.isRegister == true
+
     /** Available school years for the picker menu, newest first — `SchoolDates.availableYears`. */
     val availableYears: List<Int> = SchoolDates.availableYears
 

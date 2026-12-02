@@ -373,7 +373,11 @@ class MessagesViewModel @Inject constructor(
     private val _compose = MutableStateFlow(ComposeUiState())
     val compose: StateFlow<ComposeUiState> = _compose.asStateFlow()
 
+    /** False for the Digitales Register: the inbox and replies only (no new messages, no sent or drafts). */
+    val canWrite: Boolean get() = appState.session.value?.isRegister != true
+
     fun openCompose() {
+        if (!canWrite) return
         _compose.value = ComposeUiState(open = true)
         loadRecipients()
     }

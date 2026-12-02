@@ -79,6 +79,9 @@ class TimetableViewModel @Inject constructor(
     private val offlineStore: OfflineStore,
 ) : ViewModel() {
 
+    /** The Digitales Register shows a pupil their own timetable only: no other timetables. */
+    val otherTimetables: Boolean get() = appState.session.value?.isRegister != true
+
     private val _ui = MutableStateFlow(TimetableUiState())
     val ui: StateFlow<TimetableUiState> = _ui.asStateFlow()
 

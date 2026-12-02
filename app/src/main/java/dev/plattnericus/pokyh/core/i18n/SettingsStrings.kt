@@ -130,6 +130,11 @@ class SettingsStrings(
     val tfNoApp: String,
     val untisLanguage: String,
     val untisLanguageHint: String,
+    /** The same, for an account of the Digitales Register. */
+    val changePasswordRegister: String,
+    val acctForwardHintRegister: String,
+    val untisLanguageRegister: String,
+    val untisLanguageHintRegister: String,
 )
 
 val SettingsDe = SettingsStrings(
@@ -261,6 +266,10 @@ val SettingsDe = SettingsStrings(
     tfNoApp = "Keine Authenticator-App gefunden. Gib den Schlüssel unten ein.",
     untisLanguage = "Sprache in WebUntis",
     untisLanguageHint = "Für WebUntis selbst und seine E-Mails. POKYH hat oben seine eigene Sprache.",
+    changePasswordRegister = "Passwort im Digitalen Register ändern",
+    acctForwardHintRegister = "Das Digitale Register schickt dir Benachrichtigungen zusätzlich an deine E-Mail-Adresse.",
+    untisLanguageRegister = "Sprache im Digitalen Register",
+    untisLanguageHintRegister = "Für das Digitale Register selbst. POKYH hat oben seine eigene Sprache.",
 )
 
 val SettingsIt = SettingsStrings(
@@ -392,6 +401,10 @@ val SettingsIt = SettingsStrings(
     tfNoApp = "Nessuna app di autenticazione trovata. Inserisci la chiave qui sotto.",
     untisLanguage = "Lingua in WebUntis",
     untisLanguageHint = "Per WebUntis e le sue e-mail. POKYH ha la sua lingua più sopra.",
+    changePasswordRegister = "Cambia la password del Digitales Register",
+    acctForwardHintRegister = "Il Digitales Register ti invia le notifiche anche al tuo indirizzo e-mail.",
+    untisLanguageRegister = "Lingua nel Digitales Register",
+    untisLanguageHintRegister = "Per il Digitales Register stesso. POKYH ha la sua lingua più sopra.",
 )
 
 val SettingsEn = SettingsStrings(
@@ -523,4 +536,8 @@ val SettingsEn = SettingsStrings(
     tfNoApp = "No authenticator app found. Enter the key below.",
     untisLanguage = "Language in WebUntis",
     untisLanguageHint = "For WebUntis itself and its e-mails. POKYH has its own language above.",
+    changePasswordRegister = "Change Digitales Register password",
+    acctForwardHintRegister = "The Digitales Register also sends notifications to your e-mail address.",
+    untisLanguageRegister = "Language in the Digitales Register",
+    untisLanguageHintRegister = "For the Digitales Register itself. POKYH has its own language above.",
 )

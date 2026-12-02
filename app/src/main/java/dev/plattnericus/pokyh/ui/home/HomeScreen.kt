@@ -632,9 +632,10 @@ private fun GreetingHeader(
             firstName = firstName.ifEmpty { if (session == null) t.welcome else "" },
             dateLine = dateLine,
             canReport = canReport,
-            showActions = !arranging && session?.hasUntis == true,
+            showActions = !arranging && session?.hasUntis == true && (session.isRegister.not() || canReport),
             wide = wide,
             onWrite = { onNavigate(PokyhDestinations.messagesCompose()) },
+            canWrite = session?.isRegister != true,
             onReport = { onNavigate(PokyhDestinations.absencesReport()) },
         )
     }

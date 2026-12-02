@@ -21,13 +21,26 @@ import kotlinx.serialization.Serializable
 // WebUntis's wire JSON — UntisClient builds it manually field-by-field), so it's safe to make
 // @Serializable purely for AppState's own offline DiskCache round-trip.
 /**
- * A school on WebUntis, as its public school search names it: the login name, the server it is
- * on and its name. [Default] is the one the app was made for (LBS Brixen); a session or a saved
- * account without a school belongs to it.
+ * A school, as the school search names it: the login name, the server it is on and its name.
+ * [Default] is the one the app was made for (LBS Brixen); a session or a saved account without a
+ * school belongs to it. [provider]: WebUntis, or the Digitales Register many schools in South
+ * Tyrol use (login name = its address label, server = `<label>.digitalesregister.it`).
  */
 @Serializable
-data class School(val loginName: String, val server: String, val name: String = "", val address: String = "") {
+data class School(
+    val loginName: String,
+    val server: String,
+    val name: String = "",
+    val address: String = "",
+    val provider: String = WEBUNTIS,
+) {
+    /** A school of the Digitales Register: signed in and read through pokyh-backend (data/register). */
+    val isRegister: Boolean get() = provider == REGISTER
+
     companion object {
+        const val WEBUNTIS = "webuntis"
+        const val REGISTER = "digitalesregister"
+
         val Default: School by lazy {
             School(
                 loginName = dev.plattnericus.pokyh.data.network.Config.school,
@@ -77,6 +90,9 @@ data class UserSession(
 ) {
     /** The account's school, the default one when none was chosen. */
     val schoolRef: School get() = school ?: School.Default
+
+    /** An account of the Digitales Register: [sessionId] holds the backend's sealed register session. */
+    val isRegister: Boolean get() = school?.isRegister == true
 
     /** Does this session have a linked WebUntis account (timetable/grades)?
      * Pure POKYH backend accounts (login fallback) have `studentId == 0`. Also applies

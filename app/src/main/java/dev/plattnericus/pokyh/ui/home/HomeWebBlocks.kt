@@ -90,6 +90,8 @@ internal fun HomeGreeting(
     showActions: Boolean,
     wide: Boolean,
     onWrite: () -> Unit,
+    /** False for the Digitales Register: its accounts only reply. */
+    canWrite: Boolean = true,
     onReport: () -> Unit,
 ) {
     val colors = PokyhTheme.colors
@@ -103,7 +105,7 @@ internal fun HomeGreeting(
     }
     val actions: @Composable (Modifier) -> Unit = { m ->
         Row(m, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-            HomeActionButton(t.writeMessage, PokyhIcons.compose, tone = true, onClick = onWrite, modifier = if (wide) Modifier else Modifier.weight(1f))
+            if (canWrite) HomeActionButton(t.writeMessage, PokyhIcons.compose, tone = true, onClick = onWrite, modifier = if (wide) Modifier else Modifier.weight(1f))
             if (canReport) HomeActionButton(t.reportAbsence, PokyhIcons.notAStudent, tone = false, onClick = onReport, modifier = if (wide) Modifier else Modifier.weight(1f))
         }
     }

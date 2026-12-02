@@ -50,6 +50,8 @@ class UntisViaBackend @Inject constructor(private val okHttpClient: OkHttpClient
 
     private suspend fun call(session: UserSession, token: String, path: String, body: JSONObject? = null): Answer = withContext(Dispatchers.IO) {
         if (session.sessionId.isBlank()) throw Unsupported("no_untis_session")
+        // A register account has no WebUntis session to hand over; UntisClient answers for it.
+        if (session.isRegister) throw Unsupported("register")
         val school = session.schoolRef
         val request = Request.Builder()
             .url(Config.backendURL + "/webuntis" + path)

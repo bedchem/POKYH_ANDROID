@@ -57,6 +57,7 @@ import dev.plattnericus.pokyh.data.model.School
 class AppState @Inject constructor(
     private val untisClient: UntisClient,
     private val backendClient: BackendClient,
+    private val registerClient: dev.plattnericus.pokyh.data.register.RegisterClient,
     private val credentialStore: SecureCredentialStore,
     private val prefsStore: PreferencesStore,
     private val diskCache: DiskCache,
@@ -423,10 +424,12 @@ class AppState @Inject constructor(
         renewal: Boolean = true,
         token: String? = null,
     ): UserSession {
+        val school = schoolFor(username)
+        if (school.isRegister) return registerSession(username, password, school, untisAnswered, renewal, token)
         var s: UserSession
         var backendOnly = false
         try {
-            s = untisClient.login(username, password, token, schoolFor(username))
+            s = untisClient.login(username, password, token, school)
             untisAnswered?.set(true)
         } catch (untisError: Throwable) {
             // WebUntis wants the authenticator app's code: the password was right, nothing to
@@ -493,6 +496,40 @@ class AppState @Inject constructor(
                 _backendStatus.value = BackendStatus.NotStudent
                 s
             }
+        }
+        return s
+    }
+
+    /**
+     * A school of the Digitales Register: pokyh-backend signs in there and makes the POKYH session
+     * in one step (data/register). A wrong password is never tried as a POKYH-only account: the
+     * school was picked, so the account is the register's.
+     */
+    private suspend fun registerSession(
+        username: String,
+        password: String,
+        school: School,
+        answered: java.util.concurrent.atomic.AtomicBoolean?,
+        renewal: Boolean,
+        token: String?,
+    ): UserSession {
+        val s = try {
+            registerClient.login(school, username, password, token, renewal)
+        } catch (e: dev.plattnericus.pokyh.data.register.RegisterClient.Revoked) {
+            // Signed out from another device: the saved password goes, as for WebUntis.
+            withContext(Dispatchers.Main) { logout(username) }
+            throw AppError(e.message ?: I18n.s.common.sessionExpired)
+        }
+        answered?.set(true)
+        _backendStatus.value = BackendStatus.Ok
+        val apiToken = s.apiToken ?: return s
+        runCatching { backendClient.me(apiToken) }.getOrNull()?.let { user ->
+            // The register names no class: signed in all the same, only what needs the class says why.
+            if (user.classId == null && (user.role ?: "student") == "student" && s.isStudent) {
+                _backendStatus.value = BackendStatus.NoClass(if (user.classCheckPending) "pending" else user.classNote)
+            }
+            s.stableUid = user.stableUid
+            s.classId = user.classId
         }
         return s
     }
@@ -703,6 +740,7 @@ class AppState @Inject constructor(
     private suspend fun freshBackendTokens(s: UserSession): Pair<String, String>? {
         // The session as it is now: its WebUntis session or refresh token may be newer than [s]'s.
         val now = _session.value?.takeIf { it.username == s.username } ?: s
+        if (now.isRegister) return freshRegisterTokens(now)
         if (now.hasUntis) {
             if (!(now.isStudent || now.isParent)) return null
             val role = if (now.isParent) "parent" else "student"
@@ -726,6 +764,19 @@ class AppState @Inject constructor(
         now.apiRefresh?.let { backendClient.refresh(it) }?.let { return it }
         val password = credentialStore.getCredentials(now.username)?.second ?: return null
         return runCatching { backendClient.login(now.username, password) }.getOrNull()?.let { it.token to it.refreshToken }
+    }
+
+    /**
+     * A register account: the refresh token first (the register session stays valid with it), else
+     * a new sign-in with the saved password, whose register session the active session takes over.
+     */
+    private suspend fun freshRegisterTokens(now: UserSession): Pair<String, String>? {
+        now.apiRefresh?.let { backendClient.refresh(it) }?.let { return it }
+        val password = credentialStore.getCredentials(now.username)?.second ?: return null
+        val again = runCatching { registerClient.login(now.schoolRef, now.username, password, renewal = true) }.getOrNull() ?: return null
+        val current = _session.value
+        if (current?.username == now.username) _session.value = current.copy(sessionId = again.sessionId)
+        return (again.apiToken ?: return null) to (again.apiRefresh ?: return null)
     }
 
     /** A new WebUntis session for [s], signed in with the saved password; the active session takes it over. */

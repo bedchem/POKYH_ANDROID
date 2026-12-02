@@ -9,7 +9,7 @@ import org.json.JSONObject
  * The school picked on the sign-in screen — the web's `lib/school-choice.ts`: remembered on the
  * device until the end of the school year (31 August), and for at least 30 days, so the next
  * sign-in starts at the password. Only what WebUntis' public school search shows is kept (name,
- * address, server), nothing about the person.
+ * address, server, the school's system), nothing about the person.
  */
 object SchoolChoice {
     private const val PREFS = "pokyh_school"
@@ -31,7 +31,10 @@ object SchoolChoice {
             prefs.edit().remove(KEY).apply()
             return null
         }
-        School(o.getString("loginName"), o.getString("server"), o.optString("name"), o.optString("address"))
+        School(
+            o.getString("loginName"), o.getString("server"), o.optString("name"), o.optString("address"),
+            provider = if (o.optString("provider") == School.REGISTER) School.REGISTER else School.WEBUNTIS,
+        )
     }.getOrNull()
 
     fun save(context: Context, school: School) {
@@ -40,6 +43,7 @@ object SchoolChoice {
             .put("server", school.server)
             .put("name", school.name.take(200))
             .put("address", school.address.take(300))
+            .apply { if (school.isRegister) put("provider", School.REGISTER) }
             .put("expires", expiry())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply()
     }

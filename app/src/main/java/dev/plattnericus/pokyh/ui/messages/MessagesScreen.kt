@@ -114,28 +114,32 @@ fun MessagesScreen(
                             enabled = ui.unreadIds.isNotEmpty() && !ui.markingAll,
                         )
                     }
-                    PokyhIconButton(
-                        icon = PokyhIcons.compose,
-                        contentDescription = strings().messages.compose,
-                        onClick = viewModel::openCompose,
-                        tint = Brand.onAccent,
-                        containerColor = Brand.accent,
-                    )
+                    if (viewModel.canWrite) {
+                        PokyhIconButton(
+                            icon = PokyhIcons.compose,
+                            contentDescription = strings().messages.compose,
+                            onClick = viewModel::openCompose,
+                            tint = Brand.onAccent,
+                            containerColor = Brand.accent,
+                        )
+                    }
                     }
                 },
             )
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            PokyhSegmentedControl(
-                options = MessageFolder.entries,
-                selected = ui.folder,
-                onSelect = viewModel::selectFolder,
-                label = { it.label },
-                modifier = Modifier
-                    .padding(horizontal = PokyhSpacing.screenH)
-                    .padding(bottom = PokyhSpacing.md),
-            )
+            if (viewModel.canWrite) {
+                PokyhSegmentedControl(
+                    options = MessageFolder.entries,
+                    selected = ui.folder,
+                    onSelect = viewModel::selectFolder,
+                    label = { it.label },
+                    modifier = Modifier
+                        .padding(horizontal = PokyhSpacing.screenH)
+                        .padding(bottom = PokyhSpacing.md),
+                )
+            }
             if (ui.folder != MessageFolder.Drafts) {
                 dev.plattnericus.pokyh.ui.components.PokyhTextField(
                     value = ui.query,

@@ -124,18 +124,22 @@ class LoginViewModel @Inject constructor(
         _reset.value = ResetState()
     }
 
-    /** WebUntis e-mails a reset link to the address stored for the account (UntisClient.requestPasswordReset). */
+    /** WebUntis (or the register) e-mails a reset link to the address stored for the account (UntisClient.requestPasswordReset). */
     fun requestPasswordReset(username: String, email: String, school: dev.plattnericus.pokyh.data.model.School? = null) {
         if (_reset.value.sending) return
         _reset.value = ResetState(sending = true)
+        val target = school ?: SchoolChoice.read(appContext) ?: dev.plattnericus.pokyh.data.model.School.Default
         viewModelScope.launch {
             _reset.value = try {
-                untisClient.requestPasswordReset(username, email, school ?: SchoolChoice.read(appContext) ?: dev.plattnericus.pokyh.data.model.School.Default)
+                untisClient.requestPasswordReset(username, email, target)
                 ResetState(sent = true)
             } catch (e: AppError) {
-                ResetState(error = e.message)
+                ResetState(error = if (e.isNetwork && target.isRegister) dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerDown else e.message)
             } catch (e: Exception) {
-                ResetState(error = dev.plattnericus.pokyh.core.i18n.I18n.s.login.resetUnreachable)
+                ResetState(
+                    error = if (target.isRegister) dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerDown
+                    else dev.plattnericus.pokyh.core.i18n.I18n.s.login.resetUnreachable,
+                )
             }
         }
     }

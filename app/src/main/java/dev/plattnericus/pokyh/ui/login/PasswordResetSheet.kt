@@ -104,7 +104,7 @@ fun PasswordResetSheet(viewModel: LoginViewModel, initialUsername: String, onDis
                     }
                     Text(strings().login.resetSentTitle, style = PokyhType.headline, color = PokyhTheme.colors.textPrimary)
                     Text(
-                        strings().login.resetSentText,
+                        if (school?.isRegister == true) strings().login.resetSentTextRegister else strings().login.resetSentText,
                         style = PokyhType.footnote,
                         color = PokyhTheme.colors.textSecondary,
                         textAlign = TextAlign.Center,
@@ -113,7 +113,7 @@ fun PasswordResetSheet(viewModel: LoginViewModel, initialUsername: String, onDis
                 }
             } else {
                 Text(
-                    strings().login.resetLead,
+                    if (school?.isRegister == true) strings().login.resetLeadRegister else strings().login.resetLead,
                     style = PokyhType.footnote,
                     color = PokyhTheme.colors.textSecondary,
                 )
@@ -152,12 +152,18 @@ fun PasswordResetSheet(viewModel: LoginViewModel, initialUsername: String, onDis
                 if (school != null) {
                     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
                     Text(
-                        strings().login.resetOfficial + " ↗",
+                        (if (school.isRegister) strings().login.resetOfficialRegister else strings().login.resetOfficial) + " ↗",
                         style = PokyhType.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                         color = PokyhTheme.colors.textSecondary,
                         modifier = Modifier
                             .align(androidx.compose.ui.Alignment.CenterHorizontally)
-                            .clickable { uriHandler.openUri("https://${school.server}/WebUntis/?school=${school.query}#/basic/resetPassword") }
+                            .clickable {
+                                // The register's sign-in page has its own "forgot password" link.
+                                uriHandler.openUri(
+                                    if (school.isRegister) "https://${school.server}/v2/login"
+                                    else "https://${school.server}/WebUntis/?school=${school.query}#/basic/resetPassword",
+                                )
+                            }
                             .padding(8.dp),
                     )
                 }

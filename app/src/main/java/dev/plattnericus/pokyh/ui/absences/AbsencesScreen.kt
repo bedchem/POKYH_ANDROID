@@ -231,7 +231,7 @@ fun AbsencesScreen(
                         item(key = "actions") {
                             AbsenceActions(
                                 canReport = canReport,
-                                hasOpen = absences.any { !it.isExcused },
+                                hasOpen = !viewModel.register && absences.any { !it.isExcused },
                                 letterLoading = letter.loading,
                                 letterError = letter.error ?: if (noViewer) noPdf else null,
                                 onReport = { reporting = true },

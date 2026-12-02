@@ -120,6 +120,11 @@ class LoginStrings(
     val reactPassword: String,
     val reactPasswordSub: String,
     val introChangeUser: String,
+    /** The same, for a school of the Digitales Register. */
+    val resetLeadRegister: String,
+    val resetSentTextRegister: String,
+    val resetOfficialRegister: String,
+    val introUserSubRegister: String,
 )
 
 val LoginDe = LoginStrings(
@@ -132,7 +137,7 @@ val LoginDe = LoginStrings(
     signIn = "Anmelden",
     signingIn = "Anmelden…",
     forgotPassword = "Passwort vergessen?",
-    hint = "Melde dich mit deinem WebUntis-Konto an.",
+    hint = "Melde dich mit deinem Konto bei WebUntis oder im Digitalen Register an.",
     privacyNote = "Wie POKYH mit deinen Daten umgeht, steht in der Datenschutzerklärung.",
     privacyRead = "Datenschutzerklärung lesen",
     mascotHello = "Hallo!",
@@ -178,7 +183,7 @@ val LoginDe = LoginStrings(
     schoolLast = "Zuletzt gewählt",
     schoolChange = "Andere Schule",
     schoolClear = "Suche leeren",
-    subtitle = "Mit deinem WebUntis-Konto.",
+    subtitle = "Mit deinem Konto bei WebUntis oder im Digitalen Register.",
     serverShort = { "Geht nur an $it" },
     ageShort = "Ab 14 Jahren",
     imprint = "Impressum",
@@ -237,6 +242,10 @@ val LoginDe = LoginStrings(
     reactPassword = "Nicht hingeschaut!",
     reactPasswordSub = "Versprochen.",
     introChangeUser = "Benutzername ändern",
+    resetLeadRegister = "Gib deinen Benutzernamen und die E-Mail-Adresse ein, die im Digitalen Register hinterlegt ist. Das Register schickt dir dann einen Link für ein neues Passwort.",
+    resetSentTextRegister = "Das Digitale Register schickt dir einen Link, mit dem du ein neues Passwort setzt. Schau auch im Spam-Ordner nach.",
+    resetOfficialRegister = "Stattdessen im Digitalen Register öffnen",
+    introUserSubRegister = "Derselbe wie im Digitalen Register.",
 )
 
 val LoginIt = LoginStrings(
@@ -249,7 +258,7 @@ val LoginIt = LoginStrings(
     signIn = "Accedi",
     signingIn = "Accesso…",
     forgotPassword = "Password dimenticata?",
-    hint = "Accedi con il tuo account WebUntis.",
+    hint = "Accedi con il tuo account WebUntis o del Digitales Register.",
     privacyNote = "Come POKYH tratta i tuoi dati è spiegato nell’informativa sulla privacy.",
     privacyRead = "Leggi l’informativa sulla privacy",
     mascotHello = "Ciao!",
@@ -295,7 +304,7 @@ val LoginIt = LoginStrings(
     schoolLast = "Scelta l’ultima volta",
     schoolChange = "Altra scuola",
     schoolClear = "Cancella ricerca",
-    subtitle = "Con il tuo account WebUntis.",
+    subtitle = "Con il tuo account WebUntis o del Digitales Register.",
     serverShort = { "Va solo a $it" },
     ageShort = "Dai 14 anni",
     imprint = "Note legali",
@@ -354,6 +363,10 @@ val LoginIt = LoginStrings(
     reactPassword = "Non ho guardato!",
     reactPasswordSub = "Promesso.",
     introChangeUser = "Cambia nome utente",
+    resetLeadRegister = "Inserisci il tuo nome utente e l’indirizzo e-mail salvato nel Digitales Register. Il registro ti invierà un link per una nuova password.",
+    resetSentTextRegister = "Il Digitales Register ti invia un link per impostare una nuova password. Controlla anche lo spam.",
+    resetOfficialRegister = "Apri invece nel Digitales Register",
+    introUserSubRegister = "Lo stesso del Digitales Register.",
 )
 
 val LoginEn = LoginStrings(
@@ -366,7 +379,7 @@ val LoginEn = LoginStrings(
     signIn = "Sign in",
     signingIn = "Signing in…",
     forgotPassword = "Forgot password?",
-    hint = "Sign in with your WebUntis account.",
+    hint = "Sign in with your WebUntis or Digitales Register account.",
     privacyNote = "How POKYH handles your data is explained in the privacy policy.",
     privacyRead = "Read the privacy policy",
     mascotHello = "Hi!",
@@ -412,7 +425,7 @@ val LoginEn = LoginStrings(
     schoolLast = "Picked last time",
     schoolChange = "Other school",
     schoolClear = "Clear search",
-    subtitle = "With your WebUntis account.",
+    subtitle = "With your WebUntis or Digitales Register account.",
     serverShort = { "Only sent to $it" },
     ageShort = "Ages 14 and up",
     imprint = "Imprint",
@@ -471,4 +484,8 @@ val LoginEn = LoginStrings(
     reactPassword = "Didn't look!",
     reactPasswordSub = "Promise.",
     introChangeUser = "Change username",
+    resetLeadRegister = "Enter your username and the e-mail address stored in the Digitales Register. The register will then send you a link for a new password.",
+    resetSentTextRegister = "The Digitales Register sends you a link to set a new password. Check your spam folder too.",
+    resetOfficialRegister = "Open in the Digitales Register instead",
+    introUserSubRegister = "The same as in the Digitales Register.",
 )

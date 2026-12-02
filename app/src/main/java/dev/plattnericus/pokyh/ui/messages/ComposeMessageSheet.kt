@@ -266,14 +266,17 @@ private fun ComposeForm(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.rowGap)) {
-            PokyhSecondaryButton(
-                text = strings().messages.addAttachment,
-                icon = PokyhIcons.attachment,
-                onClick = { picker.launch(arrayOf("*/*")) },
-                enabled = !state.busy,
-                compact = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // A reply in the Digitales Register is text only.
+            if (viewModel.canWrite || !state.isReply) {
+                PokyhSecondaryButton(
+                    text = strings().messages.addAttachment,
+                    icon = PokyhIcons.attachment,
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = !state.busy,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (state.draftId != null) {
                 PokyhSecondaryButton(
                     text = strings().messages.deleteDraft,

@@ -60,6 +60,12 @@ class ErrorStrings(
     val waiting: String,
     val noConnection: String,
     val badAnswer: String,
+    /** The Digitales Register (South Tyrol), through pokyh-backend. */
+    val registerDown: String,
+    val registerNotAvailable: String,
+    val registerNotStudent: String,
+    val registerPasswordExpired: String,
+    val registerLocked: String,
 )
 
 val ErrorDe = ErrorStrings(
@@ -121,6 +127,11 @@ val ErrorDe = ErrorStrings(
     waiting = "Wartet auf Internet",
     noConnection = "Keine Verbindung",
     badAnswer = "Ungültige Antwort",
+    registerDown = "Das Digitale Register ist gerade nicht erreichbar.",
+    registerNotAvailable = "Das ist im Digitalen Register nicht verfügbar.",
+    registerNotStudent = "Bei POKYH können sich nur Schüler- und Elternkonten des Digitalen Registers anmelden.",
+    registerPasswordExpired = "Dein Passwort ist abgelaufen. Melde dich einmal direkt im Digitalen Register an und lege ein neues fest.",
+    registerLocked = "Dein Konto ist im Digitalen Register gesperrt. Wende dich an das Sekretariat.",
 )
 
 val ErrorIt = ErrorStrings(
@@ -182,6 +193,11 @@ val ErrorIt = ErrorStrings(
     waiting = "In attesa di Internet",
     noConnection = "Nessuna connessione",
     badAnswer = "Risposta non valida",
+    registerDown = "Il Digitales Register non è raggiungibile al momento.",
+    registerNotAvailable = "Questo non è disponibile nel Digitales Register.",
+    registerNotStudent = "Su POKYH possono accedere solo gli account di studenti e genitori del Digitales Register.",
+    registerPasswordExpired = "La tua password è scaduta. Accedi una volta direttamente al Digitales Register e impostane una nuova.",
+    registerLocked = "Il tuo account è bloccato nel Digitales Register. Rivolgiti alla segreteria.",
 )
 
 val ErrorEn = ErrorStrings(
@@ -243,4 +259,9 @@ val ErrorEn = ErrorStrings(
     waiting = "Waiting for internet",
     noConnection = "No connection",
     badAnswer = "Invalid response",
+    registerDown = "The Digitales Register is not reachable right now.",
+    registerNotAvailable = "This is not available in the Digitales Register.",
+    registerNotStudent = "Only pupil and parent accounts of the Digitales Register can sign in to POKYH.",
+    registerPasswordExpired = "Your password has expired. Sign in to the Digitales Register directly once and set a new one.",
+    registerLocked = "Your account is locked in the Digitales Register. Please contact the school office.",
 )

@@ -19,6 +19,11 @@ suspend fun UntisClient.updateGradeScale(
     current: Boolean,
     offlineStore: OfflineStore,
 ) {
+    // The register marks 1 to 10 everywhere, with 6 to pass.
+    if (session.isRegister) {
+        GradeScales.current = GradeScales.Italian
+        return
+    }
     val yearEnd = runCatching {
         offlineStore.load(
             key = "schoolyear-end-${session.schoolRef.loginName.lowercase()}-$schoolYear",

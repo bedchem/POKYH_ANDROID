@@ -54,7 +54,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType
  * "Andere Stundenpläne" under the years. [short] writes it as 26/27.
  */
 @Composable
-internal fun YearMenu(shownYear: Int, years: List<Int>, short: Boolean, onPick: (Int) -> Unit, onOther: () -> Unit) {
+internal fun YearMenu(shownYear: Int, years: List<Int>, short: Boolean, onPick: (Int) -> Unit, onOther: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     Box {
         PokyhMenuButton(
@@ -72,12 +72,15 @@ internal fun YearMenu(shownYear: Int, years: List<Int>, short: Boolean, onPick: 
                     onClick = { open = false; onPick(y) },
                 )
             }
-            HorizontalDivider(color = PokyhTheme.colors.nested)
-            DropdownMenuItem(
-                text = { Text(strings().timetable.otherTimetables, style = PokyhType.body) },
-                leadingIcon = { Icon(PokyhIcons.classMembers, contentDescription = null) },
-                onClick = { open = false; onOther() },
-            )
+            // Not for the Digitales Register: it shows pupils their own timetable only.
+            if (onOther != null) {
+                HorizontalDivider(color = PokyhTheme.colors.nested)
+                DropdownMenuItem(
+                    text = { Text(strings().timetable.otherTimetables, style = PokyhType.body) },
+                    leadingIcon = { Icon(PokyhIcons.classMembers, contentDescription = null) },
+                    onClick = { open = false; onOther() },
+                )
+            }
         }
     }
 }

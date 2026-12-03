@@ -24,6 +24,8 @@ class SchoolHubViewModel @Inject constructor(
     data class UiState(
         val isParent: Boolean = false,
         val hasUntis: Boolean = true,
+        /** An account of the Digitales Register: its own places instead of WebUntis' class register. */
+        val isRegister: Boolean = false,
         /** "4BFS · LBS Brixen", as the web's hub subtitle. */
         val subtitle: String = "",
     )
@@ -38,6 +40,7 @@ class SchoolHubViewModel @Inject constructor(
                     it.copy(
                         isParent = s?.isParent ?: false,
                         hasUntis = s?.hasUntis != false,
+                        isRegister = s?.isRegister == true,
                         subtitle = listOfNotNull(
                             s?.klasseName?.takeIf { n -> n.isNotBlank() },
                             s?.schoolRef?.let { r -> r.name.ifEmpty { r.loginName } },

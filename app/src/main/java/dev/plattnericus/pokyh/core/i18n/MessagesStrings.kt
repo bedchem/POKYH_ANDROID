@@ -96,6 +96,20 @@ class MessagesStrings(
     val downloadedTap: String,
     val shareFile: String,
     val printFile: String,
+    /** The Digitales Register: what a message asks of its reader, signed with one's name. */
+    val askReadTitle: String,
+    val askReadText: (String) -> String,
+    val askReadAction: String,
+    val askAgreeTitle: String,
+    val askAgreeText: (String) -> String,
+    val agree: String,
+    val notAgree: String,
+    val signedAs: (String) -> String,
+    val askParent: String,
+    val doneRead: String,
+    val doneAgree: String,
+    val doneNotAgree: String,
+    val askFailed: String,
 )
 
 val MessagesDe = MessagesStrings(
@@ -190,6 +204,19 @@ val MessagesDe = MessagesStrings(
     downloadedTap = "Tippen zum Öffnen",
     shareFile = "Teilen",
     printFile = "Drucken",
+    askReadTitle = "Bestätigung erbeten",
+    askReadText = { "$it möchte, dass du die Nachricht mit deinem Namen bestätigst." },
+    askReadAction = "Bestätigen",
+    askAgreeTitle = "Zustimmung erbeten",
+    askAgreeText = { "$it möchte wissen, ob du zustimmst." },
+    agree = "Zustimmen",
+    notAgree = "Nicht zustimmen",
+    signedAs = { "Unterschrieben mit $it" },
+    askParent = "Diese Nachricht muss ein Elternteil im Digitalen Register bestätigen.",
+    doneRead = "Bestätigt",
+    doneAgree = "Du hast zugestimmt",
+    doneNotAgree = "Du hast nicht zugestimmt",
+    askFailed = "Das hat nicht geklappt. Versuche es noch einmal.",
 )
 
 val MessagesIt = MessagesStrings(
@@ -284,6 +311,19 @@ val MessagesIt = MessagesStrings(
     downloadedTap = "Tocca per aprire",
     shareFile = "Condividi",
     printFile = "Stampa",
+    askReadTitle = "Conferma richiesta",
+    askReadText = { "$it chiede di confermare il messaggio con il tuo nome." },
+    askReadAction = "Conferma",
+    askAgreeTitle = "Consenso richiesto",
+    askAgreeText = { "$it vuole sapere se sei d’accordo." },
+    agree = "Sono d’accordo",
+    notAgree = "Non sono d’accordo",
+    signedAs = { "Firmato da $it" },
+    askParent = "Questo messaggio deve confermarlo un genitore nel Digitales Register.",
+    doneRead = "Confermato",
+    doneAgree = "Hai dato il consenso",
+    doneNotAgree = "Non hai dato il consenso",
+    askFailed = "Non è riuscito. Riprova.",
 )
 
 val MessagesEn = MessagesStrings(
@@ -378,4 +418,17 @@ val MessagesEn = MessagesStrings(
     downloadedTap = "Tap to open",
     shareFile = "Share",
     printFile = "Print",
+    askReadTitle = "Confirmation requested",
+    askReadText = { "$it asks you to confirm the message with your name." },
+    askReadAction = "Confirm",
+    askAgreeTitle = "Consent requested",
+    askAgreeText = { "$it wants to know whether you agree." },
+    agree = "Agree",
+    notAgree = "Don’t agree",
+    signedAs = { "Signed by $it" },
+    askParent = "A parent has to confirm this message in the Digitales Register.",
+    doneRead = "Confirmed",
+    doneAgree = "You agreed",
+    doneNotAgree = "You did not agree",
+    askFailed = "That did not work. Try again.",
 )

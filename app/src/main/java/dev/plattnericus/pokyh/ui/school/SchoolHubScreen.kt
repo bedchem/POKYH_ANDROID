@@ -72,7 +72,7 @@ fun SchoolHubScreen(
     val unread = rememberUnreadMessageCount()
     // What has no tab of its own, in the web's order (components/app/nav.ts HUB_ITEMS); the
     // WebUntis pages only for an account with WebUntis.
-    val items = remember(state.hasUntis, lang, unread) {
+    val items = remember(state.hasUntis, state.isRegister, lang, unread) {
         buildList {
             val t = I18n.s.school
             if (state.hasUntis) {
@@ -82,7 +82,14 @@ fun SchoolHubScreen(
             add(HubItem(t.todos, t.todosInfo, PokyhIcons.decorTodos, route = PokyhDestinations.TODOS))
             add(HubItem(t.reminders, t.remindersInfo, PokyhIcons.decorReminders, route = PokyhDestinations.REMINDERS))
             if (state.hasUntis) {
-                add(HubItem(t.classreg, t.classregInfo, PokyhIcons.decorClassRegister, route = PokyhDestinations.CLASSREG_EVENTS))
+                // The register keeps no class register entries; it has its notebook and documents instead.
+                if (state.isRegister) {
+                    val r = I18n.s.register
+                    add(HubItem(r.notebook, r.notebookInfo, PokyhIcons.decorTodos, route = PokyhDestinations.REGISTER_NOTEBOOK))
+                    add(HubItem(r.documents, r.documentsInfo, PokyhIcons.decorSubjects, route = PokyhDestinations.REGISTER_DOCUMENTS))
+                } else {
+                    add(HubItem(t.classreg, t.classregInfo, PokyhIcons.decorClassRegister, route = PokyhDestinations.CLASSREG_EVENTS))
+                }
                 add(HubItem(t.klasse, t.klasseInfo, PokyhIcons.decorClassMembers, route = PokyhDestinations.CLASSROOM))
             }
         }

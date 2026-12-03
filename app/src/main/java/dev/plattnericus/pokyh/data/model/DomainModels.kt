@@ -286,9 +286,23 @@ data class MessageDetail(
     var canRevoke: Boolean = false,
     var isRevoked: Boolean = false,
     var outgoing: Boolean = false,
+    /** The Digitales Register: what the message asks of its reader. */
+    var registerAsk: RegisterAsk? = null,
+    /** The school system takes no answer to this message. */
+    var replyRefused: Boolean = false,
 )
 
 data class ReadConfirmation(val canConfirm: Boolean, val confirmedAt: String?, val confirmedBy: String?)
+
+/**
+ * What a Digitales Register message asks of its reader: a confirmation signed with one's name
+ * ("read"), or agree / not agree ("agree"). [byParent]: only a parent may give it.
+ */
+data class RegisterAsk(val kind: String, val done: Boolean, val answer: String?, val byParent: Boolean, val signer: String?) {
+    val isAgree: Boolean get() = kind == "agree"
+    /** Still to be given by this account. */
+    val pending: Boolean get() = !done && !byParent
+}
 
 /** Who of a sent message's recipients confirmed reading; a class lists its people. */
 data class ReadStatusRecipient(val name: String, val className: String, val confirmedAt: String?, val people: List<Pair<String, String?>>)
@@ -443,3 +457,41 @@ data class LessonDetail(
 
 /** WebUntis' reply form: the prefilled subject and who the answer goes to. */
 data class ReplyForm(val subject: String, val recipientName: String)
+
+// ── Digitales Register: its own places (backend docs/digitalesregister.md) ─────
+
+/** One entry of the register's notebook ("Merkheft"). */
+data class NotebookItem(
+    val id: Int,
+    val type: String,
+    val title: String,
+    val subtitle: String,
+    val label: String,
+    val checkable: Boolean,
+    val checked: Boolean,
+    val deleteable: Boolean,
+    val homework: Int?,
+    val grade: Double?,
+    val warning: Boolean,
+    /** Files a teacher put on the test or homework (gradeGroupId, id, name). */
+    val files: List<NotebookFile>,
+) {
+    /** The register's own app: homework > 0 is homework, 0 a test; its own reminders are "homework" one can delete. */
+    val kind: String get() = when {
+        type == "grade" -> "grade"
+        type == "observation" -> "observation"
+        type == "homework" && deleteable -> "reminder"
+        type == "gradeGroup" && (homework ?: 0) <= 0 -> "test"
+        else -> "homework"
+    }
+}
+
+data class NotebookFile(val id: Int, val parentId: Int, val name: String)
+
+data class NotebookDay(val date: String, val items: List<NotebookItem>)
+
+data class RegisterDocumentEntry(val id: Int, val type: String, val title: String, val typeName: String, val changed: String, val text: String?)
+
+data class RegisterDocumentTopic(val id: Int, val title: String, val entries: List<RegisterDocumentEntry>)
+
+data class RegisterDocuments(val course: Int, val topics: List<RegisterDocumentTopic>)

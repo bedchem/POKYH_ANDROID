@@ -24,6 +24,9 @@ object PokyhDestinations {
     const val MESSAGE_DETAIL = "messages/{id}?reply={reply}"
     const val CLASSREG_EVENTS = "classreg_events"
     const val CLASSROOM = "classroom"
+    /** The Digitales Register's own places (only its accounts reach them). */
+    const val REGISTER_NOTEBOOK = "register/notebook"
+    const val REGISTER_DOCUMENTS = "register/documents"
     const val PROFILE = "profile"
     const val PROFILE_STATS = "profile/stats"
     const val CONNECTION_STATUS = "connection_status"

@@ -54,6 +54,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import dev.plattnericus.pokyh.data.model.School
 import dev.plattnericus.pokyh.data.model.ReadConfirmation
+import dev.plattnericus.pokyh.data.model.RegisterAsk
 import dev.plattnericus.pokyh.data.model.ReadStatusRecipient
 
 /**
@@ -1286,10 +1287,11 @@ class UntisClient @Inject constructor(
 
     suspend fun messages(session: UserSession, folder: MessageFolder, query: String? = null): List<MessagePreview> {
         if (session.isRegister) {
-            // The register: the inbox only (nothing is written from POKYH but replies).
-            if (folder != MessageFolder.Inbox) return emptyList()
-            val q = query?.trim()?.take(80)?.takeIf { it.isNotEmpty() }?.let { "?q=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
-            return parseMessages(register.json(session, "/messages$q"))
+            // The register: received and sent messages; it keeps no drafts.
+            if (folder == MessageFolder.Drafts) return emptyList()
+            val q = query?.trim()?.take(80)?.takeIf { it.isNotEmpty() }?.let { "&q=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            val name = if (folder == MessageFolder.Sent) "sent" else "inbox"
+            return parseMessages(register.json(session, "/messages?folder=$name$q"))
         }
         if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val path = when (folder) {
@@ -1336,7 +1338,8 @@ class UntisClient @Inject constructor(
                 sentDate = sentDate,
                 isRead = isRead,
                 hasAttachments = m["hasAttachments"].bool ?: false,
-                needsConfirmation = m["requestConfirmation"]["allowSendRequestConfirmation"].bool == true && m["requestConfirmation"]["confirmationDate"].string.isNullOrBlank(),
+                needsConfirmation = (m["requestConfirmation"]["allowSendRequestConfirmation"].bool == true && m["requestConfirmation"]["confirmationDate"].string.isNullOrBlank())
+                    || registerAskOf(m["registerAsk"])?.pending == true,
                 readConfirmed = m["requestConfirmationStatus"]["confirmedRequestCount"].int,
                 readTotal = m["requestConfirmationStatus"]["totalRequestCount"].int,
             )
@@ -1409,6 +1412,122 @@ class UntisClient @Inject constructor(
             canRevoke = outgoing && m["allowMessageDeletion"].bool == true && m["isRevoked"].bool != true,
             isRevoked = m["isRevoked"].bool == true,
             outgoing = outgoing,
+            registerAsk = if (session.isRegister && !outgoing) registerAskOf(m["registerAsk"]) else null,
+            replyRefused = session.isRegister && m["isReplyAllowed"].bool == false,
+        )
+    }
+
+    // ── Digitales Register: its own places (notebook, documents) ────────────────
+
+    /** The register's notebook, coming days ([future]) or past ones. */
+    suspend fun registerNotebook(session: UserSession, future: Boolean): List<dev.plattnericus.pokyh.data.model.NotebookDay> =
+        register.json(session, "/digitalesregister/dashboard?future=${if (future) 1 else 0}").array.mapNotNull { d ->
+            val date = d["date"].string?.takeIf { Regex("""\d{4}-\d{2}-\d{2}""").matches(it) } ?: return@mapNotNull null
+            dev.plattnericus.pokyh.data.model.NotebookDay(date, d["items"].array.mapNotNull { i ->
+                val id = i["id"].int ?: return@mapNotNull null
+                dev.plattnericus.pokyh.data.model.NotebookItem(
+                    id = id,
+                    type = i["type"].string.orEmpty(),
+                    title = i["title"].string.orEmpty().trim(),
+                    subtitle = i["subtitle"].string.orEmpty().trim(),
+                    label = i["label"].string.orEmpty().trim(),
+                    checkable = i["checkable"].bool == true,
+                    checked = i["checked"].bool == true,
+                    deleteable = i["deleteable"].bool == true,
+                    homework = i["homework"].int,
+                    grade = i["grade"].string?.toDoubleOrNull()?.takeIf { it > 0 },
+                    warning = i["warning"].bool == true,
+                    files = i["gradeGroupSubmissions"].array.mapNotNull { f ->
+                        val fid = f["id"].int ?: return@mapNotNull null
+                        val parent = f["gradeGroupId"].int ?: return@mapNotNull null
+                        if (f["isDownloadable"].bool == false) return@mapNotNull null
+                        dev.plattnericus.pokyh.data.model.NotebookFile(fid, parent, f["originalName"].string ?: f["typeName"].string ?: "Datei")
+                    },
+                )
+            })
+        }
+
+    /** A reminder of one's own in the notebook (YYYY-MM-DD). */
+    suspend fun addRegisterReminder(session: UserSession, date: String, text: String) {
+        register.json(session, "/digitalesregister/dashboard/reminders", "POST", kotlinx.serialization.json.buildJsonObject {
+            put("date", kotlinx.serialization.json.JsonPrimitive(date))
+            put("text", kotlinx.serialization.json.JsonPrimitive(text))
+        })
+    }
+
+    suspend fun deleteRegisterReminder(session: UserSession, id: Int) {
+        register.json(session, "/digitalesregister/dashboard/reminders/$id", "DELETE")
+    }
+
+    /** Ticks an entry off (or on again), where the register lets one. */
+    suspend fun checkRegisterItem(session: UserSession, item: dev.plattnericus.pokyh.data.model.NotebookItem, value: Boolean) {
+        register.json(session, "/digitalesregister/dashboard/check", "POST", kotlinx.serialization.json.buildJsonObject {
+            put("id", kotlinx.serialization.json.JsonPrimitive(item.id))
+            put("type", kotlinx.serialization.json.JsonPrimitive(item.type))
+            put("value", kotlinx.serialization.json.JsonPrimitive(value))
+        })
+    }
+
+    /** A teacher's file on a test or homework of the notebook. */
+    suspend fun registerTeacherFile(session: UserSession, file: dev.plattnericus.pokyh.data.model.NotebookFile): DownloadedAttachment? =
+        register.file(session, "/digitalesregister/files/grade-group?parentId=${file.parentId}&submissionId=${file.id}&name=${java.net.URLEncoder.encode(file.name, "UTF-8")}", file.name)
+
+    /** What the school publishes for pupils and parents (only topics with visible entries). */
+    suspend fun registerDocuments(session: UserSession): dev.plattnericus.pokyh.data.model.RegisterDocuments {
+        val a = register.json(session, "/digitalesregister/school-documents")
+        return dev.plattnericus.pokyh.data.model.RegisterDocuments(
+            course = a["course"].int ?: 0,
+            topics = a["topics"].array.map { t ->
+                dev.plattnericus.pokyh.data.model.RegisterDocumentTopic(
+                    id = t["id"].int ?: 0,
+                    title = t["title"].string.orEmpty(),
+                    entries = t["entries"].array.mapNotNull { e ->
+                        val id = e["id"].int ?: return@mapNotNull null
+                        val type = e["type"].string?.takeIf { it == "file" || it == "link" || it == "text" } ?: return@mapNotNull null
+                        dev.plattnericus.pokyh.data.model.RegisterDocumentEntry(id, type, e["title"].string.orEmpty(), e["typeName"].string.orEmpty(), e["changed"].string.orEmpty(), e["text"].string)
+                    },
+                )
+            }.filter { it.entries.isNotEmpty() },
+        )
+    }
+
+    suspend fun registerDocumentFile(session: UserSession, course: Int, entry: dev.plattnericus.pokyh.data.model.RegisterDocumentEntry): DownloadedAttachment? =
+        register.file(session, "/digitalesregister/school-documents/file?course=$course&entry=${entry.id}&name=${java.net.URLEncoder.encode(entry.title, "UTF-8")}", entry.title)
+
+    /** Where a link entry of the school documents leads (http and https only). */
+    suspend fun registerDocumentLink(session: UserSession, course: Int, entry: Int): String? =
+        register.json(session, "/digitalesregister/school-documents/file?course=$course&entry=$entry&link=1")["url"].string?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+    /** The report card as the register shows it (cleaned HTML), or null before the school publishes one. */
+    suspend fun registerCertificate(session: UserSession): String? {
+        val a = register.json(session, "/digitalesregister/certificate")
+        return if (a["available"].bool == true) a["html"].string else null
+    }
+
+    /** All grades of the year as the register's PDF. */
+    suspend fun registerGradesReport(session: UserSession, name: String): DownloadedAttachment? =
+        register.file(session, "/digitalesregister/grades-report", name)
+
+    /** The register's ask of a message (backend docs/digitalesregister.md), when it carries one. */
+    private fun registerAskOf(a: JsonDyn): RegisterAsk? {
+        val kind = a["kind"].string?.takeIf { it == "read" || it == "agree" } ?: return null
+        return RegisterAsk(
+            kind = kind,
+            done = a["done"].bool == true,
+            answer = a["answer"].string?.takeIf { it == "agree" || it == "not_agree" },
+            byParent = a["byParent"].bool == true,
+            signer = a["signer"].string?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    /**
+     * Gives what a register message asks for: a confirmation signed with the account's name, or
+     * [answer] ("agree" / "not_agree") where it asks that.
+     */
+    suspend fun answerRegisterMessage(session: UserSession, id: Int, answer: String?) {
+        register.json(
+            session, "/messages/confirm-read?id=$id", "POST",
+            kotlinx.serialization.json.buildJsonObject { if (answer != null) put("answer", kotlinx.serialization.json.JsonPrimitive(answer)) },
         )
     }
 
@@ -2482,9 +2601,13 @@ class UntisClient @Inject constructor(
         if (session.isRegister) {
             // Text only: the register takes no files with a reply from here.
             if (attachments.isNotEmpty()) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+            // The answer is a new message to the sender, under the subject the form shows.
             register.json(
                 session, "/messages/reply?id=$messageId", "POST",
-                kotlinx.serialization.json.buildJsonObject { put("content", kotlinx.serialization.json.JsonPrimitive(content.take(10_000))) },
+                kotlinx.serialization.json.buildJsonObject {
+                    put("subject", kotlinx.serialization.json.JsonPrimitive(subject.take(255)))
+                    put("content", kotlinx.serialization.json.JsonPrimitive(content.take(10_000)))
+                },
             )
             return
         }

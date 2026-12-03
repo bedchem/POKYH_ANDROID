@@ -655,12 +655,16 @@ private fun currentGreeting(t: dev.plattnericus.pokyh.core.i18n.HomeStrings): St
  * WebUntis gives "Pfeifer Emanuel", surname first, so the word of the real name that a part of
  * the login name starts with — "pfei-eman" → "Emanuel" — the later parts first. A guardian is
  * greeted without a name; when nothing matches, the greeting has none either rather than the
- * login name. An account without WebUntis has only its login name.
+ * login name. An account without WebUntis has only its login name. The Digitales Register gives
+ * "Anna Muster", first name first.
  */
 private fun firstNameOf(session: UserSession?): String {
     if (session == null || session.isParent) return ""
     if (!session.hasUntis) return session.username
     val words = session.personName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    // The Digitales Register names the person "first names, surname" and its login names are
+    // codes: the first word is the first name.
+    if (session.isRegister) return words.firstOrNull().orEmpty()
     val parts = session.username.lowercase().split(Regex("[-._\\s]+")).filter { it.length >= 2 }
     for (part in parts.reversed()) {
         words.firstOrNull { it.lowercase().startsWith(part) }?.let { return it }

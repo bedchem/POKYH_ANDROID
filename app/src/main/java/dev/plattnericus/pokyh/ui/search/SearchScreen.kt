@@ -239,7 +239,12 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
         if (untis) add(PageItem("msg", nav.messages, PokyhIcons.messages, peri, "mail post inbox messaggi") { go(PokyhDestinations.MESSAGES) })
         add(PageItem("mensa", nav.mensa, PokyhIcons.tabMensa, PokyhDecorative.butter(dark), "essen menu speiseplan cafeteria") { tab(dev.plattnericus.pokyh.ui.navigation.AppTab.Mensa) })
         if (untis) add(PageItem("abs", strings().school.absences, PokyhIcons.decorAbsences, PokyhDecorative.butter(dark), "fehlstunden assenze") { go(PokyhDestinations.ABSENCES) })
-        if (untis) add(PageItem("creg", strings().school.classreg, PokyhIcons.decorClassRegister, PokyhDecorative.butter(dark), "klassenbuch registro einträge vermerk") { go(PokyhDestinations.CLASSREG_EVENTS) })
+        val register = session?.isRegister == true
+        if (untis && !register) add(PageItem("creg", strings().school.classreg, PokyhIcons.decorClassRegister, PokyhDecorative.butter(dark), "klassenbuch registro einträge vermerk") { go(PokyhDestinations.CLASSREG_EVENTS) })
+        if (register) {
+            add(PageItem("notebook", strings().register.notebook, PokyhIcons.decorTodos, PokyhDecorative.sage(dark), "merkheft diario erinnerung hausaufgabe abhaken notebook") { go(PokyhDestinations.REGISTER_NOTEBOOK) })
+            add(PageItem("documents", strings().register.documents, PokyhIcons.decorSubjects, PokyhDecorative.butter(dark), "unterlagen zeugnis pagella schuldokumente documenti notenübersicht pdf") { go(PokyhDestinations.REGISTER_DOCUMENTS) })
+        }
         add(PageItem("todos", strings().school.todos, PokyhIcons.decorTodos, PokyhDecorative.sage(dark), "aufgaben tasks") { go(PokyhDestinations.TODOS) })
         add(PageItem("rem", strings().school.reminders, PokyhIcons.decorReminders, PokyhDecorative.blush(dark), "termine promemoria") { go(PokyhDestinations.REMINDERS) })
         if (untis) add(PageItem("class", strings().school.klasse, PokyhIcons.decorClassMembers, PokyhDecorative.sage(dark), "mitschüler classe klassendienste dienste hausaufgaben") { go(PokyhDestinations.CLASSROOM) })

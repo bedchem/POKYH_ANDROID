@@ -226,6 +226,9 @@ class MessagesViewModel @Inject constructor(
         val deleteFailed: Boolean = false,
         val confirming: Boolean = false,
         val confirmFailed: Boolean = false,
+        /** The register's ask: the answer being sent ("read", "agree", "not_agree"), and whether it failed. */
+        val answering: String? = null,
+        val answerFailed: Boolean = false,
         val revoking: Boolean = false,
         val revokeFailed: Boolean = false,
         /** The read status sheet: null closed; empty list while it loads. */
@@ -288,6 +291,28 @@ class MessagesViewModel @Inject constructor(
                     }
                 }
                 .onFailure { _detail.update { it.copy(confirming = false, confirmFailed = true) } }
+        }
+    }
+
+    /** Gives what a register message asks for: "read" (a signed confirmation), "agree" or "not_agree". */
+    fun answerRegister(choice: String) {
+        val session = appState.session.value ?: return
+        val d = _detail.value.detail ?: return
+        val ask = d.registerAsk ?: return
+        if (_detail.value.answering != null) return
+        _detail.update { it.copy(answering = choice, answerFailed = false) }
+        viewModelScope.launch {
+            try {
+                untisClient.answerRegisterMessage(session, d.id, choice.takeIf { it != "read" })
+                _detail.update { st ->
+                    st.copy(answering = null, detail = st.detail?.copy(registerAsk = ask.copy(done = true, answer = choice.takeIf { it != "read" })))
+                }
+            } catch (e: AppError) {
+                if (e.isSessionExpired) appState.handleSessionExpired()
+                _detail.update { it.copy(answering = null, answerFailed = true) }
+            } catch (e: Exception) {
+                _detail.update { it.copy(answering = null, answerFailed = true) }
+            }
         }
     }
 
@@ -373,8 +398,12 @@ class MessagesViewModel @Inject constructor(
     private val _compose = MutableStateFlow(ComposeUiState())
     val compose: StateFlow<ComposeUiState> = _compose.asStateFlow()
 
-    /** False for the Digitales Register: the inbox and replies only (no new messages, no sent or drafts). */
+    /** False for the Digitales Register: new messages there need its search for recipients (website). */
     val canWrite: Boolean get() = appState.session.value?.isRegister != true
+
+    /** The folders of the school system: the register keeps no drafts. */
+    val folders: List<MessageFolder>
+        get() = if (appState.session.value?.isRegister == true) listOf(MessageFolder.Inbox, MessageFolder.Sent) else MessageFolder.entries
 
     fun openCompose() {
         if (!canWrite) return

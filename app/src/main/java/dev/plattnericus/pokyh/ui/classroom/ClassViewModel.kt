@@ -64,6 +64,8 @@ class ClassViewModel @Inject constructor(
     val overview: StateFlow<ClassOverview> = _overview.asStateFlow()
 
     val klasseName: String get() = appState.session.value?.klasseName.orEmpty()
+    /** The Digitales Register keeps no class register entries and no class duties. */
+    val isRegister: Boolean get() = appState.session.value?.isRegister == true
     val schoolYear: Int get() = SchoolDates.currentSchoolYear
 
     init {

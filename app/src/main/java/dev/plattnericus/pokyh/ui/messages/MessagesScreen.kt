@@ -129,9 +129,9 @@ fun MessagesScreen(
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            if (viewModel.canWrite) {
+            if (viewModel.folders.size > 1) {
                 PokyhSegmentedControl(
-                    options = MessageFolder.entries,
+                    options = viewModel.folders,
                     selected = ui.folder,
                     onSelect = viewModel::selectFolder,
                     label = { it.label },

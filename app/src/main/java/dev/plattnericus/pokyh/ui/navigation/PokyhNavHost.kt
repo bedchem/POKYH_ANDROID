@@ -236,6 +236,12 @@ fun PokyhNavHost(
                 onNavigateBack = { navController.popBackStack() },
             )
         }
+        composable(PokyhDestinations.REGISTER_NOTEBOOK) {
+            dev.plattnericus.pokyh.ui.register.RegisterNotebookScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable(PokyhDestinations.REGISTER_DOCUMENTS) {
+            dev.plattnericus.pokyh.ui.register.RegisterDocumentsScreen(onNavigateBack = { navController.popBackStack() })
+        }
         composable(PokyhDestinations.CLASSROOM) {
             dev.plattnericus.pokyh.ui.classroom.ClassScreen(
                 onNavigateBack = { navController.popBackStack() },

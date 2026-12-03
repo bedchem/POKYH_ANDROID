@@ -140,7 +140,7 @@ fun ClassScreen(
                 modifier = Modifier.fadeIn(),
             )
             Column(verticalArrangement = Arrangement.spacedBy(48.dp)) {
-                WebSection(
+                if (!viewModel.isRegister) WebSection(
                     title = "${t.classreg} · ${t.last3Months.replaceFirstChar { it.lowercase() }}",
                     modifier = Modifier.fadeIn(),
                     action = { SectionLink(onClick = { onNavigate(PokyhDestinations.CLASSREG_EVENTS) }) },
@@ -153,7 +153,7 @@ fun ClassScreen(
                     ) { ClassregEntryList(overview.recentEvents) }
                 }
 
-                WebSection(title = t.services, modifier = Modifier.fadeIn(40)) {
+                if (!viewModel.isRegister) WebSection(title = t.services, modifier = Modifier.fadeIn(40)) {
                     ListBody(
                         items = overview.classServices,
                         loading = overview.loading,

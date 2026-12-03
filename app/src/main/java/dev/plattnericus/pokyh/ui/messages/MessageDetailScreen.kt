@@ -165,6 +165,60 @@ fun MessageDetailScreen(
                         }
                     }
                 }
+                // The Digitales Register: a signed confirmation, or agree / not agree.
+                detail.registerAsk?.let { ask ->
+                    val tone = dev.plattnericus.pokyh.ui.theme.PokyhDecorative.butter(PokyhTheme.colors.isDark)
+                    val bold = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    when {
+                        ask.done -> Text(
+                            if (!ask.isAgree) strings().messages.doneRead else if (ask.answer == "not_agree") strings().messages.doneNotAgree else strings().messages.doneAgree,
+                            style = PokyhType.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                            color = if (ask.answer == "not_agree") PokyhTheme.colors.textSecondary else Brand.success,
+                        )
+                        ask.byParent -> Text(
+                            strings().messages.askParent,
+                            style = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                            color = PokyhTheme.colors.textSecondary,
+                            modifier = Modifier.fillMaxWidth().background(PokyhTheme.colors.card, dev.plattnericus.pokyh.ui.theme.PokyhShapes.lg).padding(PokyhSpacing.card),
+                        )
+                        else -> Column(
+                            Modifier.fillMaxWidth().background(tone.fill, dev.plattnericus.pokyh.ui.theme.PokyhShapes.lg).padding(PokyhSpacing.card),
+                            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
+                        ) {
+                            Text(if (ask.isAgree) strings().messages.askAgreeTitle else strings().messages.askReadTitle, style = bold, color = tone.ink)
+                            Text(
+                                if (ask.isAgree) strings().messages.askAgreeText(detail.senderName) else strings().messages.askReadText(detail.senderName),
+                                style = PokyhType.footnote, color = tone.ink,
+                            )
+                            ask.signer?.let { Text(strings().messages.signedAs(it), style = PokyhType.caption, color = tone.ink) }
+                            if (ask.isAgree) {
+                                // One above the other, full width: both answers read in full in every language.
+                                PokyhPrimaryButton(
+                                    text = strings().messages.agree,
+                                    loading = ui.answering == "agree",
+                                    enabled = ui.answering == null,
+                                    onClick = { viewModel.answerRegister("agree") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                PokyhSecondaryButton(
+                                    text = strings().messages.notAgree,
+                                    loading = ui.answering == "not_agree",
+                                    enabled = ui.answering == null,
+                                    onClick = { viewModel.answerRegister("not_agree") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                PokyhPrimaryButton(
+                                    text = strings().messages.askReadAction,
+                                    loading = ui.answering == "read",
+                                    enabled = ui.answering == null,
+                                    onClick = { viewModel.answerRegister("read") },
+                                )
+                            }
+                            if (ui.answerFailed) Text(strings().messages.askFailed, style = PokyhType.footnote, color = Brand.danger)
+                        }
+                    }
+                }
                 // How many recipients confirmed reading (sent), with who.
                 val total = detail.readTotal ?: 0
                 if (detail.outgoing && total > 0) {
@@ -183,7 +237,8 @@ fun MessageDetailScreen(
                     }
                 }
 
-                if (canReply) {
+                // The register says per message whether it takes answers.
+                if (canReply && !detail.replyRefused) {
                     PokyhSecondaryButton(
                         text = strings().messages.reply,
                         icon = PokyhIcons.sendMessage,

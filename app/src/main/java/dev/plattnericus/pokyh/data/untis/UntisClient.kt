@@ -1275,6 +1275,7 @@ class UntisClient @Inject constructor(
             excuseNote = item["excuseNote"].string,
             teacherName = teacher,
             subjectName = item["subject"].string ?: item["subjectName"].string ?: item["subjectShortName"].string,
+            isAnnounced = item["future"].bool == true,
         )
     }
 
@@ -1507,6 +1508,22 @@ class UntisClient @Inject constructor(
     /** All grades of the year as the register's PDF. */
     suspend fun registerGradesReport(session: UserSession, name: String): DownloadedAttachment? =
         register.file(session, "/digitalesregister/grades-report", name)
+
+    /** Teachers' observations of a subject, both semesters, newest first; cancelled ones left out. */
+    suspend fun registerObservations(session: UserSession, subjectId: Int): List<dev.plattnericus.pokyh.data.model.RegisterObservation> {
+        val found = linkedMapOf<Int, dev.plattnericus.pokyh.data.model.RegisterObservation>()
+        // One semester after the other: the register switches its session between them.
+        for (semester in 1..2) {
+            val d = runCatching { register.json(session, "/digitalesregister/subjects/$subjectId?semester=$semester") }.getOrNull() ?: continue
+            for (o in d["observations"].array) {
+                val id = o["id"].int ?: continue
+                val note = o["note"].string?.trim().orEmpty()
+                if (note.isEmpty() || (o["cancelled"].int ?: 0) != 0 || id in found) continue
+                found[id] = dev.plattnericus.pokyh.data.model.RegisterObservation(id, note, o["date"].string.orEmpty().take(10), o["typeName"].string.orEmpty())
+            }
+        }
+        return found.values.sortedByDescending { it.date }
+    }
 
     /** The register's ask of a message (backend docs/digitalesregister.md), when it carries one. */
     private fun registerAskOf(a: JsonDyn): RegisterAsk? {
@@ -1770,6 +1787,22 @@ class UntisClient @Inject constructor(
     // ── Message writing (MessageCenter) ──────────────────────────────────────
 
     /** The people this account may write to, grouped by the API into class teachers / others. */
+    /** Whom a register account may write to: the register's search (from two letters on). */
+    suspend fun registerRecipients(session: UserSession, query: String): List<MessageRecipient> {
+        val q = query.trim().take(60)
+        if (q.length < 2) return emptyList()
+        return register.json(session, "/messages/recipients?q=" + java.net.URLEncoder.encode(q, "UTF-8"))["recipients"].array.mapNotNull { r ->
+            val id = r["id"].int ?: return@mapNotNull null
+            val type = r["type"].string ?: return@mapNotNull null
+            MessageRecipient(
+                id = id, type = type, name = r["name"].string.orEmpty(),
+                role = r["role"].string?.takeIf { it.isNotBlank() },
+                isClassTeacher = r["category"].string == "classTeacher",
+                isGroup = r["group"].bool == true,
+            )
+        }
+    }
+
     suspend fun messageRecipients(session: UserSession): List<MessageRecipient> {
         if (session.isRegister) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messageRecipients}", session)
@@ -1814,7 +1847,24 @@ class UntisClient @Inject constructor(
         /** The draft this is: saved in its place, or sent from it (and so leaves the drafts). */
         draftId: Int? = null,
     ) {
-        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+        if (session.isRegister) {
+            // The register: text only, no drafts; people and groups its search found.
+            if (asDraft || attachments.isNotEmpty()) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+            register.json(session, "/messages/send", "POST", kotlinx.serialization.json.buildJsonObject {
+                put("subject", kotlinx.serialization.json.JsonPrimitive(subject.take(255)))
+                put("content", kotlinx.serialization.json.JsonPrimitive(content.take(10_000)))
+                put("recipients", kotlinx.serialization.json.buildJsonArray {
+                    recipients.forEach { r ->
+                        add(kotlinx.serialization.json.buildJsonObject {
+                            put("id", kotlinx.serialization.json.JsonPrimitive(r.id))
+                            put("type", kotlinx.serialization.json.JsonPrimitive(r.type))
+                            put("name", kotlinx.serialization.json.JsonPrimitive(r.name))
+                        })
+                    }
+                })
+            })
+            return
+        }
         val token = freshMessageToken(session)
         val schoolYearId = runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull()
         val permissions = messagePermissions(session, token, schoolYearId)
@@ -2139,7 +2189,20 @@ class UntisClient @Inject constructor(
     }
 
     suspend fun absenceMeta(session: UserSession): AbsenceMeta {
-        if (session.isRegister) return AbsenceMeta(reasons = emptyList())
+        if (session.isRegister) {
+            // The register: the school's self-declarations, the first and last lesson of today.
+            val m = register.json(session, "/absences/meta")
+            return AbsenceMeta(
+                reasons = m["reasons"].array.mapNotNull { r ->
+                    val id = r["id"].int ?: return@mapNotNull null
+                    AbsenceReason(id, r["name"].string.orEmpty(), r["text"].string?.takeIf { it.isNotBlank() }, r["inputRequired"].bool == true)
+                },
+                defaultDate = m["defaultDate"].int,
+                defaultStartTime = m["defaultStartTime"].int,
+                defaultEndTime = m["defaultEndTime"].int,
+                reasonRequired = m["reasonRequired"].bool == true,
+            )
+        }
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.absenceMeta}", session, timeoutMs = 12_000)
         if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.reasons)
@@ -2167,8 +2230,8 @@ class UntisClient @Inject constructor(
      * web. The write rights in the app data are no stand-in: minors hold them too.
      */
     suspend fun canReportAbsence(session: UserSession): Boolean {
-        // Absences are reported in the register itself for now.
-        if (session.isRegister) return false
+        // The register: a parent, or a pupil of age (its canEdit).
+        if (session.isRegister) return runCatching { register.json(session, "/permissions")["canReportAbsence"].bool == true }.getOrDefault(false)
         if (session.bearerToken.isEmpty()) return false
         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
         val day = today.year * 10000 + today.monthNumber * 100 + today.dayOfMonth
@@ -2194,7 +2257,18 @@ class UntisClient @Inject constructor(
         reasonId: Int,
         text: String,
     ) {
-        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+        if (session.isRegister) {
+            // The register notes whole lesson hours; its reason is the text, signed with the account's name.
+            register.json(session, "/absences/create", "POST", kotlinx.serialization.json.buildJsonObject {
+                put("startDate", kotlinx.serialization.json.JsonPrimitive(startDate.toString()))
+                put("startTime", kotlinx.serialization.json.JsonPrimitive(startTime))
+                put("endDate", kotlinx.serialization.json.JsonPrimitive(endDate.toString()))
+                put("endTime", kotlinx.serialization.json.JsonPrimitive(endTime))
+                put("text", kotlinx.serialization.json.JsonPrimitive(text.take(1000)))
+                put("reasonId", kotlinx.serialization.json.JsonPrimitive(reasonId))
+            })
+            return
+        }
         if (endDate.toLong() * 10_000 + endTime <= startDate.toLong() * 10_000 + startTime) {
             throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.endAfterStart)
         }
@@ -2267,8 +2341,28 @@ class UntisClient @Inject constructor(
      * (deleteStudentAbsence): DELETE /api/classreg/absences/students with their ids. The screen
      * offers it only for upcoming absences that are not excused; WebUntis decides as well.
      */
+    /**
+     * A reason for absences in the register, signed with the account's name; a self-declaration
+     * (and its detail) where the school uses them. The names of what could not be saved.
+     */
+    suspend fun excuseRegisterAbsences(session: UserSession, absenceIds: List<Int>, declarationId: Int?, reason: String, declarationInput: String): List<String> {
+        val a = register.json(session, "/absences/excuse", "POST", kotlinx.serialization.json.buildJsonObject {
+            put("absenceIds", kotlinx.serialization.json.buildJsonArray { absenceIds.take(20).forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+            put("reasonId", kotlinx.serialization.json.JsonPrimitive(declarationId ?: -1))
+            put("text", kotlinx.serialization.json.JsonPrimitive(reason.take(1000)))
+            put("declarationInput", kotlinx.serialization.json.JsonPrimitive(declarationInput.take(500)))
+        })
+        return a["failed"].array.mapNotNull { it.string ?: it.int?.toString() }
+    }
+
     suspend fun deleteAbsences(session: UserSession, absenceIds: List<Int>) {
-        if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
+        if (session.isRegister) {
+            // Only absences announced ahead can be taken back in the register.
+            register.json(session, "/absences/delete", "POST", kotlinx.serialization.json.buildJsonObject {
+                put("absenceIds", kotlinx.serialization.json.buildJsonArray { absenceIds.take(50).forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+            })
+            return
+        }
         val reply = classicWrite(
             session,
             Config.Routes.absences,

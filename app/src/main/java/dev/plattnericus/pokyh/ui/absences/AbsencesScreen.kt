@@ -231,6 +231,7 @@ fun AbsencesScreen(
                         item(key = "actions") {
                             AbsenceActions(
                                 canReport = canReport,
+                                reportLabel = if (viewModel.register) strings().register.announceTitle else null,
                                 hasOpen = !viewModel.register && absences.any { !it.isExcused },
                                 letterLoading = letter.loading,
                                 letterError = letter.error ?: if (noViewer) noPdf else null,
@@ -278,7 +279,8 @@ fun AbsencesScreen(
                                                 absence = a,
                                                 label = fmt(getMin(a)),
                                                 sent = sent,
-                                                canExcuse = canReport && !a.isExcused && sent == null,
+                                                // An absence announced ahead in the register is taken back, not justified.
+                                                canExcuse = canReport && !a.isExcused && sent == null && !a.isAnnounced,
                                                 onExcuse = { excusing = a to listOf(title, subText(a)).filter { it.isNotEmpty() }.joinToString(" · ") },
                                                 canDelete = canReport && viewModel.canDelete(a),
                                                 deleteState = deleting?.takeIf { it.id == a.id },
@@ -299,9 +301,14 @@ fun AbsencesScreen(
         }
     }
 
-    if (reporting) ReportAbsenceSheet(viewModel = viewModel, onDismiss = { reporting = false })
+    // Each school system's own forms: the register's copies beside WebUntis'.
+    if (reporting) {
+        if (viewModel.register) RegisterReportSheet(viewModel = viewModel, onDismiss = { reporting = false })
+        else ReportAbsenceSheet(viewModel = viewModel, onDismiss = { reporting = false })
+    }
     excusing?.let { (absence, summary) ->
-        ExcuseAbsenceSheet(viewModel = viewModel, absences = listOf(absence), summary = summary, onDismiss = { excusing = null })
+        if (viewModel.register) RegisterExcuseSheet(viewModel = viewModel, absences = listOf(absence), summary = summary, onDismiss = { excusing = null })
+        else ExcuseAbsenceSheet(viewModel = viewModel, absences = listOf(absence), summary = summary, onDismiss = { excusing = null })
     }
 }
 
@@ -482,6 +489,8 @@ private fun MonthBars(
 @Composable
 private fun AbsenceActions(
     canReport: Boolean,
+    /** The system's word for it (the register announces ahead). */
+    reportLabel: String? = null,
     hasOpen: Boolean,
     letterLoading: Boolean,
     letterError: String?,
@@ -494,7 +503,7 @@ private fun AbsenceActions(
     val colors = PokyhTheme.colors
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
         if (canReport) {
-            PokyhPrimaryButton(text = t.report, icon = PokyhIcons.add, onClick = onReport, modifier = Modifier.fillMaxWidth())
+            PokyhPrimaryButton(text = reportLabel ?: t.report, icon = PokyhIcons.add, onClick = onReport, modifier = Modifier.fillMaxWidth())
         }
         if (hasOpen) {
             // A butter banner, as on the web: the open absences' letter, opened in a PDF viewer.

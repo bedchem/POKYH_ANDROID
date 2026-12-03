@@ -163,6 +163,8 @@ class AbsencesViewModel @Inject constructor(
         val done: Boolean = false,
         /** What a sent excuse did: to whom, and whom it missed. */
         val excuse: UntisClient.ExcuseResult? = null,
+        /** The register: the absences a reason could not be saved with. */
+        val registerFailed: List<String> = emptyList(),
     )
 
     private val _form = MutableStateFlow(FormState())
@@ -250,7 +252,8 @@ class AbsencesViewModel @Inject constructor(
             val shownMeta = meta ?: fallback.takeIf { it.isNotEmpty() }?.let { dev.plattnericus.pokyh.data.model.AbsenceMeta(reasons = it, defaultReasonId = null, defaultDate = null, defaultStartTime = null, defaultEndTime = null) }
             _form.value = _form.value.copy(meta = shownMeta, metaFailed = shownMeta == null, todayRange = range)
         }
-        if (forExcuse) {
+        // The register keeps the reason with the absence: no class teacher is written to.
+        if (forExcuse && !register) {
             viewModelScope.launch {
                 val classTeachers = runCatching {
                     untisClient.messageRecipients(session).filter { it.isClassTeacher }.distinctBy { it.id }
@@ -319,6 +322,28 @@ class AbsencesViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The register: a reason saved with the absences, signed with the account's name, a
+     * self-declaration (and its detail) where the school uses them. A partial save stays open.
+     */
+    fun excuseRegister(absences: List<AbsenceEntry>, declaration: AbsenceReason?, reason: String, input: String) {
+        val session = appState.session.value ?: return
+        if (_form.value.saving || _form.value.done) return
+        _form.value = _form.value.copy(saving = true, error = null)
+        viewModelScope.launch {
+            try {
+                val failed = untisClient.excuseRegisterAbsences(session, absences.map { it.id }, declaration?.id, reason.trim(), input.trim())
+                _form.value = _form.value.copy(saving = false, done = true, registerFailed = failed)
+                load()
+            } catch (e: AppError) {
+                if (e.isSessionExpired) appState.handleSessionExpired()
+                _form.value = _form.value.copy(saving = false, error = if (e.isSessionExpired) I18n.s.common.sessionExpired else e.message)
+            } catch (e: Exception) {
+                _form.value = _form.value.copy(saving = false, error = I18n.s.absences.exSendFailed)
+            }
+        }
+    }
+
     /** Reports success only when WebUntis did, then reloads the list. */
     private fun save(write: suspend (UserSession) -> Unit) {
         val session = appState.session.value ?: return
@@ -351,9 +376,12 @@ class AbsencesViewModel @Inject constructor(
     private val _deleting = MutableStateFlow<DeleteState?>(null)
     val deleting: StateFlow<DeleteState?> = _deleting.asStateFlow()
 
-    /** Whether [a] may be deleted: not begun yet, not excused, and the account may report absences. */
+    /**
+     * Whether [a] may be deleted: not begun yet, not excused, and the account may report absences.
+     * The register takes back only what was announced ahead, whatever its state.
+     */
     fun canDelete(a: AbsenceEntry): Boolean {
-        if (!_canReport.value || a.isExcused) return false
+        if (!_canReport.value || (if (register) !a.isAnnounced else a.isExcused)) return false
         val now = java.time.LocalDateTime.now()
         val nowNum = (now.year * 10000L + now.monthValue * 100 + now.dayOfMonth) * 10000 + now.hour * 100 + now.minute
         return a.startDate * 10000L + a.startTime > nowNum

@@ -370,7 +370,7 @@ private fun initials(name: String): String =
 // ── Sheet parts ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun AbsenceSheetFrame(
+internal fun AbsenceSheetFrame(
     title: String,
     done: Boolean,
     doneText: String,
@@ -450,7 +450,7 @@ private fun AbsenceSheetFrame(
 
 /** Label, then the date and the time as two buttons on one recessed strip (as in Erinnerungen). */
 @Composable
-private fun DateTimeField(
+internal fun DateTimeField(
     label: String,
     date: LocalDate,
     time: LocalTime?,
@@ -536,7 +536,7 @@ private fun DateTimeField(
 
 /** "Grund → Krankheit ›": opens the reason list inside the sheet. */
 @Composable
-private fun ReasonField(reason: AbsenceReason?, enabled: Boolean, onClick: () -> Unit) {
+internal fun ReasonField(reason: AbsenceReason?, enabled: Boolean, onClick: () -> Unit) {
     val colors = PokyhTheme.colors
     val t = strings().absences
     Box(Modifier.fillMaxWidth().insetSurface(PokyhShapes.lg)) {
@@ -558,7 +558,7 @@ private fun ReasonField(reason: AbsenceReason?, enabled: Boolean, onClick: () ->
 }
 
 @Composable
-private fun ReasonList(
+internal fun ReasonList(
     reasons: List<AbsenceReason>?,
     failed: Boolean,
     selected: AbsenceReason?,
@@ -610,7 +610,7 @@ private fun ReasonList(
 }
 
 @Composable
-private fun SheetMessage(text: String, color: androidx.compose.ui.graphics.Color) {
+internal fun SheetMessage(text: String, color: androidx.compose.ui.graphics.Color) {
     Text(
         text = text,
         style = PokyhType.footnote,
@@ -624,12 +624,12 @@ private fun SheetMessage(text: String, color: androidx.compose.ui.graphics.Color
 
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-private fun yyyyMMdd(d: LocalDate): Int = d.year * 10000 + d.monthValue * 100 + d.dayOfMonth
+internal fun yyyyMMdd(d: LocalDate): Int = d.year * 10000 + d.monthValue * 100 + d.dayOfMonth
 
-private fun localDateOf(n: Int): LocalDate? =
+internal fun localDateOf(n: Int): LocalDate? =
     runCatching { LocalDate.of(n / 10000, (n / 100) % 100, n % 100) }.getOrNull()
 
-private fun localTimeOf(hhmm: Int): LocalTime? =
+internal fun localTimeOf(hhmm: Int): LocalTime? =
     runCatching { LocalTime.of(hhmm / 100, hhmm % 100) }.getOrNull()
 
 /**
@@ -637,7 +637,7 @@ private fun localTimeOf(hhmm: Int): LocalTime? =
  * lesson's start to the last one's end (web TimetableLessonPicker). The day moves back and forth.
  */
 @Composable
-private fun LessonPicker(viewModel: AbsencesViewModel, initial: LocalDate, onTake: (LocalDate, LocalTime, LocalTime) -> Unit) {
+internal fun LessonPicker(viewModel: AbsencesViewModel, initial: LocalDate, onTake: (LocalDate, LocalTime, LocalTime) -> Unit) {
     val t = strings().absences
     val colors = PokyhTheme.colors
     var day by remember { mutableStateOf(initial) }

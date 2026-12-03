@@ -58,6 +58,10 @@ class GradeSubjectViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /** The register: what teachers noted in this subject (none for WebUntis). */
+    private val _observations = MutableStateFlow<List<dev.plattnericus.pokyh.data.model.RegisterObservation>>(emptyList())
+    val observations: StateFlow<List<dev.plattnericus.pokyh.data.model.RegisterObservation>> = _observations.asStateFlow()
+
     /** `GradeDraft` (GradeMath.swift) for this lesson — persisted via [PreferencesStore]. */
     private val _draft = MutableStateFlow(GradeDraftEntry())
     val draft: StateFlow<GradeDraftEntry> = _draft.asStateFlow()
@@ -83,6 +87,10 @@ class GradeSubjectViewModel @Inject constructor(
                     serializer = ListSerializer(SubjectGrades.serializer()),
                 ) { untisClient.grades(session, session.studentId, year) }.value
                 _subject.value = all.firstOrNull { it.lessonId == subjectId }
+                // The register keeps the current school year only.
+                if (session.isRegister && year == SchoolDates.currentSchoolYear) {
+                    launch { _observations.value = runCatching { untisClient.registerObservations(session, subjectId) }.getOrDefault(emptyList()) }
+                }
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
                 _error.value = if (e.isSessionExpired) dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired else e.message

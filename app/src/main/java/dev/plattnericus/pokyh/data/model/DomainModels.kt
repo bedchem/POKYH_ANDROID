@@ -247,6 +247,8 @@ data class AbsenceEntry(
     var excuseNote: String? = null,
     var teacherName: String? = null,
     var subjectName: String? = null,
+    /** The register: announced ahead ("vorgemerkt"), its reason given already; taken back, never justified. */
+    var isAnnounced: Boolean = false,
 )
 
 // ── Messages ─────────────────────────────────────────────────────────────
@@ -325,6 +327,8 @@ data class MessageRecipient(
     /** Sub-label from the person tags, e.g. "Administrator*in". */
     val role: String? = null,
     val isClassTeacher: Boolean = false,
+    /** The register: a group (all teachers of a class, the class council) its message goes to everyone of. */
+    val isGroup: Boolean = false,
 )
 
 /** A file picked on the device, ready to be uploaded with a message. */
@@ -404,7 +408,13 @@ data class ClassregEvent(
 
 // ── Abwesenheit melden / entschuldigen ───────────────────────────────────
 
-data class AbsenceReason(val id: Int, val name: String)
+data class AbsenceReason(
+    val id: Int,
+    val name: String,
+    /** The register's self-declarations: their wording, and whether they need a detail. */
+    val text: String? = null,
+    val inputRequired: Boolean = false,
+)
 
 /**
  * What WebUntis' own report dialog loads first (`/api/classreg/absences/meta`): the reasons, the
@@ -417,6 +427,8 @@ data class AbsenceMeta(
     val defaultDate: Int? = null, // YYYYMMDD
     val defaultStartTime: Int? = null, // HHMM
     val defaultEndTime: Int? = null, // HHMM
+    /** The register: one of the self-declarations must be picked. */
+    val reasonRequired: Boolean = false,
 )
 
 // ── Klasse: Klassendienste und Hausaufgaben ──────────────────────────────
@@ -495,3 +507,6 @@ data class RegisterDocumentEntry(val id: Int, val type: String, val title: Strin
 data class RegisterDocumentTopic(val id: Int, val title: String, val entries: List<RegisterDocumentEntry>)
 
 data class RegisterDocuments(val course: Int, val topics: List<RegisterDocumentTopic>)
+
+/** What a teacher noted about the pupil in a subject (the register's "Beobachtungen"). */
+data class RegisterObservation(val id: Int, val note: String, val date: String, val kind: String)

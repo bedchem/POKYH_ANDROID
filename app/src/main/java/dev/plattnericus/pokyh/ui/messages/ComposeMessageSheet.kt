@@ -102,7 +102,9 @@ fun ComposeMessageSheet(
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,
     ) {
-        if (pickingRecipients) {
+        if (pickingRecipients && viewModel.isRegister) {
+            RegisterRecipientPicker(state = state, viewModel = viewModel, onDone = { pickingRecipients = false })
+        } else if (pickingRecipients) {
             RecipientPicker(
                 recipients = state.recipients,
                 selected = state.selected,
@@ -266,8 +268,8 @@ private fun ComposeForm(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.rowGap)) {
-            // A reply in the Digitales Register is text only.
-            if (viewModel.canWrite || !state.isReply) {
+            // The Digitales Register takes text only from here.
+            if (!viewModel.isRegister) {
                 PokyhSecondaryButton(
                     text = strings().messages.addAttachment,
                     icon = PokyhIcons.attachment,
@@ -290,7 +292,11 @@ private fun ComposeForm(
             if (state.draftLoading) {
                 Text(strings().messages.draftLoading, style = PokyhType.footnote, color = PokyhTheme.colors.textTertiary)
             }
-            if (!state.isReply) {
+            if (viewModel.isRegister) {
+                Text(strings().register.textOnly, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary)
+            }
+            // The register keeps no drafts.
+            if (!state.isReply && !viewModel.isRegister) {
                 PokyhSecondaryButton(
                     text = if (state.draftSaved) strings().messages.draftSaved else strings().messages.saveDraft,
                     icon = if (state.draftSaved) PokyhIcons.check else PokyhIcons.compose,
@@ -546,3 +552,76 @@ private fun readAttachment(context: Context, uri: Uri): OutgoingAttachment? = ru
         bytes = bytes,
     )
 }.getOrNull()
+
+/**
+ * The register's recipient step, laid out like [RecipientPicker]: it has no list of everyone but
+ * searches (from two letters on), so the list is the answer to what was typed; the chosen ones
+ * stay on top, groups before people. Several at once, as the register takes them.
+ */
+@Composable
+private fun RegisterRecipientPicker(
+    state: MessagesViewModel.ComposeUiState,
+    viewModel: MessagesViewModel,
+    onDone: () -> Unit,
+) {
+    val colors = PokyhTheme.colors
+    val r = strings().register
+    val chosen = state.selected.map { "${it.type}:${it.id}" }.toSet()
+    val fresh = state.found.filterNot { "${it.type}:${it.id}" in chosen }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PokyhSpacing.screenH)
+            .padding(bottom = PokyhSpacing.xxxl),
+        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PokyhIconButton(
+                icon = PokyhIcons.back,
+                contentDescription = strings().common.back,
+                onClick = onDone,
+                tinted = true,
+                size = 36.dp,
+                iconSize = 18.dp,
+            )
+            Text(
+                text = strings().messages.recipients,
+                style = PokyhType.headline,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f).padding(horizontal = PokyhSpacing.md),
+            )
+            PokyhTextButton(text = strings().messages.doneCount(state.selected.size), onClick = onDone)
+        }
+
+        PokyhTextField(
+            value = state.query,
+            onValueChange = viewModel::searchRecipients,
+            placeholder = r.searchPlaceholder,
+            leadingIcon = PokyhIcons.search,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Column(
+            modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
+        ) {
+            if (state.selected.isNotEmpty()) {
+                RecipientGroup(title = r.chosen, items = state.selected, selectedKeys = chosen, onToggle = viewModel::toggleRecipient)
+            }
+            val note = when {
+                state.query.trim().length < 2 -> if (state.selected.isEmpty()) r.searchHint else null
+                state.searchFailed -> r.searchFailed
+                state.searching -> r.searching
+                state.found.isEmpty() -> r.noMatch
+                else -> null
+            }
+            if (note != null) {
+                Text(note, style = PokyhType.footnote, color = colors.textTertiary, modifier = Modifier.fillMaxWidth().padding(vertical = PokyhSpacing.md))
+            } else {
+                RecipientGroup(title = r.groups, items = fresh.filter { it.isGroup }, selectedKeys = chosen, onToggle = viewModel::toggleRecipient)
+                RecipientGroup(title = r.people, items = fresh.filterNot { it.isGroup }, selectedKeys = chosen, onToggle = viewModel::toggleRecipient)
+            }
+        }
+    }
+}

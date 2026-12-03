@@ -92,6 +92,7 @@ fun GradeSubjectScreen(
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
+    val observations by viewModel.observations.collectAsStateWithLifecycle()
 
     var newGradeInput by remember { mutableStateOf("") }
     var targetInput by remember { mutableStateOf("") }
@@ -121,6 +122,7 @@ fun GradeSubjectScreen(
                     action = { PokyhTextButton(text = strings().grades.allSubjects, onClick = onNavigateBack) },
                 )
                 else -> GradeSubjectContent(
+                    observations = observations,
                     subject = subject!!,
                     draft = draft,
                     newGradeInput = newGradeInput,
@@ -179,6 +181,7 @@ private fun gradeTyping(v: String) = Regex("^\\d{0,2}([.,]\\d{0,2})?$").matches(
 
 @Composable
 private fun GradeSubjectContent(
+    observations: List<dev.plattnericus.pokyh.data.model.RegisterObservation>,
     subject: SubjectGrades,
     draft: GradeDraftEntry,
     newGradeInput: String,
@@ -264,6 +267,23 @@ private fun GradeSubjectContent(
             onToggleTeacherGrade = onToggleTeacherGrade,
             modifier = Modifier.fadeIn(delayMillis = 80),
         )
+
+        // The register: what teachers noted in the subject, newest first.
+        if (observations.isNotEmpty()) {
+            PokyhSection(title = strings().register.observation, modifier = Modifier.fadeIn(delayMillis = 95)) {
+                dev.plattnericus.pokyh.ui.components.PokyhCard {
+                    observations.forEachIndexed { i, o ->
+                        if (i > 0) androidx.compose.foundation.layout.Spacer(Modifier.padding(vertical = PokyhSpacing.xs))
+                        Text(
+                            listOf(o.kind, o.date.takeIf { it.isNotBlank() }?.let { runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")) }.getOrDefault(it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = PokyhType.caption,
+                            color = PokyhTheme.colors.textSecondary,
+                        )
+                        Text(o.note, style = PokyhType.callout, color = PokyhTheme.colors.textPrimary)
+                    }
+                }
+            }
+        }
 
         CalcSection(
             customGrades = draft.customGrades,

@@ -372,6 +372,11 @@ class MessagesViewModel @Inject constructor(
 
     data class ComposeUiState(
         val open: Boolean = false,
+        /** The register: its search for recipients (what was typed, what it found). */
+        val query: String = "",
+        val found: List<MessageRecipient> = emptyList(),
+        val searching: Boolean = false,
+        val searchFailed: Boolean = false,
         val recipients: List<MessageRecipient> = emptyList(),
         val recipientsFailed: Boolean = false,
         val selected: List<MessageRecipient> = emptyList(),
@@ -398,8 +403,38 @@ class MessagesViewModel @Inject constructor(
     private val _compose = MutableStateFlow(ComposeUiState())
     val compose: StateFlow<ComposeUiState> = _compose.asStateFlow()
 
-    /** False for the Digitales Register: new messages there need its search for recipients (website). */
-    val canWrite: Boolean get() = appState.session.value?.isRegister != true
+    /** New messages: WebUntis' list of teachers, or the register's search for people and groups. */
+    val canWrite: Boolean get() = appState.session.value != null
+
+    /** The Digitales Register: several recipients found by its search, text only, no drafts. */
+    val isRegister: Boolean get() = appState.session.value?.isRegister == true
+
+    private var recipientJob: kotlinx.coroutines.Job? = null
+
+    /** The register's search, a moment after typing stops; an older answer never replaces a newer one. */
+    fun searchRecipients(query: String) {
+        val session = appState.session.value ?: return
+        _compose.update { it.copy(query = query, searchFailed = false, searching = query.trim().length >= 2) }
+        recipientJob?.cancel()
+        if (query.trim().length < 2) {
+            _compose.update { it.copy(found = emptyList(), searching = false) }
+            return
+        }
+        recipientJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(280)
+            try {
+                val list = untisClient.registerRecipients(session, query)
+                _compose.update { if (it.query == query) it.copy(found = list, searching = false) else it }
+            } catch (e: AppError) {
+                if (e.isSessionExpired) appState.handleSessionExpired()
+                _compose.update { if (it.query == query) it.copy(searching = false, searchFailed = true) else it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _compose.update { if (it.query == query) it.copy(searching = false, searchFailed = true) else it }
+            }
+        }
+    }
 
     /** The folders of the school system: the register keeps no drafts. */
     val folders: List<MessageFolder>
@@ -408,7 +443,8 @@ class MessagesViewModel @Inject constructor(
     fun openCompose() {
         if (!canWrite) return
         _compose.value = ComposeUiState(open = true)
-        loadRecipients()
+        // The register has no list of everyone: its picker searches.
+        if (!isRegister) loadRecipients()
     }
 
     /** "Antworten": the reply form from WebUntis, which also says whether replies are allowed. */
@@ -488,7 +524,13 @@ class MessagesViewModel @Inject constructor(
 
     fun toggleRecipient(recipient: MessageRecipient) = _compose.update { st ->
         val isSelected = st.selected.any { it.id == recipient.id && it.type == recipient.type }
-        st.copy(selected = if (isSelected) emptyList() else listOf(recipient), error = null)
+        val selected = when {
+            // The register takes several people and groups at once.
+            isRegister -> if (isSelected) st.selected.filterNot { it.id == recipient.id && it.type == recipient.type } else st.selected + recipient
+            isSelected -> emptyList()
+            else -> listOf(recipient)
+        }
+        st.copy(selected = selected, error = null)
     }
 
     fun setSubject(value: String) = _compose.update { it.copy(subject = value.take(255), error = null) }

@@ -6,6 +6,7 @@ import dev.plattnericus.pokyh.data.model.ApiAccountActivity
 import dev.plattnericus.pokyh.data.model.ApiClass
 import dev.plattnericus.pokyh.data.model.ApiComment
 import dev.plattnericus.pokyh.data.model.ApiErrorBody
+import dev.plattnericus.pokyh.data.model.ApiStanding
 import dev.plattnericus.pokyh.data.model.ApiPopup
 import dev.plattnericus.pokyh.data.model.ApiPopupsResponse
 import dev.plattnericus.pokyh.data.model.ApiReminder
@@ -1005,11 +1006,28 @@ class BackendClient @Inject constructor(
         return response.use { resp ->
             val text = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
+                if (resp.code == 403) noteModerationRefusal(text)
                 val message = runCatching { json.decodeFromString<ApiErrorBody>(text).error }.getOrNull()
                 throw AppError(message ?: "HTTP ${resp.code}", httpCode = resp.code)
             }
             text
         }
+    }
+
+    /** A moderator muted or banned the account: whatever tried to write, the account is told why. */
+    private fun noteModerationRefusal(text: String) {
+        dev.plattnericus.pokyh.state.ModerationState.noteRefusal(text)
+    }
+
+    // ── Moderation ───────────────────────────────────────────────────────────
+
+    /** What moderators decided about the account: a mute or ban, notices to confirm, the history. */
+    suspend fun standing(token: String): ApiStanding = decode(request(Config.Routes.moderationStanding, token = token))
+
+    /** The account confirmed these notices (gone on every device); answers the new standing. */
+    suspend fun confirmStanding(ids: List<String>, token: String): ApiStanding {
+        val body = buildJsonObject { putJsonArray("ids") { ids.forEach { add(it) } } }
+        return decode(request(Config.Routes.moderationSeen, method = "POST", token = token, jsonBody = body.toString()))
     }
 
     private inline fun <reified T> decode(text: String): T = json.decodeFromString(text)

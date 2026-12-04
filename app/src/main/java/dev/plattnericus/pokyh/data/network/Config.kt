@@ -14,6 +14,8 @@ object Config {
     /** The privacy notice's current version, from the website that holds its text (see
      * AppState.checkPrivacyNotice). */
     const val privacyNoticeURL = "https://pokyh.com/api/privacy-notice"
+    // The terms of use (what a moderator's warning, mute or ban points to).
+    const val termsURL = "https://pokyh.com/legal/nutzungsbedingungen"
 
     val untisBase: String = BuildConfig.UNTIS_BASE_URL
     val school: String = BuildConfig.UNTIS_SCHOOL
@@ -127,5 +129,10 @@ object Config {
         const val sseAllDishRatings = "/sse/dish-ratings"
         fun sseDishComments(dishId: String): String = "/sse/dish-comments/$dishId"
         const val sseDishCommentCounts = "/sse/dish-comment-counts"
+
+        // Moderation: what moderators decided about the account (warning, mute, ban).
+        const val moderationStanding = "/users/me/standing"
+        const val moderationSeen = "/users/me/standing/seen"
+        const val sseAccount = "/sse/account"
     }
 }

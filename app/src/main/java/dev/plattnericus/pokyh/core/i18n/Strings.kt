@@ -23,6 +23,7 @@ class Strings(
     val school: SchoolStrings,
     val search: SearchStrings,
     val register: RegisterStrings,
+    val moderation: ModerationStrings,
 )
 
 val StringsDe = Strings(
@@ -47,6 +48,7 @@ val StringsDe = Strings(
     school = SchoolDe,
     search = SearchDe,
     register = RegisterDe,
+    moderation = ModerationDe,
 )
 
 val StringsIt = Strings(
@@ -71,6 +73,7 @@ val StringsIt = Strings(
     school = SchoolIt,
     search = SearchIt,
     register = RegisterIt,
+    moderation = ModerationIt,
 )
 
 val StringsEn = Strings(
@@ -95,4 +98,5 @@ val StringsEn = Strings(
     school = SchoolEn,
     search = SearchEn,
     register = RegisterEn,
+    moderation = ModerationEn,
 )

@@ -93,6 +93,12 @@ object PokyhIcons {
     val failed = PhFill.XCircle
     val warningBadge = PhFill.WarningCircle
     val warningSign = Ph.Warning
+
+    // ── Moderation (a moderator's warning, mute or ban) ──────────────────────
+    val moderationWarn = PhFill.Warning
+    val moderationMute = PhFill.SpeakerSlash
+    val moderationBan = PhFill.Prohibit
+    val moderationQuote = PhFill.Quotes
     val info = Ph.Info
     val unknown = Ph.Question
     val check = Ph.Check

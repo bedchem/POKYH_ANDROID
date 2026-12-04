@@ -335,7 +335,12 @@ fun CommentSection(
             )
         }
 
-        if (canWrite) {
+        // A mute or ban in force shuts the field (ui/moderation; the banner says why).
+        val standing by dev.plattnericus.pokyh.state.ModerationState.standing.collectAsStateWithLifecycle()
+        val restriction = if (canWrite) dev.plattnericus.pokyh.state.ModerationState.restriction(standing) else null
+        if (restriction != null) {
+            dev.plattnericus.pokyh.ui.moderation.CommentComposerLocked(restriction)
+        } else if (canWrite) {
             Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
                 replyTo?.let { to ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

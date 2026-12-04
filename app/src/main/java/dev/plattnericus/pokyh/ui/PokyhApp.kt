@@ -197,6 +197,12 @@ fun PokyhApp(appState: AppState) {
             )
         }
 
+        // What moderators decided about the account (ui/moderation): a popup per measure to
+        // confirm, a refused write explained. Before the announcements, which wait for it.
+        if (phase == AppState.Phase.Authed && !showSuccessFlash) {
+            dev.plattnericus.pokyh.ui.moderation.ModerationHost()
+        }
+
         // Admin announcement popups (backend /popups/active). Held back while the sign-in
         // check, the privacy notice or the update prompt is on screen so they never stack.
         if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && updateState == AppUpdater.State.Idle) {

@@ -234,17 +234,21 @@ private fun HomeContent(
         userScrollEnabled = !reorder.isDragging,
     ) {
         item(key = "greeting") {
-            GreetingHeader(
-                session = state.session,
-                arranging = arranging,
-                canReport = state.canReport,
-                wide = wide,
-                onMessages = { onNavigate(PokyhDestinations.MESSAGES) },
-                onProfile = { onNavigate(PokyhDestinations.PROFILE) },
-                onNavigate = onNavigate,
-                onToggleArrange = { onSetArranging(!arranging) },
-                modifier = Modifier.fadeIn(),
-            )
+            // One item with the greeting (HeaderItems): a mute or ban in force shows under it.
+            androidx.compose.foundation.layout.Column {
+                GreetingHeader(
+                    session = state.session,
+                    arranging = arranging,
+                    canReport = state.canReport,
+                    wide = wide,
+                    onMessages = { onNavigate(PokyhDestinations.MESSAGES) },
+                    onProfile = { onNavigate(PokyhDestinations.PROFILE) },
+                    onNavigate = onNavigate,
+                    onToggleArrange = { onSetArranging(!arranging) },
+                    modifier = Modifier.fadeIn(),
+                )
+                dev.plattnericus.pokyh.ui.moderation.ModerationBanner(Modifier.padding(top = PokyhSpacing.md).fadeIn(20))
+            }
         }
 
         // Without WebUntis only what works without a school account, as on the web.

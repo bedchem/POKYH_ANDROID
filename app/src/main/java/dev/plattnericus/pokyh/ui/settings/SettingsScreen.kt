@@ -234,6 +234,11 @@ fun SettingsScreen(
                         UntisAccountItems(account)
                         SettingsLinkItem(title = t.profile, hint = t.profileHint, onClick = { onNavigate(PokyhDestinations.PROFILE) })
                     }
+                    // Warnings, mutes and bans of the last 180 days (ui/moderation).
+                    if (session?.apiToken != null) {
+                        dev.plattnericus.pokyh.ui.components.SettingsRule()
+                        dev.plattnericus.pokyh.ui.moderation.ModerationHistory(Modifier.padding(vertical = 20.dp))
+                    }
                     // A teacher has no POKYH account, so there is nothing to delete on the server.
                     if (session?.apiToken != null && backendStatus !is BackendStatus.NotStudent) {
                         DeleteAccountItem(viewModel.appState, onDeleted = onNavigateBack, onOpenWebsite = { open(WEBSITE_URL) })

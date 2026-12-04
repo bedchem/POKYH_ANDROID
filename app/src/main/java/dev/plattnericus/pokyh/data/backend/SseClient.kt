@@ -59,6 +59,10 @@ class SseClient @Inject constructor(
     fun sseDishCommentCounts(token: String): Flow<DishCommentCounts> =
         reconnecting { connect(Config.Routes.sseDishCommentCounts, token) { json.decodeFromString(it) } }
 
+    /** What moderators decided about the account, on connect and whenever it changes. */
+    fun sseAccount(token: String): Flow<dev.plattnericus.pokyh.data.model.ApiStanding> =
+        reconnecting { connect(Config.Routes.sseAccount, token) { json.decodeFromString(it) } }
+
     /** Ratings of every dish, whenever anyone votes — web or app. */
     fun sseAllDishRatings(token: String): Flow<DishRatingEvent> =
         reconnecting { connect(Config.Routes.sseAllDishRatings, token) { json.decodeFromString(it) } }

@@ -64,6 +64,11 @@ object PixelPalette {
         // The sky in the windows: by day and by night.
         "sk" to Material(t("#8fcdf3"), shade = hex("#1d2f73"), out = hex("#0f1a45")),
         "nt" to Material(t("#1d2652"), shade = hex("#05081f"), out = hex("#03040f"), light = hex("#6d7fd0")),
+        // Lilac, butter, sage and blush: the clothes the mascot wears (collectibles.ts).
+        "la" to Material(t("#9a9cf0", "#3a3c78")),
+        "lb" to Material(t("#ecc86e", "#6a5521"), shade = hex("#a2400f"), out = hex("#4a1c06")),
+        "lc" to Material(t("#97c592", "#2f5232"), shade = hex("#0b3b4a"), out = hex("#05202a")),
+        "ld" to Material(t("#eba092", "#6e3530"), shade = hex("#5a1236"), out = hex("#2e0718")),
         // Eyes and dark details.
         "ik" to Material(t("#1d1730"), fixed = mapOf(3 to t("#3d3460"), 4 to t("#ffffff"))),
         // The mascot's pupils: indigo, from deep at the top to lighter low down, a white catch-light.

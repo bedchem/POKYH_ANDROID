@@ -146,6 +146,12 @@ object PokyhIcons {
     val recapClose = PhBold.X
     val recapBack = PhBold.ArrowLeft
     val recapCheck = PhBold.Check
+    /** The last page: the whole story again (a rewind sign), one change back, the poster as it started, save, share. */
+    val recapReplay = PhFill.Rewind
+    val recapUndo = PhBold.ArrowUUpLeft
+    val recapReset = PhBold.ArrowCounterClockwise
+    val recapSave = PhBold.DownloadSimple
+    val recapShare = PhBold.ShareNetwork
     val print = Ph.Printer
     val openOut = Ph.ArrowSquareOut
     val replacement = Ph.ArrowsLeftRight

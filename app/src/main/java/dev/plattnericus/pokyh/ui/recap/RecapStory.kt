@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -320,7 +321,6 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     var pendingMark by remember { mutableStateOf<BackendClient.RecapProgressMark?>(null) }
     var finished by remember { mutableStateOf(false) }
     val pictures = remember { mutableStateMapOf<String, ImageBitmap>() }
-    var posterOpen by remember { mutableStateOf(false) }
     val clock = remember { TerrainClock() }
     val waves = remember { RecapTerrain.waves(recap.id) }
     var opened by remember { mutableStateOf(false) }
@@ -617,10 +617,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
                     StoryGrain()
                 }
                 if (active && x.kind == Page.Kind.Summary) {
-                    SummaryScene(
-                        x.slide, items, "${fmt.day(recap.periodFrom)} – ${fmt.day(recap.periodTo)}", c, screen, lang,
-                        onReplay = { scrollTo(0) }, onDone = { close() }, onShare = { posterOpen = true },
-                    )
+                    PosterEditor(recap.title, firstName, items, c, screen.w, screen.h, screen.top, screen.bottom, lang)
                 } else if (near && x.kind != Page.Kind.Summary && (active || leaving)) {
                     key(if (active) "${x.id}#$arrival" else "${x.id}#left") {
                         val run = active && !reduced
@@ -655,6 +652,8 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
         Chrome(
             colors, screen, pages.size, current, dots = pages.size > 1 && ready && !nothing && !overview, lang,
             back = hasOverview && !overview && ready && !nothing, onBack = { overview = true }, onClose = { close() },
+            // The last page: the whole story again, in words, where the dots were.
+            onReplay = if (page.kind == Page.Kind.Summary && ready && !nothing && !overview) ({ scrollTo(0) }) else null,
         )
 
         // The page's bar at its foot: on a guess only once it is answered.
@@ -701,15 +700,6 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     }
     }
 
-    if (posterOpen) {
-        RecapPosterDialog(
-            title = recap.title,
-            firstName = firstName.ifEmpty { null },
-            items = items.map { Triple(it.id, it.label, it.value) },
-            lang = lang,
-            onDismiss = { posterOpen = false },
-        )
-    }
 }
 
 /** The story is full screen: the status bar is hidden while it is open, and comes back when it closes. */
@@ -791,13 +781,19 @@ private fun ScrollHint(text: String, colors: StoryColors) {
 // ── Around the pages ────────────────────────────────────────────────────────
 
 @Composable
-private fun Chrome(colors: StoryColors, screen: Screen, count: Int, current: Int, dots: Boolean, lang: Lang, back: Boolean, onBack: () -> Unit, onClose: () -> Unit) {
+private fun Chrome(
+    colors: StoryColors, screen: Screen, count: Int, current: Int, dots: Boolean, lang: Lang, back: Boolean, onBack: () -> Unit, onClose: () -> Unit,
+    onReplay: (() -> Unit)? = null,
+) {
     Row(
         Modifier.fillMaxWidth().padding(top = (12 + screen.top).dp, start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (dots) {
+        if (onReplay != null) {
+            ReplayButton(recapText(lang, "replay"), colors, onReplay)
+            Spacer(Modifier.weight(1f))
+        } else if (dots) {
             Row(
                 Modifier.weight(1f).padding(start = 44.dp).semantics { hideFromAccessibility() },
                 horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -813,6 +809,39 @@ private fun Chrome(colors: StoryColors, screen: Screen, count: Int, current: Int
         }
         if (back) RoundButton(PokyhIcons.recapBack, recapText(lang, "overviewBack"), colors, onBack)
         RoundButton(PokyhIcons.recapClose, recapText(lang, "close"), colors, onClose)
+    }
+}
+
+/** On the last page, at the top left: the whole story again, a rewind sign and the words. */
+@Composable
+private fun ReplayButton(label: String, colors: StoryColors, onClick: () -> Unit) {
+    val density = LocalDensity.current
+    val reduced = rememberReducedMotion()
+    val pop = remember { Animatable(if (reduced) 1f else 0.6f) }
+    LaunchedEffect(Unit) {
+        if (reduced) return@LaunchedEffect
+        delay(200)
+        pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 600f))
+    }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier
+            .height(44.dp)
+            .graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.6f) / 0.4f).coerceIn(0f, 1f) }
+            .offset { IntOffset(0, if (pressed) 1.dp.roundToPx() else 0) }
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .testTag("recapReplay"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.height(40.dp).background(colors.chip, PixelCut(3.dp)).padding(start = 12.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Icon(PokyhIcons.recapReplay, null, tint = Color.White, modifier = Modifier.size(17.dp))
+            Text(label, style = heavy(14f, density, line = 1.2f), color = Color.White, maxLines = 1)
+        }
     }
 }
 
@@ -1054,85 +1083,6 @@ private fun ThanksTotal(n: Double, suffix: String, label: String, each: Float, h
     }
 }
 
-// ── The last page ───────────────────────────────────────────────────────────
-
-/** The figures at a glance, and the card to make and share from them. */
-@Composable
-private fun SummaryScene(
-    slide: RecapStoryModel.Slide, items: List<RecapStoryModel.SummaryItem>, period: String, colors: StoryColors, screen: Screen, lang: Lang,
-    onReplay: () -> Unit, onDone: () -> Unit, onShare: () -> Unit,
-) {
-    val density = LocalDensity.current
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            StorySummary(
-                slide, items, period, colors, lang,
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = (64 + screen.top).dp, bottom = 16.dp),
-            )
-        }
-        Row(
-            Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = (22 + screen.bottom).dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val replay = recapText(lang, "replay")
-            Box(
-                Modifier.size(52.dp).background(colors.chip, PixelCut(4.dp)).clickable(onClickLabel = replay, role = Role.Button, onClick = onReplay)
-                    .semantics { contentDescription = replay },
-                contentAlignment = Alignment.Center,
-            ) { Icon(PokyhIcons.refresh, null, tint = Color.White, modifier = Modifier.size(20.dp).graphicsLayer { scaleX = -1f }) }
-            Box(
-                Modifier.weight(1f).heightIn(min = 52.dp).background(colors.chip, PixelCut(4.dp)).clickable(role = Role.Button, onClick = onDone),
-                contentAlignment = Alignment.Center,
-            ) { Text(recapText(lang, "done"), style = heavy(16f, density, line = 1.2f), color = Color.White) }
-            Row(
-                Modifier.weight(1f).heightIn(min = 52.dp).background(colors.accent, PixelCut(4.dp))
-                    .clickable(enabled = items.isNotEmpty(), role = Role.Button, onClick = onShare),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(PokyhIcons.share, null, tint = colors.accentInk, modifier = Modifier.size(18.dp))
-                Text(recapText(lang, "share"), style = heavy(16f, density, line = 1.2f), color = colors.accentInk)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StorySummary(slide: RecapStoryModel.Slide, items: List<RecapStoryModel.SummaryItem>, period: String, colors: StoryColors, lang: Lang, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            (slide.value as? RecapStoryModel.Value.Words)?.let {
-                Text(it.text, style = heavy(34f, density, tracking = -0.02f, line = 1.18f), color = Color.White, modifier = Modifier.semantics { heading() })
-            }
-            Text(period, style = heavy(15f, density, weight = FontWeight.Normal, line = 1.3f), color = colors.soft)
-        }
-        items.firstOrNull()?.let { first ->
-            Column(Modifier.fillMaxWidth().background(colors.chip, PixelCut(4.dp)).padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}) {
-                Text(recapText(lang, first.label), style = heavy(15f, density, weight = FontWeight.SemiBold, line = 1.3f), color = colors.soft)
-                DisplayText(first.value, 52f, colors.accent, align = TextAlign.Start)
-            }
-        }
-        items.drop(1).chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { item ->
-                    Column(
-                        Modifier.weight(1f).background(colors.chip, PixelCut(3.dp)).padding(horizontal = 12.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(recapText(lang, item.label), style = heavy(12f, density, weight = FontWeight.Normal, line = 1.3f), color = colors.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(item.value, style = heavy(19f, density, tracking = -0.01f, line = 1.26f), color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
 // ── The overview ────────────────────────────────────────────────────────────
 
 private class OverviewTile(
@@ -1197,7 +1147,7 @@ private fun RecapOverview(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(PokyhIcons.refresh, null, tint = colors.accentInk, modifier = Modifier.size(18.dp).graphicsLayer { scaleX = -1f })
+                Icon(PokyhIcons.recapReplay, null, tint = colors.accentInk, modifier = Modifier.size(18.dp))
                 Text(recapText(lang, "overviewRestart"), style = heavy(16f, density, line = 1.2f), color = colors.accentInk)
             }
         }
@@ -1247,20 +1197,36 @@ private fun TileView(tile: OverviewTile, picture: ImageBitmap?, width: Dp, color
 
 // ── The debug gallery ───────────────────────────────────────────────────────
 
-/** One page of the story on its own, for the debug preview gallery (no store, no backend). */
+/**
+ * One page of the story on its own, for the debug preview gallery (no store, no backend). [full]:
+ * the whole screen, with the story's top bar, as the last page is seen in the story.
+ */
 @Composable
-internal fun RecapSlidePreview(page: RecapStoryModel.Slide, summary: List<RecapStoryModel.SummaryItem> = emptyList(), modifier: Modifier = Modifier) {
+internal fun RecapSlidePreview(
+    page: RecapStoryModel.Slide,
+    summary: List<RecapStoryModel.SummaryItem> = emptyList(),
+    modifier: Modifier = Modifier,
+    firstName: String = "",
+    full: Boolean = false,
+) {
     val lang by I18n.lang.collectAsStateWithLifecycle()
     val fmt = remember(lang) { fmtFor(lang) }
     val colors = page.theme.colors
     val clock = remember { TerrainClock() }
     val waves = remember(page.id) { RecapTerrain.waves(page.id) }
     BoxWithConstraints(modifier.background(colors.bg)) {
-        val screen = Screen(maxWidth.value, maxHeight.value, 0f, 0f)
+        val density = LocalDensity.current
+        val insets = WindowInsets.safeDrawing
+        val screen = if (!full) Screen(maxWidth.value, maxHeight.value, 0f, 0f) else Screen(
+            maxWidth.value, maxHeight.value,
+            with(density) { insets.getTop(this).toDp().value },
+            with(density) { insets.getBottom(this).toDp().value },
+        )
         TerrainBackdrop(waves, 0, colors.soft, clock, flowing = false)
         StoryGrain()
         if (page.layout == RecapStoryModel.Layout.Summary) {
-            SummaryScene(page, summary, "", colors, screen, lang, {}, {}, {})
+            PosterEditor((page.value as? RecapStoryModel.Value.Words)?.text.orEmpty(), firstName, summary, colors, screen.w, screen.h, screen.top, screen.bottom, lang)
+            if (full) Chrome(colors, screen, 14, 13, dots = true, lang, back = true, onBack = {}, onClose = {}, onReplay = {})
         } else {
             val kind = if (page.layout == RecapStoryModel.Layout.Intro) Page.Kind.Intro else Page.Kind.Show
             StoryPage(Page(page.id, kind, page), run = false, active = true, screen = screen, lang = lang, fmt = fmt)

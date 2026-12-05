@@ -19,7 +19,7 @@ object Mascot {
     const val W = 40
     const val H = 37
 
-    enum class Eyes { Open, Blink, Happy, Wide, Closed, Angry }
+    enum class Eyes { Open, Blink, Happy, Wide, Closed, Angry, Stars, Hearts }
     enum class Mouth { Smile, Grin, O, Wobble, Flat, Frown }
     enum class Arms { Down, Wave, Wave2, Wave3, Cover, Peek, Thumb, Lens, Cheer, Fists }
 
@@ -106,6 +106,15 @@ object Mascot {
                     s.set(bx, by, "pu0")
                     s.set(bx, by - 1, "pu0")
                 }
+                return
+            }
+            // Special looks: a gold star or a red heart for each eye.
+            Eyes.Stars, Eyes.Hearts -> {
+                val stars = kind == Eyes.Stars
+                val rows = if (stars) listOf("...#...", "..###..", "#######", ".#####.", "..###..", ".##.##.", "##...##")
+                else listOf(".##.##.", "#######", "#######", ".#####.", "..###..", "...#...")
+                s.mass(grid(rows, x - 3, y - 3), if (stars) "gd" else "rd")
+                s.set(x - 1, y - 1, if (stars) "gd4" else "rd4")
                 return
             }
             // Smiling eyes: ^, two pixels thick in the middle.

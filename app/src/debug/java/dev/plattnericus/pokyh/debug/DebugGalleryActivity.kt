@@ -54,7 +54,8 @@ import dev.plattnericus.pokyh.data.untis.DayKind
  * — the account menu (tap the picture), the bell, the Home blocks, the pixel plates, the special
  * days' scenes and recap pages. Started with
  * `adb shell am start -n dev.plattnericus.project.debug/dev.plattnericus.pokyh.debug.DebugGalleryActivity`
- * (`--ez dark true` for the dark theme).
+ * (`--ez dark true` for the dark theme; `--es recap summary` shows only the recap's last page,
+ * full screen, as the story has it).
  */
 @AndroidEntryPoint
 class DebugGalleryActivity : FragmentActivity() {
@@ -62,11 +63,12 @@ class DebugGalleryActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val dark = intent.getBooleanExtra("dark", false)
+        val recap = intent.getStringExtra("recap")
         setContent {
             val lang by I18n.lang.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalStrings provides stringsFor(lang)) {
                 PokyhAppTheme(if (dark) PokyhThemeMode.Dark else PokyhThemeMode.Light) {
-                    Gallery()
+                    if (recap == "summary") RecapLastPage() else Gallery()
                 }
             }
         }
@@ -81,6 +83,31 @@ private fun entry(date: Int, subject: String, start: Int, end: Int, exam: Boolea
 
 private fun dish(id: String, name: String, tags: List<String> = emptyList()) =
     Dish(id = id, name = name, date = java.time.LocalDate.now().toString(), allergens = emptyList(), tags = tags)
+
+/** The recap's last page on its own, with as many figures as a full school year has. */
+@androidx.compose.runtime.Composable
+private fun RecapLastPage() {
+    RecapSlidePreview(
+        RecapStoryModel.Slide("summary", RecapStoryModel.Theme.Night, RecapStoryModel.Mood.Party, RecapStoryModel.Layout.Summary, RecapStoryModel.Place.Corner, value = RecapStoryModel.Value.Words("Schuljahr 2025/26")),
+        summary = listOf(
+            RecapStoryModel.SummaryItem("hours", "cardHours", "1.024"),
+            RecapStoryModel.SummaryItem("rate", "cardRate", "4,2 %"),
+            RecapStoryModel.SummaryItem("average", "cardAverage", "7,85"),
+            RecapStoryModel.SummaryItem("days", "cardDays", "143"),
+            RecapStoryModel.SummaryItem("rank", "cardRank", "Top 12 %"),
+            RecapStoryModel.SummaryItem("subject", "cardSubject", "Mathematik"),
+            RecapStoryModel.SummaryItem("best", "cardBest", "Sport"),
+            RecapStoryModel.SummaryItem("homework", "cardHomework", "86"),
+            RecapStoryModel.SummaryItem("missed", "cardMissed", "41"),
+            RecapStoryModel.SummaryItem("cancelled", "cardCancelled", "27"),
+            RecapStoryModel.SummaryItem("teacher", "cardTeacher", "Huber Anna"),
+            RecapStoryModel.SummaryItem("streak", "cardStreak", "19"),
+        ),
+        modifier = Modifier.fillMaxSize(),
+        firstName = "Emma",
+        full = true,
+    )
+}
 
 @androidx.compose.runtime.Composable
 private fun Gallery() {

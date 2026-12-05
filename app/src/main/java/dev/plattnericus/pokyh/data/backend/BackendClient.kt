@@ -1071,11 +1071,33 @@ class BackendClient @Inject constructor(
 
     // ── Authentifizierte Requests ───────────────────────────────────────────
 
+    /**
+     * Set by AppState: a new access token after a 401, or null when there's none to be had (iOS
+     * `tokenRenewal`). The access token lasts an hour; every call that passes the session's token
+     * as it is (to-dos, reminders, comments, the privacy notice…) failed once the hour was up.
+     */
+    @Volatile
+    var tokenRenewal: (suspend (expired: String) -> String?)? = null
+
+    /** The access token lasts an hour, so a 401 gets one more try with a fresh one, as on iOS. */
     private suspend fun request(
         path: String,
         method: String = "GET",
         token: String? = null,
         jsonBody: String? = null,
+    ): String = try {
+        send(path, method, token, jsonBody)
+    } catch (e: AppError) {
+        if (e.httpCode != 401 || token == null) throw e
+        val fresh = tokenRenewal?.invoke(token) ?: throw e
+        send(path, method, fresh, jsonBody)
+    }
+
+    private suspend fun send(
+        path: String,
+        method: String,
+        token: String?,
+        jsonBody: String?,
     ): String {
         val builder = Request.Builder()
             .url(Config.backendURL + path)

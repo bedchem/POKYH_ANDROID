@@ -109,7 +109,6 @@ import kotlinx.coroutines.launch
 private const val LEGAL_BASE_URL = "https://pokyh.com/legal?view="
 private const val IMPRESSUM_URL = "${LEGAL_BASE_URL}impressum"
 private const val PRIVACY_URL = "${LEGAL_BASE_URL}datenschutz"
-private const val LEARN_PRIVACY_URL = "${LEGAL_BASE_URL}learn"
 private const val FAQ_URL = "https://pokyh.com/faq"
 private const val WEBSITE_URL = "https://pokyh.com"
 private const val SOURCE_URL = "https://github.com/bedchem/POKYH_ANDROID"
@@ -253,7 +252,7 @@ fun SettingsScreen(
             }
 
             if (session?.apiToken != null) item(key = "privacy") {
-                PrivacyGroup(viewModel.appState, Modifier.padding(top = SettingsGroupGap).fadeIn(50), onPolicy = { open(PRIVACY_URL) }, onLearn = { open(LEARN_PRIVACY_URL) })
+                PrivacyGroup(viewModel.appState, Modifier.padding(top = SettingsGroupGap).fadeIn(50), onPolicy = { open(PRIVACY_URL) })
             }
 
             item(key = "storage") {
@@ -616,7 +615,7 @@ private fun formatBytes(bytes: Long): String {
  * the privacy policy.
  */
 @Composable
-private fun PrivacyGroup(appState: AppState, modifier: Modifier = Modifier, onPolicy: () -> Unit, onLearn: () -> Unit) {
+private fun PrivacyGroup(appState: AppState, modifier: Modifier = Modifier, onPolicy: () -> Unit) {
     val t = strings().settings
     val ta = strings().account
     val context = LocalContext.current
@@ -688,7 +687,6 @@ private fun PrivacyGroup(appState: AppState, modifier: Modifier = Modifier, onPo
             }
         }
         SettingsLinkItem(title = ta.policy, onClick = onPolicy, external = true)
-        SettingsLinkItem(title = t.learnPrivacy, onClick = onLearn, external = true)
     }
 }
 

@@ -47,7 +47,10 @@ private const val PRIVACY_URL = "https://pokyh.com/legal?view=datenschutz"
 fun PrivacyNoticeHost(appState: AppState, modifier: Modifier = Modifier) {
     val notice by appState.privacyNotice.collectAsStateWithLifecycle()
     val session by appState.session.collectAsStateWithLifecycle()
-    val current = notice?.takeIf { it.username == session?.username }
+    // Not without a backend token: a session opened offline (its sign-in still running behind it)
+    // can't record "Verstanden", and the offline notice sits in the same place. The banner comes
+    // back once the sign-in brings a token.
+    val current = notice?.takeIf { it.username == session?.username && session?.apiToken != null }
     // The last notice stays on screen while the banner slides away (a plain holder, not
     // state: it only remembers, it never triggers anything).
     val last = remember { arrayOfNulls<PrivacyNoticePrompt>(1) }

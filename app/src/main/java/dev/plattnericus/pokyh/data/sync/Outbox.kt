@@ -123,6 +123,9 @@ class Outbox @Inject constructor(
                         true
                     } catch (e: Exception) {
                         if (e.isConnectionProblem()) return@withLock // still offline — keep the rest
+                        // The sign-in ran out and could not be renewed now: not a refusal of the
+                        // item. Kept for the next token, which starts another flush.
+                        if ((e as? AppError)?.httpCode == 401) return@withLock
                         true // rejected by the server: drop it rather than retry forever
                     }
                     if (sent) persist(_pending.value.filterNot { it.id == item.id })

@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.plattnericus.pokyh.data.model.School
@@ -232,6 +234,8 @@ class AppState @Inject constructor(
     }
 
     init {
+        // A request whose token ran out gets a fresh one and tries again (renewBackendToken).
+        backendClient.tokenRenewal = { expired -> renewBackendToken(expired) }
         // The menu follows the account's school.
         scope.launch {
             _session.collect { s -> backendClient.setMenuAccount(s?.apiToken, s?.schoolRef?.let { "${it.server}/${it.loginName}" }.orEmpty()) }
@@ -698,7 +702,12 @@ class AppState @Inject constructor(
         }
     }
 
-    /** The POKYH access token lasts an hour: after a 401 the app signs in to the backend again, as at start, and tries once more. */
+    /**
+     * The POKYH access token lasts an hour: after a 401 the app signs in to the backend again, as
+     * at start, and tries once more. A request through [BackendClient] renews by itself
+     * ([BackendClient.tokenRenewal]) and has already tried again with the new token; this retries
+     * only what goes past it (UntisViaBackend, the register), whose 401 leaves the token as it was.
+     */
     suspend fun <T> withFreshApiToken(block: suspend (String) -> T): T {
         val s = _session.value ?: throw AppError.sessionExpired
         // No POKYH token: offline, or the backend was not reachable at sign-in.
@@ -706,8 +715,8 @@ class AppState @Inject constructor(
         return try {
             block(token)
         } catch (e: AppError) {
-            if (e.httpCode != 401) throw e
-            block(renewApiToken(s) ?: throw e)
+            if (e.httpCode != 401 || _session.value?.apiToken != token) throw e
+            block(renewBackendToken(token) ?: throw e)
         }
     }
 
@@ -729,11 +738,47 @@ class AppState @Inject constructor(
         }
     }
 
-    private suspend fun renewApiToken(s: UserSession): String? {
-        val fresh = freshBackendTokens(s) ?: return null
-        val current = _session.value
-        if (current?.username == s.username) _session.value = current.copy(apiToken = fresh.first, apiRefresh = fresh.second)
-        return fresh.first
+    /** One renewal at a time: requests that ran out together share it (iOS `renewBackendToken`). */
+    private val renewalLock = Mutex()
+
+    /** Tokens a renewal replaced, with their account (the last few): a request still carrying one
+     * gets its successor, but only while that account is the one signed in. */
+    private val renewedTokens = LinkedHashMap<String, String>()
+
+    /** The token whose renewal just failed, and when: requests that waited for it don't try again. */
+    private var failedRenewal: Pair<String, Long>? = null
+
+    /** While the account is being deleted, nothing may sign in to the backend again: that would
+     * create the account anew. */
+    @Volatile
+    private var deletingAccount = false
+
+    /**
+     * A fresh POKYH token after a request got a 401 with [expired] ([BackendClient.tokenRenewal],
+     * [withFreshApiToken]); null when none can be had now. Only the session's own token is
+     * renewed: a request sent for an account that is no longer signed in is never retried as the
+     * one that is.
+     */
+    private suspend fun renewBackendToken(expired: String): String? = renewalLock.withLock {
+        if (deletingAccount) return@withLock null
+        val s = _session.value ?: return@withLock null
+        val current = s.apiToken
+        // Renewed meanwhile, by a request that failed at the same moment.
+        if (current != expired) return@withLock current?.takeIf { renewedTokens[expired] == s.username }
+        failedRenewal?.let { (token, at) ->
+            if (token == expired && SystemClock.elapsedRealtime() - at < RENEWAL_RETRY_MS) return@withLock null
+        }
+        val fresh = freshBackendTokens(s)
+        val now = _session.value
+        // Switched accounts in the meantime: the new token belongs to the old one.
+        if (fresh == null || now?.username != s.username) {
+            failedRenewal = expired to SystemClock.elapsedRealtime()
+            return@withLock null
+        }
+        renewedTokens[expired] = s.username
+        if (renewedTokens.size > 8) renewedTokens.remove(renewedTokens.keys.first())
+        _session.value = now.copy(apiToken = fresh.first, apiRefresh = fresh.second)
+        fresh.first
     }
 
     /** New POKYH tokens for [s], as on iOS (`freshBackendTokens`); null when none can be had now. */
@@ -1073,16 +1118,21 @@ class AppState @Inject constructor(
         runCatching { withFreshApiToken { backendClient.me(it) } }
         val token = _session.value?.takeIf { it.username == s.username }?.apiToken
             ?: return AccountDeletion.Failed(I18n.s.common.sessionExpired)
+        deletingAccount = true
         try {
-            backendClient.deleteAccount(token)
-        } catch (e: AppError) {
-            return when (e.httpCode) {
-                404 -> AccountDeletion.NotAvailable
-                401 -> AccountDeletion.Failed(I18n.s.common.sessionExpired)
-                else -> AccountDeletion.Failed(e.message ?: I18n.s.common.unknownError)
+            try {
+                backendClient.deleteAccount(token)
+            } catch (e: AppError) {
+                return when (e.httpCode) {
+                    404 -> AccountDeletion.NotAvailable
+                    401 -> AccountDeletion.Failed(I18n.s.common.sessionExpired)
+                    else -> AccountDeletion.Failed(e.message ?: I18n.s.common.unknownError)
+                }
             }
+            removeAccount(s.username)
+        } finally {
+            deletingAccount = false
         }
-        removeAccount(s.username)
         _phase.value = if (_accounts.value.none { it.username != s.username }) Phase.Login else Phase.Lock
         return AccountDeletion.Deleted
     }
@@ -1216,6 +1266,9 @@ class AppState @Inject constructor(
         /** Backoff for [keepReconnecting]: first retry, doubling up to the cap. */
         const val RECONNECT_FIRST_MS = 3_000L
         const val RECONNECT_MAX_MS = 60_000L
+
+        /** How long a failed token renewal stands for the requests that failed with it. */
+        const val RENEWAL_RETRY_MS = 30_000L
 
         /** Time spent backgrounded before auto-locking — 10 minutes, same as iOS. */
         const val AUTO_LOCK_INTERVAL_MS = 600_000L

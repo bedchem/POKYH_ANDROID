@@ -1000,8 +1000,6 @@ class BackendClient @Inject constructor(
     }
 
     /** A recap whose school type the device has not sent yet: only what is needed to work it out. */
-    @Serializable data class RecapToCount(val id: String, val periodFrom: String, val periodTo: String, val sections: List<String> = emptyList())
-    @Serializable data class RecapToCountList(val recaps: List<RecapToCount> = emptyList())
 
     /** How many use POKYH (GET /totals): the users rounded down, and the schools. */
     @Serializable data class PublicTotals(val users: Int = 0, val schools: Int = 0)
@@ -1052,20 +1050,21 @@ class BackendClient @Inject constructor(
     }
 
     /**
-     * Sends the school type the story gave (and, when it gives another than last time, the one
-     * sent then) and answers how many got each type. Only the type's name goes out.
+     * Sends the school type this device worked out (and, when it is another than before, the one
+     * sent then), counted in this week's totals (POST /recaps/types). Only the type's name goes out.
      */
-    suspend fun countRecapType(id: String, type: String, previous: String?, token: String): RecapTypeTotals {
+    suspend fun sendSchoolType(type: String, previous: String?, token: String): RecapTypeTotals {
         val body = buildJsonObject {
             put("type", type)
             if (previous != null && previous != type) put("previous", previous)
             put("count", true)
         }
-        return RecapTypeTotals.read(request("/recaps/${id.urlEncoded()}/type", method = "POST", token = token, jsonBody = body.toString()))
+        return RecapTypeTotals.read(request("/recaps/types", method = "POST", token = token, jsonBody = body.toString()))
     }
 
-    /** The recaps, open now or later, whose school type this account has not sent yet. */
-    suspend fun recapsToCount(token: String): List<RecapToCount> = decode<RecapToCountList>(request("/recaps/to-count", token = token)).recaps
+    /** How many had each school type in the week of [at] (a recap's last day, YYYY-MM-DD), and whether this account is counted. */
+    suspend fun schoolTypeTotals(at: String, token: String): RecapTypeTotals =
+        RecapTypeTotals.read(request("/recaps/types?at=${at.urlEncoded()}", token = token))
 
     /** How many use POKYH, for the story's thank-you page. */
     suspend fun publicTotals(): PublicTotals = decode(request("/totals"))

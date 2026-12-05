@@ -74,6 +74,8 @@ class RecapStore @Inject constructor(
     private companion object {
         /** The parts the school type rests on. */
         val TYPE_SECTIONS = setOf("school", "absences", "grades")
+        /** How often the school type is worked out at most. */
+        const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
     }
 
     /** Follows the signed-in account: its recaps, every 15 minutes again. */
@@ -85,8 +87,7 @@ class RecapStore @Inject constructor(
                 refresher?.cancel()
                 _state.value = State()
                 if (s == null) return@collect
-                precountTried.clear()
-                precount()
+                checkSchoolType()
                 refresher = scope.launch {
                     while (true) {
                         refresh()
@@ -142,45 +143,57 @@ class RecapStore @Inject constructor(
     suspend fun totals(): BackendClient.PublicTotals? =
         runCatching { backendClient.publicTotals() }.getOrNull()?.takeIf { it.users > 0 && it.schools >= 0 }
 
-    private val typePrefs get() = context.getSharedPreferences("pokyh_recaptype", Context.MODE_PRIVATE)
+    // ── The school type, counted by week (the website's lib/school-type.ts) ──────────────────────
+    //
+    // At most once a week, in the background, this device works the type out from WebUntis with the
+    // student's own session, from the school year so far, as a recap's story would. It keeps the
+    // type it sent and sends only when the type changed: only its name, with the one it sent
+    // before, so the server moves the count over. Someone who does not come back keeps counting as
+    // they last were; coming back after weeks, the check runs again on fresh figures.
 
-    /**
-     * Sends the school type the story gave (only the type) and answers every type's total. The type
-     * this account sent last time from here goes along, so a changed type moves its count over.
-     */
-    suspend fun countType(id: String, type: RecapStoryModel.StatusId, account: String): BackendClient.RecapTypeTotals? {
-        val key = "${id}_$account"
-        val previous = typePrefs.getString(key, null)
-        val totals = runCatching { appState.withFreshApiToken { backendClient.countRecapType(id, type.id, previous, it) } }.getOrNull() ?: return null
-        typePrefs.edit().putString(key, type.id).apply()
-        return totals
-    }
+    private val typePrefs get() = context.getSharedPreferences("pokyh_schooltype", Context.MODE_PRIVATE)
+    /** Before the weekly counting: the type sent per recap ("<recap>_<account>"). */
+    private val legacyTypePrefs get() = context.getSharedPreferences("pokyh_recaptype", Context.MODE_PRIVATE)
 
-    private val precountTried = HashSet<String>()
+    /** How many had each school type in the week a recap's period ends; null if it cannot be asked. */
+    suspend fun typeTotals(periodTo: String): BackendClient.RecapTypeTotals? =
+        runCatching { appState.withFreshApiToken { backendClient.schoolTypeTotals(periodTo, it) } }.getOrNull()
 
-    /**
-     * Counts the school type of every recap made for the account ahead, worked out here from
-     * WebUntis as the story would, so the shares are right from the first opening. Each once per run.
-     */
-    private fun precount() {
+    private var checking = false
+
+    /** Works the school type out and sends it when it changed; at most once a week per account. */
+    private fun checkSchoolType() {
         val session = appState.session.value ?: return
-        if (!session.hasUntis || session.apiToken == null) return
+        if (!session.hasUntis || session.apiToken == null || checking) return
         val account = session.username
+        val checkedKey = "checked_$account"
+        if (System.currentTimeMillis() - typePrefs.getLong(checkedKey, 0L) < WEEK_MS) return
+        checking = true
         scope.launch {
-            delay(8000)
-            if (appState.session.value?.username != account) return@launch
-            val list = runCatching { appState.withFreshApiToken { backendClient.recapsToCount(it) } }.getOrNull() ?: return@launch
-            val fmt = precountFmt()
-            for (item in list) {
-                val key = "$account:${item.id}"
-                if (appState.session.value?.username != account || !precountTried.add(key)) continue
-                val sections = item.sections.filter { it in TYPE_SECTIONS }
-                if (sections.isEmpty()) continue
-                val recap = BackendClient.Recap(item.id, "", item.periodFrom, item.periodTo, sections = sections)
-                val untis = runCatching { loadUntis(recap).await() }.getOrNull() ?: continue
-                val input = RecapStoryModel.Input("", "", item.periodFrom, item.periodTo, sections, untis, null)
-                val status = RecapStoryModel.schoolStatus(input, fmt) ?: continue
-                countType(item.id, status.id, account)
+            try {
+                delay(8000)
+                if (appState.session.value?.username != account) return@launch
+                val today = LocalDate.now(ZoneId.systemDefault())
+                val from = LocalDate.of(if (today.monthValue >= 9) today.year else today.year - 1, 9, 1)
+                val sections = TYPE_SECTIONS.toList()
+                val recap = BackendClient.Recap("school-type", "", from.toString(), today.toString(), sections = sections)
+                val untis = runCatching { loadUntis(recap).await() }.getOrNull() ?: return@launch
+                val input = RecapStoryModel.Input("", "", from.toString(), today.toString(), sections, untis, null)
+                val status = RecapStoryModel.schoolStatus(input, precountFmt())
+                if (status != null) {
+                    val typeKey = "type_$account"
+                    val sent = typePrefs.getString(typeKey, null)
+                    // Sent when it changed, and once after the switch to weekly counting.
+                    if (status.id.id != sent) {
+                        val legacy = legacyTypePrefs.all.entries.firstOrNull { it.key.endsWith("_$account") }?.value as? String
+                        runCatching { appState.withFreshApiToken { backendClient.sendSchoolType(status.id.id, sent ?: legacy, it) } }.getOrNull() ?: return@launch
+                        typePrefs.edit().putString(typeKey, status.id.id).apply()
+                        legacyTypePrefs.edit().apply { legacyTypePrefs.all.keys.filter { it.endsWith("_$account") }.forEach { remove(it) } }.apply()
+                    }
+                }
+                typePrefs.edit().putLong(checkedKey, System.currentTimeMillis()).apply()
+            } finally {
+                checking = false
             }
         }
     }

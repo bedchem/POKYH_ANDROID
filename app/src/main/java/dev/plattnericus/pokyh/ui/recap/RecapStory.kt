@@ -47,6 +47,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -326,6 +327,8 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     var announce by remember { mutableStateOf("") }
 
     val firstName = session?.let { RecapStoryModel.firstName(it.personName, it.username, it.isParent, it.hasUntis, it.isRegister) }.orEmpty()
+    // The student's picture for the type card, ready before the card turns (RecapCardFace.kt).
+    val face = rememberCardFace(session, firstName)
     val needsUntis = session?.hasUntis == true && recap.sections.any { it != "pokyh" }
     val ready = loaded?.attempt == attempt
     val nothing = ready && loaded?.untis == null && loaded?.pokyh == null
@@ -343,7 +346,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     val ownType = pages.firstOrNull { it.slide.layout == RecapStoryModel.Layout.Status }?.slide?.status?.id
 
     fun cardInfo(id: RecapStoryModel.StatusId, status: RecapStoryModel.Status): CardInfo {
-        val figures = if (id == status.id) RecapStoryModel.ownFigures(status) else RecapStoryModel.typeNeeds(id, fmt)
+        val figures = RecapStoryModel.ownFigures(status)
         return CardInfo(
             name = t(id.nameKey),
             text = t(id.whyKey, status.why.vars),
@@ -463,11 +466,11 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
         if (nothing || loadedWithoutToken) attempt++
         if (recap.openedAt == null) store.markView(recap.id, finished = false)
     }
-    // The school type, sent once the story has it (only the type), and how many have each.
+    // How many had each school type in the week the recap's period ends (counted by week in the
+    // background: RecapStore.checkSchoolType).
     LaunchedEffect(ownType) {
         val own = ownType ?: return@LaunchedEffect
-        val account = session?.username ?: return@LaunchedEffect
-        val counted = store.countType(recap.id, own, account) ?: return@LaunchedEffect
+        val counted = store.typeTotals(recap.periodTo) ?: return@LaunchedEffect
         crowd = RecapStoryModel.typeShares(counted, own).shares
     }
 
@@ -552,6 +555,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     // ── Drawing ─────────────────────────────────────────────────────────────
 
     val colors = page.slide.theme.colors
+    CompositionLocalProvider(LocalCardFace provides face) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -694,6 +698,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
 
         // Read out where the story is, page by page.
         Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = announce })
+    }
     }
 
     if (posterOpen) {
@@ -973,8 +978,8 @@ private fun StorySmall(text: String, colors: StoryColors, modifier: Modifier = M
 }
 
 /**
- * The school type: the cards are shuffled and the student's is drawn; everything about it stands
- * on the card. Dealt the first time, turning in when the page comes again.
+ * The school type: the student's card, with their own picture, rises and is turned over; everything
+ * about it stands on the card. Turned over the first time, turning in when the page comes again.
  */
 @Composable
 private fun TypePage(
@@ -1000,7 +1005,7 @@ private fun TypePage(
         StoryLine(if (landed || mode != CardRun.Deal) lead else shuffle, screen, colors, Modifier.storyIn(0.0, run))
     }
     TypeCardView(
-        status.id, infoOf, mode, name,
+        infoOf(status.id), LocalCardFace.current, mode, name,
         Modifier.padding(top = above.dp, bottom = below.dp).width(width.dp),
         onLanded = {
             landed = true
@@ -1220,7 +1225,7 @@ private fun TileView(tile: OverviewTile, picture: ImageBitmap?, width: Dp, color
         ) {
             val status = tile.status
             if (status != null) {
-                TypeCardView(status.id, { infoOf(it, status) }, CardRun.Still, tile.value, Modifier.align(Alignment.Center).width(maxWidth * 0.46f))
+                TypeCardView(infoOf(status.id, status), LocalCardFace.current, CardRun.Still, tile.value, Modifier.align(Alignment.Center).width(maxWidth * 0.46f))
             } else if (picture != null) {
                 // The middle of the page: its figure, large.
                 val w = maxWidth

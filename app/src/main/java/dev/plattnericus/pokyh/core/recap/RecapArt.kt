@@ -317,30 +317,39 @@ object RecapCardFrame {
     /** The card on a grid of W × H units. */
     const val W = 192.0
     const val H = 243.0
-    /** The picture's frame; inside its border of two the picture is 160 × 96 (5 : 3). */
-    const val PICTURE_X0 = 14.0
-    const val PICTURE_Y0 = 50.0
-    const val PICTURE_X1 = 178.0
-    const val PICTURE_Y1 = 150.0
+    /** The window for the student's picture, under the logo row; its corners rounded by PHOTO_R, in pixels. */
+    const val PHOTO_X0 = 14.0
+    const val PHOTO_Y0 = 28.0
+    const val PHOTO_X1 = 178.0
+    const val PHOTO_Y1 = 200.0
+    const val PHOTO_R = 10.0
 
     const val GROUND = 0xFF0B0B0F
     const val INK = 0xFFECECF4
-    const val WELL = 0xFF000000
     val EDGE = longArrayOf(0xFF1C1C24, 0xFF2A2A34)
 
     /** The card's outline, clockwise from the top-left corner. */
     private val OUTLINE: List<Pair<Double, Double>> = listOf(0.0 to 17.0, 5.0 to 10.0, 14.0 to 4.5, 28.0 to 4.5, 32.0 to 0.0, 64.0 to 0.0, 68.0 to 4.0, 81.0 to 4.0, 87.0 to 10.0, 92.0 to 10.0, 94.0 to 12.0, 132.0 to 12.0, 134.0 to 10.0, 139.0 to 10.0, 145.0 to 4.0, 151.0 to 0.0, 178.0 to 0.0, 187.0 to 5.0, 192.0 to 13.0, 192.0 to 39.0, 188.0 to 45.0, 188.0 to 90.0, 184.0 to 95.0, 184.0 to 107.0, 190.0 to 113.0, 190.0 to 214.0, 188.0 to 217.0, 188.0 to 226.0, 181.0 to 233.0, 179.0 to 235.0, 162.0 to 235.0, 155.0 to 239.0, 155.0 to 241.0, 89.0 to 241.0, 85.0 to 238.0, 80.0 to 237.0, 77.0 to 233.5, 55.0 to 233.5, 51.0 to 237.0, 44.0 to 243.0, 14.0 to 243.0, 9.0 to 237.0, 5.0 to 235.0, 5.0 to 224.0, 0.0 to 220.0, 0.0 to 115.0, 2.5 to 113.0, 2.5 to 111.0, 6.5 to 106.0, 6.5 to 91.0, 3.5 to 87.0, 3.5 to 43.0, 0.0 to 39.0)
 
-    /** The card's pixel parts, in grid units. */
-    class Pixels(val form: List<PixelRect>, val outline: List<PixelRect>, val picture: List<PixelRect>, val pictureGround: List<PixelRect>)
+    /** The card's pixel parts, in grid units: its form, and the picture's window in the window's own units. */
+    class Pixels(val form: List<PixelRect>, val photo: List<PixelRect>)
 
-    val pixels: Pixels by lazy {
-        val c = 4.0
-        val poly = listOf(
-            PICTURE_X0 + c to PICTURE_Y0, PICTURE_X1 - c to PICTURE_Y0, PICTURE_X1 to PICTURE_Y0 + c, PICTURE_X1 to PICTURE_Y1 - c,
-            PICTURE_X1 - c to PICTURE_Y1, PICTURE_X0 + c to PICTURE_Y1, PICTURE_X0 to PICTURE_Y1 - c, PICTURE_X0 to PICTURE_Y0 + c,
-        )
-        Pixels(cells(OUTLINE, 2.0), cells(OUTLINE, 2.0, 0.0, 2.2), cells(poly, 2.0, 0.0, 2.0), cells(poly, 2.0, 2.0))
+    val pixels: Pixels by lazy { Pixels(cells(OUTLINE, 2.0), cells(roundRect(PHOTO_X1 - PHOTO_X0, PHOTO_Y1 - PHOTO_Y0, PHOTO_R), 2.0)) }
+
+    /** A rectangle with rounded corners, [r] its radius, in its own units (0, 0 top left), as cardFrame.ts makes it. */
+    private fun roundRect(w: Double, h: Double, r: Double): List<Pair<Double, Double>> {
+        val pts = ArrayList<Pair<Double, Double>>()
+        fun corner(cx: Double, cy: Double, from: Double) {
+            for (i in 0..6) {
+                val a = Math.toRadians(from + i * 15)
+                pts += (cx + kotlin.math.cos(a) * r) to (cy + kotlin.math.sin(a) * r)
+            }
+        }
+        corner(w - r, r, -90.0)
+        corner(w - r, h - r, 0.0)
+        corner(r, h - r, 90.0)
+        corner(r, r, 180.0)
+        return pts
     }
 
     private fun inside(p: List<Pair<Double, Double>>, x: Double, y: Double): Boolean {
@@ -553,74 +562,51 @@ object RecapPixelFont {
     fun rects(text: String, size: Double = 1.0, align: Align = Align.Left) = rects(listOf(text), size, align)
 }
 
-// ── The school type card's deal and foil (TypeCard.tsx) ────────────────────
+// ── The school type card (TypeCard.tsx) ───────────────────────────────────
 
 object RecapTypeCard {
-    private typealias S = RecapStoryModel.StatusId
+    /** The reveal, in ms: it rises face down, is turned over, and is down at DEAL. */
+    const val DEAL = 1800.0
 
-    /** The four types nearest each one, dealt with it. */
-    val NEAR: Map<S, List<S>> = mapOf(
-        S.Legend to listOf(S.Ace, S.Natural, S.Unstoppable, S.Rock), S.Ace to listOf(S.Legend, S.Natural, S.Rock, S.Steady),
-        S.Natural to listOf(S.Ace, S.Freespirit, S.Legend, S.Regular), S.Unstoppable to listOf(S.Rock, S.Regular, S.Steady, S.Ace),
-        S.Rock to listOf(S.Unstoppable, S.Steady, S.Regular, S.Ace), S.Regular to listOf(S.Rock, S.Steady, S.Unstoppable, S.Explorer),
-        S.Steady to listOf(S.Rock, S.Regular, S.Fighter, S.Ace), S.Freespirit to listOf(S.Natural, S.Dreamer, S.Friday, S.Regular),
-        S.Monday to listOf(S.Friday, S.Dreamer, S.Freespirit, S.Fighter), S.Friday to listOf(S.Monday, S.Freespirit, S.Dreamer, S.Explorer),
-        S.Fighter to listOf(S.Steady, S.Comeback, S.Dreamer, S.Regular), S.Dreamer to listOf(S.Freespirit, S.Monday, S.Fighter, S.Friday),
-        S.Comeback to listOf(S.Fighter, S.Explorer, S.Friday, S.Dreamer), S.Explorer to listOf(S.Regular, S.Comeback, S.Freespirit, S.Friday),
-    )
+    /** How long the reveal waits for the picture at most, in ms. */
+    const val PICTURE_WAIT = 900L
 
-    /** The five cards dealt for a type, in the order they lie: the same as on the website. */
-    fun deal(id: S): List<S> {
-        val r = JsHash.light(id.id)
-        return JsHash.sort(listOf(id) + NEAR[id].orEmpty()) { r() - 0.5 }
-    }
-
-    /** The reveal's moments, in ms. The drawn card is down at LAND; END gives it a frame to rest. */
-    object T {
-        const val DROP = 450.0
-        const val FAN = 1250.0
-        const val HOLD = 2000.0
-        const val GATHER = 2600.0
-        const val CUT = 3000.0
-        const val SHOOT = 3350.0
-        const val LAND = 4000.0
-        const val END = 4100.0
-    }
-
-    /** The foil's pastel hues, the first again at the end. */
+    /** The holo's pastel hues (the name, the label), the first again at the end. */
     val HUES = longArrayOf(0xFFB49AF0, 0xFFF2A6D2, 0xFFFFE3C6, 0xFFB5E5D8, 0xFFA9C7F4, 0xFFD7B0F5, 0xFFFFD0E4, 0xFFB49AF0)
 
-    /** The foil's marbling, w × h RGBA bytes in [bands] crisp bands, made the way the website makes it. */
-    fun marble(w: Int = 96, h: Int = 122, bands: Int = 14): ByteArray {
-        val r = JsHash.light("holo")
-        val lattice = DoubleArray(256) { r() }
-        fun at(x: Int, y: Int) = lattice[(y and 15) * 16 + (x and 15)]
-        fun smooth(t: Double) = t * t * (3 - 2 * t)
-        fun noise(x: Double, y: Double): Double {
-            val xi = floor(x).toInt(); val yi = floor(y).toInt()
-            val u = smooth(x - xi); val v = smooth(y - yi)
-            val a = at(xi, yi) + (at(xi + 1, yi) - at(xi, yi)) * u
-            val b = at(xi, yi + 1) + (at(xi + 1, yi + 1) - at(xi, yi + 1)) * u
-            return a + (b - a) * v
+    /** The sparkles on the picture: where (percent of it), how large, when each twinkles (s). Kept off the name at its foot. */
+    data class Sparkle(val x: Double, val y: Double, val size: Double, val delay: Double)
+
+    val SPARKLES = listOf(
+        Sparkle(14.0, 16.0, 1.0, 0.0),
+        Sparkle(85.0, 24.0, 0.75, 1.3),
+        Sparkle(76.0, 58.0, 0.55, 2.6),
+        Sparkle(20.0, 50.0, 0.6, 1.9),
+        Sparkle(62.0, 9.0, 0.45, 3.2),
+    )
+
+    /**
+     * A name in two lines where that makes it larger ("Fels in der" / "Brandung", "Wochenend-" /
+     * "Verlängerer": after a space or a hyphen), and its size in percent of the card's width, as
+     * large as the widest line lets it be in [room].
+     */
+    fun nameLines(name: String, room: Double = 77.0, most: Double = 12.0): Pair<List<String>, Double> {
+        data class Part(val text: String, val space: Boolean)
+        val parts = ArrayList<Part>()
+        for (word in name.uppercase(java.util.Locale.GERMAN).split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+            val pieces = word.split('-')
+            pieces.forEachIndexed { i, p -> parts += Part(if (i < pieces.lastIndex) "$p-" else p, i == 0 && parts.isNotEmpty()) }
         }
-        val rgb = HUES.map { doubleArrayOf(((it shr 16) and 0xFF).toDouble(), ((it shr 8) and 0xFF).toDouble(), (it and 0xFF).toDouble()) }
-        val data = ByteArray(w * h * 4)
-        val k0 = 96.0 / w
-        for (y in 0 until h) for (x in 0 until w) {
-            val X = x * k0; val Y = y * k0
-            val n = noise(X / 9 + noise(X / 5, Y / 5) * 1.6, Y / 7) * 0.7 + noise(X / 3, Y / 3) * 0.3
-            val raw = (((n * 2.2 + (X / 96) * 0.6) % 1) + 1) % 1
-            val t = (floor(raw * bands) / bands) * (rgb.size - 1)
-            val k = floor(t).toInt(); val f = t - k
-            val o = (y * w + x) * 4
-            for (i in 0..2) {
-                val c = rgb[k][i] + (rgb[k + 1][i] - rgb[k][i]) * f
-                // Uint8ClampedArray rounds halves to even (Math.rint).
-                data[o + i] = Math.rint(c.coerceIn(0.0, 255.0)).toInt().toByte()
-            }
-            data[o + 3] = 255.toByte()
+        fun join(xs: List<Part>) = xs.mapIndexed { i, x -> (if (i > 0 && x.space) " " else "") + x.text }.joinToString("")
+        var lines = listOf(join(parts))
+        var widest = lines[0].length
+        for (i in 1 until parts.size) {
+            val two = listOf(join(parts.subList(0, i)), join(parts.subList(i, parts.size)))
+            val w = max(two[0].length, two[1].length)
+            if (w < widest) { lines = two; widest = w }
         }
-        return data
+        // Average capital in the heavy face: about 0.74 em.
+        return lines to min(most, room / (max(widest, 4) * 0.74))
     }
 }
 

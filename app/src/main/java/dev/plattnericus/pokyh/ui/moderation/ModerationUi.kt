@@ -153,6 +153,7 @@ fun ModerationHost(viewModel: ModerationViewModel = hiltViewModel()) {
 @Composable
 private fun NoticeDialog(measure: ApiMeasure, step: Int, total: Int, onConfirm: () -> Unit) {
     val m = strings().moderation
+    val lang by I18n.lang.collectAsStateWithLifecycle()
     val colors = PokyhTheme.colors
     val look = lookOf(measure.kind)
     val uriHandler = LocalUriHandler.current
@@ -196,7 +197,7 @@ private fun NoticeDialog(measure: ApiMeasure, step: Int, total: Int, onConfirm: 
                     Icon(look.icon, contentDescription = null, tint = look.ink, modifier = Modifier.size(36.dp))
                 }
                 Spacer(Modifier.size(14.dp))
-                Text(m.label.uppercase(I18n.lang.value.locale), style = webText(12.5f, weight = FontWeight.Bold, tracking = 0.08f), color = colors.textTertiary)
+                Text(m.label.uppercase(lang.locale), style = webText(12.5f, weight = FontWeight.Bold, tracking = 0.08f), color = colors.textTertiary)
                 Text(
                     m.title(measure.kind),
                     style = webText(23f, line = 1.2f, weight = FontWeight.ExtraBold, tracking = -0.03f),
@@ -269,8 +270,9 @@ private fun Bullet(text: String, dot: Color) {
 
 @Composable
 private fun ReasonCard(measure: ApiMeasure, m: ModerationStrings, look: MeasureLook, modifier: Modifier = Modifier) {
+    val lang by I18n.lang.collectAsStateWithLifecycle()
     Column(modifier.fillMaxWidth().background(PokyhTheme.colors.cardAlt, RoundedCornerShape(20.dp)).padding(16.dp)) {
-        Text(m.category(measure.category).uppercase(I18n.lang.value.locale), style = webText(12f, weight = FontWeight.Bold, tracking = 0.06f), color = look.ink)
+        Text(m.category(measure.category).uppercase(lang.locale), style = webText(12f, weight = FontWeight.Bold, tracking = 0.06f), color = look.ink)
         Text(measure.reason, style = webText(15.5f, line = 1.5f), color = PokyhTheme.colors.textPrimary, modifier = Modifier.padding(top = 4.dp))
     }
 }

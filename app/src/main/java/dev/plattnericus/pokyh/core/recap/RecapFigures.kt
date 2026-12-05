@@ -1,9 +1,11 @@
 package dev.plattnericus.pokyh.core.recap
 
+import java.text.Collator
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 /**
  * A recap's WebUntis figures — the web's `lib/recap-figures.ts`: what the timetable, absences,
@@ -30,7 +32,8 @@ object RecapFigures {
     /** A week of the timetable: when it was loaded, its lessons per day (YYYYMMDD). */
     class Week(val at: Long, val days: Map<Int, List<Lesson>>)
 
-    data class Ranked(val name: String, val value: Int, val lessons: Int)
+    /** Subjects carry who taught them most ([teacher]); teachers what they taught most ([subject]). */
+    data class Ranked(val name: String, val value: Int, val lessons: Int, val teacher: String? = null, val subject: String? = null)
 
     class School(
         val days: Int,
@@ -80,12 +83,30 @@ object RecapFigures {
         val grades: Grades?,
         val exams: Int?,
         val homework: Int?,
+        /** Class register entries, and how many of them count against the student (the rest only inform). */
         val classreg: Int?,
+        val classregSerious: Int? = null,
     )
 
     class AbsenceIn(val id: Int, val startDate: Int, val endDate: Int, val startTime: Int, val endTime: Int, val isExcused: Boolean, val hours: Int, val subjectName: String?)
     class TimeIn(val absenceId: Int, val minutes: Int, val subject: String, val excused: Boolean, val date: Int)
     class GradeSubjectIn(val subjectName: String, val grades: List<Pair<Int, Double>>)
+    /** A class register entry: its day and how the school files it. */
+    class ClassregIn(val createDate: Int, val categoryName: String = "", val eventReasonName: String = "")
+
+    private val MISCONDUCT = Regex("täuschung|betrug|disziplin|discipl|verweis|richiamo|cheat|ermahnung|ammoni|rüge|störung|disturb|sanzion|strafe|punizion")
+
+    /**
+     * A class register entry that counts against the student (misconduct, cheating, a reprimand),
+     * not one that only informs (a note, a message). Schools name their categories themselves;
+     * these are the usual words.
+     */
+    fun isMisconduct(category: String, reason: String = ""): Boolean = MISCONDUCT.containsMatchIn("$category $reason".lowercase())
+
+    private val collator: Collator = Collator.getInstance(Locale.ENGLISH)
+
+    /** Like the web's localeCompare: by the language's rules, not by code points. */
+    fun collate(a: String, b: String): Int = collator.compare(a, b)
 
     class Sources(
         val from: Int,
@@ -96,7 +117,7 @@ object RecapFigures {
         val times: List<TimeIn>?,
         val grades: List<GradeSubjectIn>?,
         val homework: List<Pair<Int, Int>>?,
-        val classreg: List<Int>?,
+        val classreg: List<ClassregIn>?,
     )
 
     fun dateOfNum(n: Int): LocalDate = LocalDate.of(n / 10000, n / 100 % 100, n % 100)
@@ -128,7 +149,7 @@ object RecapFigures {
 
     private fun ranked(map: Map<String, Tally>, limit: Int = 5): List<Ranked> =
         map.entries.map { Ranked(it.key, it.value.value, it.value.lessons) }
-            .sortedWith(compareByDescending<Ranked> { it.value }.thenByDescending { it.lessons }.thenBy { it.name })
+            .sortedWith(compareByDescending<Ranked> { it.value }.thenByDescending { it.lessons }.thenComparator { a, b -> collate(a.name, b.name) })
             .take(limit)
 
     private fun bump(map: MutableMap<String, Tally>, name: String, value: Int) {
@@ -192,6 +213,8 @@ object RecapFigures {
         val subjects = LinkedHashMap<String, Tally>()
         val teachers = LinkedHashMap<String, Tally>()
         val rooms = LinkedHashMap<String, Tally>()
+        // Per subject, who taught it how often.
+        val subjectTeachers = LinkedHashMap<String, LinkedHashMap<String, Int>>()
         var lessons = 0
         var minutes = 0
         var cancelled = 0
@@ -211,7 +234,12 @@ object RecapFigures {
                 lessons += n
                 if (l.state == SUBSTITUTION) substitutions += n
                 count(subjects, l.subject, l.end - l.start, n)
-                for (t in l.teachers.split(", ")) count(teachers, t, n, n)
+                for (t in l.teachers.split(", ")) {
+                    count(teachers, t, n, n)
+                    val name = t.trim()
+                    val subject = l.subject.trim()
+                    if (name.isNotEmpty() && subject.isNotEmpty()) subjectTeachers.getOrPut(subject) { LinkedHashMap() }.merge(name, n, Int::plus)
+                }
                 for (r in l.room.split(", ")) count(rooms, r, n, n)
             }
             val spans = mergedSpans(held)
@@ -222,7 +250,20 @@ object RecapFigures {
             if (earliest == null || start < earliest.second) earliest = day.date to start
             if (latest == null || end > latest.second) latest = day.date to end
         }
-        return School(schoolDays, lessons, minutes, cancelled, substitutions, ranked(subjects), ranked(teachers), ranked(rooms), longest, earliest, latest)
+        val subjectRows = ranked(subjects).map { x ->
+            val per = subjectTeachers[x.name].orEmpty().entries.sortedWith { a, b -> if (a.value != b.value) b.value.compareTo(a.value) else collate(a.key, b.key) }
+            x.copy(teacher = per.firstOrNull()?.key)
+        }
+        val teacherRows = ranked(teachers).map { x ->
+            var best = ""
+            var most = 0
+            for ((subject, per) in subjectTeachers) {
+                val n = per[x.name] ?: 0
+                if (n > most || (n == most && n > 0 && collate(subject, best) < 0)) { best = subject; most = n }
+            }
+            if (best.isEmpty()) x else x.copy(subject = best)
+        }
+        return School(schoolDays, lessons, minutes, cancelled, substitutions, subjectRows, teacherRows, ranked(rooms), longest, earliest, latest)
     }
 
     private fun usualLessonMinutes(days: List<Day>): Int {
@@ -342,7 +383,7 @@ object RecapFigures {
             }
         }
         if (values.isEmpty()) return Grades(0, 0.0, 0, 0, emptyList(), null, null)
-        subjects.sortWith(compareByDescending<SubjectAverage> { it.average }.thenByDescending { it.count }.thenBy { it.name })
+        subjects.sortWith(compareByDescending<SubjectAverage> { it.average }.thenByDescending { it.count }.thenComparator { a, b -> collate(a.name, b.name) })
         val best = subjects.firstOrNull { it.count >= 2 } ?: subjects.firstOrNull()
         return Grades(values.size, values.average(), values.count { it >= 6 }, values.count { it < 6 }, subjects, best, top)
     }
@@ -365,7 +406,8 @@ object RecapFigures {
             grades = gradeFigures(src),
             exams = if (loaded > 0) exams else null,
             homework = src.homework?.filter { within(it.second) }?.map { it.first }?.toSet()?.size,
-            classreg = src.classreg?.count { within(it) },
+            classreg = src.classreg?.count { within(it.createDate) },
+            classregSerious = src.classreg?.count { within(it.createDate) && isMisconduct(it.categoryName, it.eventReasonName) },
         )
     }
 }

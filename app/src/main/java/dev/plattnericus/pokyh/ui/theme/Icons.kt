@@ -140,6 +140,12 @@ object PokyhIcons {
     val lessonAbsent = Ph.UserMinus
     /** The website's sheet close button (bold). */
     val sheetClose = PhBold.X
+    /** The recap story's buttons (bold, as the website's). */
+    val recapDown = PhBold.CaretDown
+    val recapUp = PhBold.CaretUp
+    val recapClose = PhBold.X
+    val recapBack = PhBold.ArrowLeft
+    val recapCheck = PhBold.Check
     val print = Ph.Printer
     val openOut = Ph.ArrowSquareOut
     val replacement = Ph.ArrowsLeftRight

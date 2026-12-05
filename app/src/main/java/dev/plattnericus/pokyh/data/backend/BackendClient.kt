@@ -43,6 +43,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.putJsonObject
+import kotlin.math.roundToLong
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -938,7 +945,66 @@ class BackendClient @Inject constructor(
         val sections: List<String> = emptyList(),
         val openedAt: String? = null,
         val finishedAt: String? = null,
-    )
+        /** Where the story was left and the guesses made, kept for the account (absent from an older server). */
+        val progress: JsonElement? = null,
+    ) {
+        /** The kept place, read leniently: a malformed one is none. */
+        val mark: RecapProgressMark? get() = RecapProgressMark.read(progress)
+    }
+
+    /**
+     * A story's place: the page in place, and the answer picked per guess (page id to answer). The
+     * server takes ids of `[a-z0-9-]{1,40}`, answers 0…9, at most 30 of them (PUT /recaps/:id/progress).
+     */
+    data class RecapProgressMark(val page: String, val answers: Map<String, Int>) {
+        /** What the server keeps: valid ids only, at most 30 answers; null for a page it would refuse. */
+        val sendable: RecapProgressMark?
+            get() {
+                if (!valid(page)) return null
+                val kept = answers.filter { valid(it.key) && it.value in 0..9 }.toSortedMap().entries.take(30).associate { it.key to it.value }
+                return RecapProgressMark(page, kept)
+            }
+
+        fun toJson(): String = buildJsonObject {
+            put("page", page)
+            putJsonObject("answers") { answers.forEach { (k, v) -> put(k, v) } }
+        }.toString()
+
+        companion object {
+            private val ID = Regex("^[a-z0-9-]{1,40}$")
+            fun valid(id: String) = ID.matches(id)
+
+            fun read(raw: JsonElement?): RecapProgressMark? {
+                val o = raw as? JsonObject ?: return null
+                val page = (o["page"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                val answers = (o["answers"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in 0..9 }?.let { k to it }
+                }.toMap()
+                return RecapProgressMark(page, answers)
+            }
+        }
+    }
+
+    /** How many got each school type in a recap, and whether the caller is among them (POST /recaps/:id/type). */
+    data class RecapTypeTotals(val types: Map<String, Int>, val included: Boolean) {
+        companion object {
+            fun read(text: String): RecapTypeTotals {
+                val o = Json.parseToJsonElement(text) as? JsonObject ?: return RecapTypeTotals(emptyMap(), false)
+                val types = (o["types"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() }
+                        ?.let { k to it.roundToLong().coerceIn(0, 100_000_000).toInt() }
+                }.toMap()
+                return RecapTypeTotals(types, (o["included"] as? JsonPrimitive)?.booleanOrNull ?: false)
+            }
+        }
+    }
+
+    /** A recap whose school type the device has not sent yet: only what is needed to work it out. */
+    @Serializable data class RecapToCount(val id: String, val periodFrom: String, val periodTo: String, val sections: List<String> = emptyList())
+    @Serializable data class RecapToCountList(val recaps: List<RecapToCount> = emptyList())
+
+    /** How many use POKYH (GET /totals): the users rounded down, and the schools. */
+    @Serializable data class PublicTotals(val users: Int = 0, val schools: Int = 0)
 
     @Serializable data class RecapList(val recaps: List<Recap> = emptyList())
     @Serializable data class RecapSpan(val from: String = "", val to: String = "")
@@ -978,6 +1044,31 @@ class BackendClient @Inject constructor(
     /** Notes that the story was opened (and, [finished], watched to its end) on every device. */
     suspend fun markRecapView(id: String, finished: Boolean, token: String): RecapView =
         decode(request("/recaps/${id.urlEncoded()}/view", method = "POST", token = token, jsonBody = """{"finished":$finished}"""))
+
+    /** Keeps where the story is and the guesses made, so it goes on there on any device. */
+    suspend fun saveRecapProgress(id: String, mark: RecapProgressMark, token: String) {
+        val body = mark.sendable ?: return
+        request("/recaps/${id.urlEncoded()}/progress", method = "PUT", token = token, jsonBody = body.toJson())
+    }
+
+    /**
+     * Sends the school type the story gave (and, when it gives another than last time, the one
+     * sent then) and answers how many got each type. Only the type's name goes out.
+     */
+    suspend fun countRecapType(id: String, type: String, previous: String?, token: String): RecapTypeTotals {
+        val body = buildJsonObject {
+            put("type", type)
+            if (previous != null && previous != type) put("previous", previous)
+            put("count", true)
+        }
+        return RecapTypeTotals.read(request("/recaps/${id.urlEncoded()}/type", method = "POST", token = token, jsonBody = body.toString()))
+    }
+
+    /** The recaps, open now or later, whose school type this account has not sent yet. */
+    suspend fun recapsToCount(token: String): List<RecapToCount> = decode<RecapToCountList>(request("/recaps/to-count", token = token)).recaps
+
+    /** How many use POKYH, for the story's thank-you page. */
+    suspend fun publicTotals(): PublicTotals = decode(request("/totals"))
 
     // ── Authentifizierte Requests ───────────────────────────────────────────
 

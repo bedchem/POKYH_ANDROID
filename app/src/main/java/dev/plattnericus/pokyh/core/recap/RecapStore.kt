@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -70,6 +71,11 @@ class RecapStore @Inject constructor(
 
     private val zone = ZoneId.of("Europe/Rome")
 
+    private companion object {
+        /** The parts the school type rests on. */
+        val TYPE_SECTIONS = setOf("school", "absences", "grades")
+    }
+
     /** Follows the signed-in account: its recaps, every 15 minutes again. */
     fun start() {
         if (started) return
@@ -79,6 +85,8 @@ class RecapStore @Inject constructor(
                 refresher?.cancel()
                 _state.value = State()
                 if (s == null) return@collect
+                precountTried.clear()
+                precount()
                 refresher = scope.launch {
                     while (true) {
                         refresh()
@@ -121,7 +129,77 @@ class RecapStore @Inject constructor(
         }
     }
 
+    // ── Where the story was left, and the school type ─────────────────────────
+
+    /** Keeps where the story is and the guesses made: here at once, on the server in the background. */
+    fun saveProgress(id: String, mark: BackendClient.RecapProgressMark) {
+        val json = mark.sendable?.let { Json.parseToJsonElement(it.toJson()) } ?: return
+        _state.update { s -> s.copy(recaps = s.recaps?.map { if (it.id == id) it.copy(progress = json) else it }) }
+        scope.launch { runCatching { appState.withFreshApiToken { backendClient.saveRecapProgress(id, mark, it) } } }
+    }
+
+    /** How many use POKYH, for the story's thank-you page; null if it cannot be asked. */
+    suspend fun totals(): BackendClient.PublicTotals? =
+        runCatching { backendClient.publicTotals() }.getOrNull()?.takeIf { it.users > 0 && it.schools >= 0 }
+
+    private val typePrefs get() = context.getSharedPreferences("pokyh_recaptype", Context.MODE_PRIVATE)
+
+    /**
+     * Sends the school type the story gave (only the type) and answers every type's total. The type
+     * this account sent last time from here goes along, so a changed type moves its count over.
+     */
+    suspend fun countType(id: String, type: RecapStoryModel.StatusId, account: String): BackendClient.RecapTypeTotals? {
+        val key = "${id}_$account"
+        val previous = typePrefs.getString(key, null)
+        val totals = runCatching { appState.withFreshApiToken { backendClient.countRecapType(id, type.id, previous, it) } }.getOrNull() ?: return null
+        typePrefs.edit().putString(key, type.id).apply()
+        return totals
+    }
+
+    private val precountTried = HashSet<String>()
+
+    /**
+     * Counts the school type of every recap made for the account ahead, worked out here from
+     * WebUntis as the story would, so the shares are right from the first opening. Each once per run.
+     */
+    private fun precount() {
+        val session = appState.session.value ?: return
+        if (!session.hasUntis || session.apiToken == null) return
+        val account = session.username
+        scope.launch {
+            delay(8000)
+            if (appState.session.value?.username != account) return@launch
+            val list = runCatching { appState.withFreshApiToken { backendClient.recapsToCount(it) } }.getOrNull() ?: return@launch
+            val fmt = precountFmt()
+            for (item in list) {
+                val key = "$account:${item.id}"
+                if (appState.session.value?.username != account || !precountTried.add(key)) continue
+                val sections = item.sections.filter { it in TYPE_SECTIONS }
+                if (sections.isEmpty()) continue
+                val recap = BackendClient.Recap(item.id, "", item.periodFrom, item.periodTo, sections = sections)
+                val untis = runCatching { loadUntis(recap).await() }.getOrNull() ?: continue
+                val input = RecapStoryModel.Input("", "", item.periodFrom, item.periodTo, sections, untis, null)
+                val status = RecapStoryModel.schoolStatus(input, fmt) ?: continue
+                countType(item.id, status.id, account)
+            }
+        }
+    }
+
+    // Only the type is sent, never a figure: the formatting does not matter for it.
+    private fun precountFmt() = object : RecapStoryModel.Fmt {
+        override fun date(n: Int) = n.toString()
+        override fun day(iso: String) = iso
+        override fun weekday(i: Int) = i.toString()
+        override fun time(minutes: Int) = minutes.toString()
+        override fun num(n: Double, digits: Int) = "%.${digits}f".format(java.util.Locale.ROOT, n)
+        override fun dish(name: BackendClient.RecapDishName) = name.de
+    }
+
     // ── The WebUntis figures (lib/recap-data.ts) ───────────────────────────────
+
+    /** The key of a recap's load in [progress], for the first page's button. */
+    fun progressKey(recap: BackendClient.Recap, session: UserSession) =
+        "${session.studentId}:${recap.periodFrom}:${recap.periodTo}:${recap.sections.joinToString(",")}"
 
     private val prefs get() = context.getSharedPreferences("pokyh_recapweeks", Context.MODE_PRIVATE)
 
@@ -201,7 +279,7 @@ class RecapStore @Inject constructor(
      */
     fun loadUntis(recap: BackendClient.Recap): Deferred<RecapFigures.Untis> {
         val session = appState.session.value ?: throw AppError.sessionExpired
-        val key = "${session.studentId}:${recap.periodFrom}:${recap.periodTo}:${recap.sections.joinToString(",")}"
+        val key = progressKey(recap, session)
         running[key]?.let { if (!it.isCancelled) return it }
         val job = scope.async(Dispatchers.IO) { run(session, recap, key) }
         running[key] = job
@@ -294,7 +372,7 @@ class RecapStore @Inject constructor(
                 times = timesList?.map { RecapFigures.TimeIn(it.absenceId, it.minutes, it.subject, it.excused, it.date) },
                 grades = gradesList?.map { s -> RecapFigures.GradeSubjectIn(s.subjectName, s.grades.map { it.date to it.markDisplayValue }) },
                 homework = homeworkList?.map { it.id to it.dueDate },
-                classreg = classregList?.map { it.createDate },
+                classreg = classregList?.map { RecapFigures.ClassregIn(it.createDate, it.categoryName, it.eventReasonName) },
             ),
         )
     }

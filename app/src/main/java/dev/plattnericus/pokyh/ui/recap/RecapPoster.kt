@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -189,6 +192,10 @@ private fun drawPoster(d: PosterData): Bitmap {
     return Bitmap.createBitmap(c.px, CARD_W, CARD_H, Bitmap.Config.ARGB_8888)
 }
 
+/** The poster as the overview shows it: the first figures, the first pose and color. */
+internal fun posterPreview(title: String, name: String, figures: List<Pair<String, String>>): Bitmap =
+    drawPoster(PosterData(title, name, figures.take(CARD_SLOTS), CardPose.entries.first(), POSTER_COLORS.first()))
+
 private fun bigPng(d: PosterData): Bitmap = Bitmap.createScaledBitmap(drawPoster(d), CARD_W * 6, CARD_H * 6, false)
 
 private fun shareImage(context: Context, bitmap: Bitmap, text: String) {
@@ -234,13 +241,22 @@ internal fun RecapPosterDialog(
     val clipboard = LocalClipboardManager.current
     var pose by remember { mutableStateOf(CardPose.Cool) }
     var color by remember { mutableStateOf(POSTER_COLORS.first()) }
-    var picked by remember { mutableStateOf(items.take(CARD_SLOTS).map { it.first }) }
+    // null: the first figures, as long as none was changed.
+    var chosen by remember { mutableStateOf<List<String>?>(null) }
+    val picked = (chosen ?: items.take(CARD_SLOTS).map { it.first }).filter { id -> items.any { it.first == id } }
     var showName by remember { mutableStateOf(firstName != null) }
+    val changed = chosen != null || pose != CardPose.entries.first() || color != POSTER_COLORS.first() || showName != (firstName != null)
+    fun reset() {
+        chosen = null
+        pose = CardPose.entries.first()
+        color = POSTER_COLORS.first()
+        showName = firstName != null
+    }
     var note by remember { mutableStateOf<String?>(null) }
     val shown = picked.mapNotNull { id -> items.firstOrNull { it.first == id } }.map { recapText(lang, it.second) to it.third }
     val data = PosterData(title, if (showName) firstName.orEmpty() else "", shown, pose, color)
     val preview = remember(title, firstName, showName, picked, pose, color) { drawPoster(data) }
-    val shareText = recapText(lang, "shareText", mapOf("title" to title, "url" to "pokyh.com"))
+    val shareText = recapText(lang, "shareText", mapOf("title" to title, "url" to RECAP_SITE))
     fun step(d: Int) { pose = CardPose.entries[(pose.ordinal + d + CardPose.entries.size) % CardPose.entries.size] }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -251,6 +267,10 @@ internal fun RecapPosterDialog(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(recapText(lang, "customize"), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (changed) {
+                    PosterButton(recapText(lang, "customizeReset")) { reset() }
+                    Spacer(Modifier.width(8.dp))
+                }
                 PosterButton(recapText(lang, "close")) { onDismiss() }
             }
             Image(
@@ -280,8 +300,9 @@ internal fun RecapPosterDialog(
                 items.forEach { (id, label, value) ->
                     val on = id in picked
                     val full = !on && picked.size >= CARD_SLOTS
-                    CheckRow(recapText(lang, label), value, on, enabled = !full) {
-                        picked = if (on) picked - id else picked + id
+                    // Chosen: its place on the poster.
+                    CheckRow(recapText(lang, label), value, on, enabled = !full, number = if (on) picked.indexOf(id) + 1 else null) {
+                        chosen = if (on) picked - id else if (picked.size < CARD_SLOTS) picked + id else picked
                     }
                 }
                 if (firstName != null) CheckRow(recapText(lang, "customizeName"), firstName, showName, enabled = true) { showName = !showName }
@@ -307,7 +328,7 @@ private fun Label(text: String) {
 }
 
 @Composable
-private fun CheckRow(label: String, value: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun CheckRow(label: String, value: String, on: Boolean, enabled: Boolean, number: Int? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.06f))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -315,7 +336,8 @@ private fun CheckRow(label: String, value: String, on: Boolean, enabled: Boolean
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(18.dp).background(if (on) Color(0xFF7C6BFF) else Color.White.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            if (on) Icon(PokyhIcons.check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+            if (on && number != null) Text("$number", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            else if (on) Icon(PokyhIcons.check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
         }
         Text(label, color = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.weight(1f))
         Text(value, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.Bold)

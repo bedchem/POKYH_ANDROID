@@ -133,7 +133,7 @@ private fun Gallery() {
                 lead = RecapStoryModel.Text("rateLead"),
                 value = RecapStoryModel.Value.Count(3.4, decimals = 1, suffix = " %"),
                 unit = RecapStoryModel.Text("rateUnit"),
-                meter = 3.4 to 25.0,
+                meter = RecapStoryModel.Meter(3.4, 25.0),
                 body = listOf(RecapStoryModel.Text("rateBodyGood", mapOf("hours" to "12", "left" to "150"))),
                 quip = RecapStoryModel.Text("quipGood"),
             ),

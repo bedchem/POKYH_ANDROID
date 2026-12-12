@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -417,7 +419,17 @@ private fun TimeAxis(
                 modifier = Modifier.width(gutter - 6.dp).offset(y = top),
             )
         }
+        // Where two times would sit on each other (lessons a few minutes apart, a short break on a
+        // short screen), the later one, where the next lesson starts, stays, as on the web. Every
+        // rule is still drawn.
+        val pxPerMinute = LocalPxPerMinute.current.toFloat()
+        val minGap = 11f * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val axisTimes = mutableListOf<Int>()
         for (m in boundaryTimes) {
+            if (axisTimes.isNotEmpty() && (m - axisTimes.last()) * pxPerMinute < minGap) axisTimes.removeAt(axisTimes.lastIndex)
+            axisTimes.add(m)
+        }
+        for (m in axisTimes) {
             val top = ((m - minMins) * LocalPxPerMinute.current).dp - 6.dp
             Text(
                 text = hhmm(m),
@@ -445,7 +457,7 @@ private fun TimeAxis(
  *
  * [start]/[width] are per-mille of the column, straight from WebUntis where it supplies them.
  */
-private data class GridCell(
+internal data class GridCell(
     val key: String,
     /** What a tap opens — not always the same object the cell draws. */
     val slot: MergedSlot,
@@ -457,6 +469,8 @@ private data class GridCell(
     val start: Int = 0,
     /** Width, per-mille of the column width. */
     val width: Int = PerMille,
+    /** Starts inside an earlier lesson and is drawn over its lower part, inset. */
+    val raised: Boolean = false,
 ) {
     val isCancelled: Boolean get() = kind == SlotKind.CANCELLED || entry.isCancelled
 
@@ -562,17 +576,64 @@ private fun buildGridCells(slots: List<MergedSlot>): List<GridCell> {
  * A cell widens into any lane that is free for its whole duration, so the common case — one
  * cancelled block with nothing overlapping it — is still a full-width cell, not a quarter of one.
  */
-private fun resolveHorizontal(cells: List<GridCell>): List<GridCell> {
+internal fun resolveHorizontal(cells: List<GridCell>): List<GridCell> {
     // Happening first, so cancellations fill in around them rather than the other way round.
     val ordered = cells.sortedWith(
         compareBy({ it.isCancelled }, { it.startMinute }, { -(it.endMinute - it.startMinute) }),
     )
+    // A lesson that starts well inside an earlier one (a group's period at the end of a long
+    // block) is laid over that one's lower part, inset, instead of halving both for their whole
+    // length: the earlier one keeps the column where it is alone. Lessons that start together
+    // share it side by side, as below.
+    val first = lanes(ordered)
+    val over = mutableSetOf<String>()
+    for (cell in ordered) {
+        val lane = first.getValue(cell.key)
+        // What it would sit on, not counting lessons already laid over that one.
+        val under = ordered.filter {
+            it.key != cell.key && it.key !in over && first.getValue(it.key) < lane && it.overlaps(cell)
+        }
+        if (lane > 0 && under.isNotEmpty() && under.all { cell.startMinute - it.startMinute >= StaggerMinutes }) {
+            over += cell.key
+        }
+    }
+    val base = sideBySide(ordered.filterNot { it.key in over })
+    val overlays = ordered.filter { it.key in over }
+    // Overlays that run at the same time share their part of the column side by side too.
+    val subLanes = lanes(overlays)
+    val placed = base.associateBy { it.key }.toMutableMap()
+    for (cell in overlays) {
+        val host = base.filter { it.overlaps(cell) }.minByOrNull { it.startMinute }
+        val hostLeft = host?.start ?: 0
+        val hostRight = hostLeft + (host?.width ?: PerMille)
+        val left = hostLeft + (hostRight - hostLeft) * OverlayInset / PerMille
+        val count = (overlays.filter { it.overlaps(cell) }.mapNotNull { subLanes[it.key] }.maxOrNull() ?: 0) + 1
+        val lane = subLanes.getValue(cell.key)
+        val width = (hostRight - left) / count
+        val start = left + lane * width
+        placed[cell.key] = cell.copy(
+            start = start,
+            width = if (lane == count - 1) hostRight - start else width,
+            raised = true,
+        )
+    }
+    return ordered.mapNotNull { placed[it.key] }
+}
+
+/** The first lane free for each cell's whole duration, in the given order. */
+private fun lanes(ordered: List<GridCell>): Map<String, Int> {
     val lanes = mutableMapOf<String, Int>()
     for (cell in ordered) {
         var lane = 0
         while (ordered.any { it.key != cell.key && lanes[it.key] == lane && it.overlaps(cell) }) lane++
         lanes[cell.key] = lane
     }
+    return lanes
+}
+
+/** Cells that share the column side by side, each widened into any lane that stays free for it. */
+private fun sideBySide(ordered: List<GridCell>): List<GridCell> {
+    val lanes = lanes(ordered)
     val laneCount = (lanes.values.maxOrNull() ?: 0) + 1
 
     // Two lanes with the trailing one holding nothing but cancellations is the arrangement worth
@@ -603,6 +664,12 @@ private fun resolveHorizontal(cells: List<GridCell>): List<GridCell> {
         cell.copy(start = edges[lane], width = edges[last + 1] - edges[lane])
     }
 }
+
+/** How much later than a lesson it overlaps another one has to start to be laid over it. */
+private const val StaggerMinutes = 15
+
+/** Where a lesson laid over an earlier one starts, per-mille of the earlier one's width. */
+private const val OverlayInset = 340
 
 /** What the lesson that happens keeps when a cancellation runs alongside it. */
 private const val ActiveShare = 750
@@ -691,12 +758,30 @@ private fun DayColumn(
                 // Finished lessons (earlier days, or today once their end has passed) step back so the
                 // rest of the day stands out — faded, still readable.
                 val past = dayNum < todayNum || (dayNum == todayNum && cell.endMinute <= minute)
+                val rim = colors.bg
                 Box(
                     modifier = Modifier
+                        .zIndex(if (cell.raised) 1f else 0f)
                         .width(cellWidth)
                         .height(h)
                         .offset(x = left, y = top)
                         .padding(vertical = 1.dp)
+                        // Laid over an earlier lesson: a rim of the page around it keeps the two apart.
+                        .then(
+                            if (cell.raised) {
+                                Modifier.drawBehind {
+                                    val r = 2.dp.toPx()
+                                    drawRoundRect(
+                                        color = rim,
+                                        topLeft = androidx.compose.ui.geometry.Offset(-r, -r),
+                                        size = androidx.compose.ui.geometry.Size(size.width + 2 * r, size.height + 2 * r),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx() + r),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .then(if (past) Modifier.pastLessonShade(isDark = colors.isDark) else Modifier),
                 ) {
                     TappableCell(slot = cell.slot, onTap = onTap) { m ->
@@ -814,9 +899,13 @@ private val MinCellWidth = 10.dp
  * A quarter-column is about 15dp, and `"St.t.Syst."` in 15dp is `"S…"` — a character of noise
  * where the tint, the red ring and the strikethrough have already said "cancelled", and the
  * detail sheet is one tap away. Dropping the text there is what makes the 75/25 split usable
- * instead of just narrow.
+ * instead of just narrow. Half a column (two lessons side by side, about 26dp on a phone) still
+ * says what it is, set smaller, as on the web.
  */
-private val TextMinCellWidth = 34.dp
+private val TextMinCellWidth = 20.dp
+
+/** Below this a cell's text is set tight and a size smaller, and the corner marks go. */
+private val RoomyCellWidth = 34.dp
 
 /** The seam between two cells sharing one column. */
 private val CellGap = 2.dp
@@ -878,7 +967,8 @@ private fun GridLessonCell(
     }
 
     val subjectText = entry.subjectName.ifEmpty { entry.note ?: "—" }
-    val padH = if (dense) 3.dp else 5.dp
+    val narrow = width < RoomyCellWidth
+    val padH = if (narrow) 2.dp else if (dense) 3.dp else 5.dp
 
     /**
      * **Subject, then teacher, then room — always, whatever changed.**
@@ -912,6 +1002,12 @@ private fun GridLessonCell(
             ),
     ) {
         if (width < TextMinCellWidth) return@Box
+        // Side by side with another lesson the subject is set a size smaller, so more of it shows.
+        val subjectStyle = if (narrow || dense) {
+            PokyhType.gridCellSubject.copy(fontSize = PokyhType.gridCellSubject.fontSize * if (narrow) 0.8f else 0.9f)
+        } else {
+            PokyhType.gridCellSubject
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -920,7 +1016,7 @@ private fun GridLessonCell(
         ) {
             ChangeableLine(
                 parts = listOf(subjectText to if (changes.subjectChanged) PartMark.Added else PartMark.Plain),
-                style = PokyhType.gridCellSubject,
+                style = subjectStyle,
                 color = tone.ink,
                 struck = cancelled,
             )
@@ -934,11 +1030,13 @@ private fun GridLessonCell(
             }
         }
 
-        LessonMarks(
-            icons = entry.icons,
-            tint = tone.ink,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 2.dp, vertical = 2.dp),
-        )
+        if (!narrow) {
+            LessonMarks(
+                icons = entry.icons,
+                tint = tone.ink,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 2.dp, vertical = 2.dp),
+            )
+        }
     }
 }
 

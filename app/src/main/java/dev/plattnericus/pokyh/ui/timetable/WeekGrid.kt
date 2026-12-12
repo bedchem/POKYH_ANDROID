@@ -560,35 +560,19 @@ private fun buildGridCells(slots: List<MergedSlot>): List<GridCell> {
 }
 
 /**
- * A lesson that starts inside one already running replaces it for as long as both run, drawn the
- * way WebUntis' stand-ins are: the one that starts later leads the column and the earlier one goes
- * beside it as replaced, struck through ([resolveHorizontal]'s narrow lane). Before and after, the
- * earlier one is as it was. Lessons starting together (within [StaggerMinutes]) stay side by side.
+ * A lesson that starts inside one already running replaces it, drawn the way WebUntis' stand-ins
+ * are: the one that starts later leads the column and the earlier one goes beside it as replaced,
+ * struck through ([resolveHorizontal]'s narrow lane), for its whole length. Lessons starting
+ * together (within [StaggerMinutes]) stay side by side. iOS does the same.
  */
 internal fun replaced(cells: List<GridCell>): List<GridCell> {
     val active = cells.filterNot { it.isCancelled }
-    val out = mutableListOf<GridCell>()
-    for (cell in cells) {
-        val later = active
-            .filter { it.key != cell.key && it.startMinute - cell.startMinute >= StaggerMinutes && it.startMinute < cell.endMinute }
-            .sortedBy { it.startMinute }
-        if (cell.isCancelled || later.isEmpty()) {
-            out += cell
-            continue
+    return cells.map { cell ->
+        val replacedByLater = !cell.isCancelled && active.any {
+            it.key != cell.key && it.startMinute - cell.startMinute >= StaggerMinutes && it.startMinute < cell.endMinute
         }
-        fun piece(from: Int, to: Int, kind: SlotKind, n: Int) {
-            if (to > from) out += cell.copy(key = "${cell.key}-$n", kind = kind, startMinute = from, endMinute = to)
-        }
-        var cursor = cell.startMinute
-        later.forEachIndexed { i, b ->
-            piece(cursor, b.startMinute, cell.kind, i * 2)
-            val until = minOf(b.endMinute, cell.endMinute)
-            piece(maxOf(cursor, b.startMinute), until, SlotKind.CANCELLED, i * 2 + 1)
-            cursor = maxOf(cursor, until)
-        }
-        piece(cursor, cell.endMinute, cell.kind, later.size * 2)
+        if (replacedByLater) cell.copy(kind = SlotKind.CANCELLED) else cell
     }
-    return out
 }
 
 /**

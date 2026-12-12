@@ -31,9 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -469,8 +469,6 @@ internal data class GridCell(
     val start: Int = 0,
     /** Width, per-mille of the column width. */
     val width: Int = PerMille,
-    /** Starts inside an earlier lesson and is drawn over its lower part, inset. */
-    val raised: Boolean = false,
 ) {
     val isCancelled: Boolean get() = kind == SlotKind.CANCELLED || entry.isCancelled
 
@@ -551,12 +549,46 @@ private fun buildGridCells(slots: List<MergedSlot>): List<GridCell> {
     }
 
     return resolveHorizontal(
-        cells
-            // A zero-length period has no height to draw and overlaps nothing, so it would share
-            // a lane with the lesson at the same minute and paint on top of it.
-            .filter { it.endMinute > it.startMinute }
-            .distinctBy { "${it.entry.id}-${it.startMinute}-${it.endMinute}-${it.kind}" },
+        replaced(
+            cells
+                // A zero-length period has no height to draw and overlaps nothing, so it would share
+                // a lane with the lesson at the same minute and paint on top of it.
+                .filter { it.endMinute > it.startMinute }
+                .distinctBy { "${it.entry.id}-${it.startMinute}-${it.endMinute}-${it.kind}" },
+        ),
     )
+}
+
+/**
+ * A lesson that starts inside one already running replaces it for as long as both run, drawn the
+ * way WebUntis' stand-ins are: the one that starts later leads the column and the earlier one goes
+ * beside it as replaced, struck through ([resolveHorizontal]'s narrow lane). Before and after, the
+ * earlier one is as it was. Lessons starting together (within [StaggerMinutes]) stay side by side.
+ */
+internal fun replaced(cells: List<GridCell>): List<GridCell> {
+    val active = cells.filterNot { it.isCancelled }
+    val out = mutableListOf<GridCell>()
+    for (cell in cells) {
+        val later = active
+            .filter { it.key != cell.key && it.startMinute - cell.startMinute >= StaggerMinutes && it.startMinute < cell.endMinute }
+            .sortedBy { it.startMinute }
+        if (cell.isCancelled || later.isEmpty()) {
+            out += cell
+            continue
+        }
+        fun piece(from: Int, to: Int, kind: SlotKind, n: Int) {
+            if (to > from) out += cell.copy(key = "${cell.key}-$n", kind = kind, startMinute = from, endMinute = to)
+        }
+        var cursor = cell.startMinute
+        later.forEachIndexed { i, b ->
+            piece(cursor, b.startMinute, cell.kind, i * 2)
+            val until = minOf(b.endMinute, cell.endMinute)
+            piece(maxOf(cursor, b.startMinute), until, SlotKind.CANCELLED, i * 2 + 1)
+            cursor = maxOf(cursor, until)
+        }
+        piece(cursor, cell.endMinute, cell.kind, later.size * 2)
+    }
+    return out
 }
 
 /**
@@ -581,43 +613,7 @@ internal fun resolveHorizontal(cells: List<GridCell>): List<GridCell> {
     val ordered = cells.sortedWith(
         compareBy({ it.isCancelled }, { it.startMinute }, { -(it.endMinute - it.startMinute) }),
     )
-    // A lesson that starts well inside an earlier one (a group's period at the end of a long
-    // block) is laid over that one's lower part, inset, instead of halving both for their whole
-    // length: the earlier one keeps the column where it is alone. Lessons that start together
-    // share it side by side, as below.
-    val first = lanes(ordered)
-    val over = mutableSetOf<String>()
-    for (cell in ordered) {
-        val lane = first.getValue(cell.key)
-        // What it would sit on, not counting lessons already laid over that one.
-        val under = ordered.filter {
-            it.key != cell.key && it.key !in over && first.getValue(it.key) < lane && it.overlaps(cell)
-        }
-        if (lane > 0 && under.isNotEmpty() && under.all { cell.startMinute - it.startMinute >= StaggerMinutes }) {
-            over += cell.key
-        }
-    }
-    val base = sideBySide(ordered.filterNot { it.key in over })
-    val overlays = ordered.filter { it.key in over }
-    // Overlays that run at the same time share their part of the column side by side too.
-    val subLanes = lanes(overlays)
-    val placed = base.associateBy { it.key }.toMutableMap()
-    for (cell in overlays) {
-        val host = base.filter { it.overlaps(cell) }.minByOrNull { it.startMinute }
-        val hostLeft = host?.start ?: 0
-        val hostRight = hostLeft + (host?.width ?: PerMille)
-        val left = hostLeft + (hostRight - hostLeft) * OverlayInset / PerMille
-        val count = (overlays.filter { it.overlaps(cell) }.mapNotNull { subLanes[it.key] }.maxOrNull() ?: 0) + 1
-        val lane = subLanes.getValue(cell.key)
-        val width = (hostRight - left) / count
-        val start = left + lane * width
-        placed[cell.key] = cell.copy(
-            start = start,
-            width = if (lane == count - 1) hostRight - start else width,
-            raised = true,
-        )
-    }
-    return ordered.mapNotNull { placed[it.key] }
+    return sideBySide(ordered)
 }
 
 /** The first lane free for each cell's whole duration, in the given order. */
@@ -665,11 +661,11 @@ private fun sideBySide(ordered: List<GridCell>): List<GridCell> {
     }
 }
 
-/** How much later than a lesson it overlaps another one has to start to be laid over it. */
+/**
+ * How much later than a lesson already running another one has to start to replace it there;
+ * closer together they count as starting together.
+ */
 private const val StaggerMinutes = 15
-
-/** Where a lesson laid over an earlier one starts, per-mille of the earlier one's width. */
-private const val OverlayInset = 340
 
 /** What the lesson that happens keeps when a cancellation runs alongside it. */
 private const val ActiveShare = 750
@@ -758,30 +754,12 @@ private fun DayColumn(
                 // Finished lessons (earlier days, or today once their end has passed) step back so the
                 // rest of the day stands out — faded, still readable.
                 val past = dayNum < todayNum || (dayNum == todayNum && cell.endMinute <= minute)
-                val rim = colors.bg
                 Box(
                     modifier = Modifier
-                        .zIndex(if (cell.raised) 1f else 0f)
                         .width(cellWidth)
                         .height(h)
                         .offset(x = left, y = top)
                         .padding(vertical = 1.dp)
-                        // Laid over an earlier lesson: a rim of the page around it keeps the two apart.
-                        .then(
-                            if (cell.raised) {
-                                Modifier.drawBehind {
-                                    val r = 2.dp.toPx()
-                                    drawRoundRect(
-                                        color = rim,
-                                        topLeft = androidx.compose.ui.geometry.Offset(-r, -r),
-                                        size = androidx.compose.ui.geometry.Size(size.width + 2 * r, size.height + 2 * r),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx() + r),
-                                    )
-                                }
-                            } else {
-                                Modifier
-                            },
-                        )
                         .then(if (past) Modifier.pastLessonShade(isDark = colors.isDark) else Modifier),
                 ) {
                     TappableCell(slot = cell.slot, onTap = onTap) { m ->
@@ -967,6 +945,7 @@ private fun GridLessonCell(
     }
 
     val subjectText = entry.subjectName.ifEmpty { entry.note ?: "—" }
+    val cancelledLabel = dev.plattnericus.pokyh.core.i18n.strings().timetable.cancelled
     val narrow = width < RoomyCellWidth
     val padH = if (narrow) 2.dp else if (dense) 3.dp else 5.dp
 
@@ -999,7 +978,13 @@ private fun GridLessonCell(
             .background(tone.fill, CellShape)
             .then(
                 if (outline != null) Modifier.border(1.5.dp, outline, CellShape) else Modifier,
-            ),
+            )
+            // Said in full even where the cell is too narrow to show it (a replaced lesson's sliver).
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOf(subjectText, entry.teacherName, entry.roomName, if (cancelled) cancelledLabel else "")
+                    .filter { it.isNotEmpty() }
+                    .joinToString(", ")
+            },
     ) {
         if (width < TextMinCellWidth) return@Box
         // Side by side with another lesson the subject is set a size smaller, so more of it shows.

@@ -24,8 +24,15 @@ import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** File-scoped DataStore delegate — one instance per process, matches iOS' `UserDefaults.standard`. */
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "pokyh_prefs")
+/**
+ * File-scoped DataStore delegate — one instance per process, matches iOS' `UserDefaults.standard`.
+ * A file that can't be read any more starts over empty: without that, every read throws and the
+ * app waits on its splash screen for ever. The passwords live elsewhere (SecureCredentialStore).
+ */
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "pokyh_prefs",
+    corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { androidx.datastore.preferences.core.emptyPreferences() },
+)
 
 /**
  * Typisierter Wrapper um Jetpack DataStore — Android-Pendant zu den `UserDefaults`-Zugriffen in

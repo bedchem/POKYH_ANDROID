@@ -80,7 +80,9 @@ fun PokyhApp(appState: AppState) {
     // Signed in at the end of the intro: its own "Sieht gut aus!" with the mascot and confetti
     // in place of the plain tick.
     var showIntroSuccess by remember { mutableStateOf(false) }
+    val stageContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(phase) {
+        dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(stageContext, phase.toString().lowercase())
         if (phase == AppState.Phase.Authed && previousPhase != AppState.Phase.Authed) {
             val intro = dev.plattnericus.pokyh.ui.login.IntroCelebration.pending.value
             dev.plattnericus.pokyh.ui.login.IntroCelebration.pending.value = false

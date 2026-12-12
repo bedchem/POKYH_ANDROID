@@ -284,6 +284,10 @@ private class Screen(val w: Float, val h: Float, val top: Float, val bottom: Flo
 @Composable
 private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appState: AppState) {
     val context = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, "recap")
+        onDispose { dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, "authed") }
+    }
     val reduced = rememberReducedMotion()
     val scope = rememberCoroutineScope()
     val lang by I18n.lang.collectAsStateWithLifecycle()

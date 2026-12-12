@@ -58,6 +58,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(this, "window")
         // A changed phone language recreates the activity: follow it (unless one was chosen).
         I18n.refresh()
         // Started by tapping a notification: its screen opens once the app is unlocked.

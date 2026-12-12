@@ -35,7 +35,8 @@ class UsageReporter @Inject constructor(
     private val backendClient: BackendClient,
     private val appState: AppState,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // A failure in work started here is logged, never the end of the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
 
     private var visitId: String? = null
     private var visitUid: String? = null

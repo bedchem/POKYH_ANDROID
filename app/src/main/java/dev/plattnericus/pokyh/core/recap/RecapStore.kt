@@ -59,7 +59,8 @@ class RecapStore @Inject constructor(
 
     data class Progress(val done: Int, val total: Int)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // An error in work started here (the school type, the figures) is logged, not the end of the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     private var started = false
@@ -107,14 +108,22 @@ class RecapStore @Inject constructor(
     }
 
     // Opens by itself once nothing else is on screen for a moment (the web's SETTLE_MS, then quiet).
+    // Once per recap on this phone, noted on disk before it opens: the server only learns that it
+    // was shown a moment later, and a phone that crashes while drawing the story would otherwise
+    // open it again at every start and never get past it. The header button still opens it.
     private suspend fun maybeAutoOpen() {
         val due = _state.value.recaps?.firstOrNull { it.openedAt == null } ?: return
         if (due.id in autoTried || _state.value.open != null) return
+        val noted = "${appState.session.value?.username.orEmpty().lowercase()}:${due.id}"
+        if (autoPrefs.getBoolean(noted, false)) return
         delay(2200)
         if (appState.phase.value != AppState.Phase.Authed || appState.busy.value) return
         autoTried.add(due.id)
+        autoPrefs.edit().putBoolean(noted, true).commit()
         open(due.id)
     }
+
+    private val autoPrefs get() = context.getSharedPreferences("pokyh_recap_auto", Context.MODE_PRIVATE)
 
     fun open(id: String) = _state.update { it.copy(open = id) }
 

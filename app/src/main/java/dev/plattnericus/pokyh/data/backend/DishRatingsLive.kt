@@ -37,7 +37,8 @@ class DishRatingsLive @Inject constructor(
     backendClient: BackendClient,
     sseClient: SseClient,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // A failure in work started here is logged, never the end of the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
 
     val updates: SharedFlow<Pair<String, DishRatingsData>> = appState.session
         .map { it?.apiToken }

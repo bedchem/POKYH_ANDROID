@@ -60,7 +60,8 @@ class Outbox @Inject constructor(
     private val appState: AppState,
     private val networkMonitor: NetworkMonitor,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // A failure in work started here is logged, never the end of the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
     private val mutex = Mutex()
     private val serializer = ListSerializer(OutboxItem.serializer())
 

@@ -56,7 +56,8 @@ class BellStore @Inject constructor(
         val now: Long = System.currentTimeMillis(),
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // A failure in work started here is logged, never the end of the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
     private val prefs = context.getSharedPreferences("pokyh_bell", Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(State())

@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.HiltAndroidApp
+import dev.plattnericus.pokyh.core.diagnostics.CrashLog
 import dev.plattnericus.pokyh.core.notifications.NotificationSyncWorker
 import dev.plattnericus.pokyh.core.notifications.PokyhNotifications
 import dev.plattnericus.pokyh.core.update.LegacyFlutterCleanup
@@ -36,31 +37,43 @@ class PokyhApplication : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        // Before the content providers and Hilt: a crash in either is written down as well.
+        CrashLog.install(base)
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // Before anything else can fail: a crash is written down for the next start to offer.
-        dev.plattnericus.pokyh.core.diagnostics.CrashLog.install(this)
+        // How the last run ended, if it died where the crash handler can't see (native code).
+        CrashLog.recordLastExit(this)
+        CrashLog.stage(this, "app")
+        // Everything below is a convenience the app can start without. Some phones' system
+        // services throw where others don't; one of them failing must not keep it from opening.
         // The language first: notification channels and the first texts already speak it.
-        dev.plattnericus.pokyh.core.i18n.I18n.init(this)
-        dev.plattnericus.pokyh.core.util.GradeEntryOrder.init(this)
+        CrashLog.optional("language") { dev.plattnericus.pokyh.core.i18n.I18n.init(this) }
+        CrashLog.optional("grade order") { dev.plattnericus.pokyh.core.util.GradeEntryOrder.init(this) }
         // Leftovers of the Flutter app this version replaced (off the main thread: file I/O).
-        Thread { LegacyFlutterCleanup.runIfNeeded(this) }.start()
-        pokyhNotifications.ensureChannel()
+        Thread { CrashLog.optional("cleanup") { LegacyFlutterCleanup.runIfNeeded(this) } }.start()
+        CrashLog.optional("notification channel") { pokyhNotifications.ensureChannel() }
         // Queued Todos/Erinnerungen go out as soon as there is a connection — app-wide, not per screen.
-        outbox.start()
+        CrashLog.optional("outbox") { outbox.start() }
 
         // The manifest's WorkManagerInitializer removal (see AndroidManifest.xml) means nothing
         // else initializes WorkManager — do it here, explicitly, with the Hilt-aware config, so
-        // NotificationSyncWorker's @AssistedInject constructor actually gets resolved.
-        WorkManager.initialize(this, workManagerConfiguration)
-
-        val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            NotificationSyncWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request,
-        )
+        // NotificationSyncWorker's @AssistedInject constructor actually gets resolved. Should
+        // anything have asked for it first, it already runs with this same configuration
+        // (Configuration.Provider) and initializing again would throw.
+        CrashLog.optional("work manager") {
+            if (!WorkManager.isInitialized()) WorkManager.initialize(this, workManagerConfiguration)
+            val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                NotificationSyncWorker.UNIQUE_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+        }
     }
 }

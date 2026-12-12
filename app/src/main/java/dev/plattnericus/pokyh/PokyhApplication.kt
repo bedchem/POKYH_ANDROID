@@ -44,10 +44,10 @@ class PokyhApplication : Application(), Configuration.Provider {
     }
 
     override fun onCreate() {
+        // Before Hilt builds anything: how the last run ended, if it died where the crash handler
+        // can't see (native code, or before the handler was there).
+        CrashLog.start(this)
         super.onCreate()
-        // How the last run ended, if it died where the crash handler can't see (native code).
-        CrashLog.recordLastExit(this)
-        CrashLog.stage(this, "app")
         // Everything below is a convenience the app can start without. Some phones' system
         // services throw where others don't; one of them failing must not keep it from opening.
         // The language first: notification channels and the first texts already speak it.

@@ -26,7 +26,8 @@ private val allowedAuthenticators: Int =
 /** Ob das Gerät den Entsperr-Prompt überhaupt anzeigen kann — eine Definition für UI und
  * ViewModel, damit nie die eine Stelle prüft, was die andere gar nicht anfordert. */
 fun biometricUnlockAvailable(context: Context): Boolean =
-    BiometricManager.from(context).canAuthenticate(allowedAuthenticators) == BiometricManager.BIOMETRIC_SUCCESS
+    // Some phones' biometric service throws instead of answering: then there is no prompt to offer.
+    runCatching { BiometricManager.from(context).canAuthenticate(allowedAuthenticators) == BiometricManager.BIOMETRIC_SUCCESS }.getOrDefault(false)
 
 /**
  * Dünner Wrapper um `androidx.biometric.BiometricPrompt` — Android-Pendant zu iOS' `Biometric`
@@ -45,6 +46,8 @@ class BiometricAuthenticator(private val activity: FragmentActivity) {
     fun authenticate(
         title: String,
         subtitle: String,
+        /** The prompt's own cancel button, where it needs one (no device code before Android 11). */
+        cancelLabel: String,
         onSuccess: () -> Unit,
         onError: (String) -> Unit,
         onFailed: () -> Unit,
@@ -57,11 +60,9 @@ class BiometricAuthenticator(private val activity: FragmentActivity) {
             .setSubtitle(subtitle)
             .setAllowedAuthenticators(allowedAuthenticators)
             .apply {
-                // Ohne Geräte-Code-Fallback verlangt PromptInfo einen eigenen Abbrechen-Button —
-                // sonst wirft `build()`.
-                if (allowedAuthenticators and DEVICE_CREDENTIAL == 0) setNegativeButtonText("Abbrechen")
+                // Without the device code PromptInfo needs its own cancel button, or `build()` throws.
+                if (allowedAuthenticators and DEVICE_CREDENTIAL == 0) setNegativeButtonText(cancelLabel)
             }
-            .build()
 
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -84,7 +85,14 @@ class BiometricAuthenticator(private val activity: FragmentActivity) {
             }
         }
 
-        val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
-        prompt.authenticate(promptInfo)
+        // The prompt opens right at start. Should a phone's biometric stack throw on the way (the
+        // prompt is a fragment on top of the system's own dialog), the lock screen shows the error
+        // and the way in with the password instead of the app closing at every start.
+        try {
+            BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback).authenticate(promptInfo.build())
+        } catch (e: RuntimeException) {
+            android.util.Log.e("POKYH", "Biometric prompt failed", e)
+            onError("")
+        }
     }
 }

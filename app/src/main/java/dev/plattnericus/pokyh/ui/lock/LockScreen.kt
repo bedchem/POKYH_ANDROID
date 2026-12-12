@@ -73,6 +73,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.centeredForm
 import dev.plattnericus.pokyh.ui.theme.fadeIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableLongStateOf
@@ -117,6 +118,7 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
     val biometricAvailable = viewModel.biometricAvailable && biometricAuthenticator != null
     val showFallback = problem != null || failures >= 3
     val t = strings().login
+    val cancelLabel = strings().common.cancel
     // The mascot greets whoever comes back, and answers a tap.
     var mascotEvent by remember { mutableStateOf<MascotEvent?>(null) }
     var taps by remember { mutableLongStateOf(0L) }
@@ -129,6 +131,7 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
             authenticator.authenticate(
                 title = t.lockTitle,
                 subtitle = t.lockSubtitle,
+                cancelLabel = cancelLabel,
                 onSuccess = {
                     promptOpen = false
                     problem = null
@@ -167,6 +170,9 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) {
         if (!appeared) {
             appeared = true
+            // After a crash its report comes first: were the prompt itself the crash, the report
+            // could otherwise never be sent. A tap on an account still unlocks right away.
+            dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.first { !it }
             attemptUnlock()
         }
     }

@@ -10,6 +10,9 @@ import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * What went wrong when POKYH last crashed, kept on the phone so the next start can offer to send
@@ -20,7 +23,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
  *
  * A Java error is written as it happens. A crash in native code (the graphics driver, the system)
  * never reaches that handler: the next start asks Android how the last process ended instead
- * ([recordLastExit]) and writes what it says, with the part of the app it was in ([stage]).
+ * ([start]) and writes what it says, with the part of the app it was in ([stage]).
  *
  * The release build is shrunk, so the stack shows short names; the build's mapping file
  * (kept per release) turns them back (`retrace`).
@@ -57,25 +60,43 @@ object CrashLog {
     }
 
     /**
-     * How the last process ended, when Android says it crashed in native code or stopped
-     * answering (API 30+). Call once on start, before [stage] is set again: the stored stage is
-     * still the last process's. A Java crash has written its own report already.
+     * At the very start of the process, before Hilt: notes how the last run ended if Android knows
+     * more than the crash handler could ([recordLastExit]), whether a report is waiting, and that
+     * the app is starting.
      */
-    fun recordLastExit(context: Context) {
+    fun start(context: Context) {
+        recordLastExit(context)
+        _waiting.value = read(context) != null
+        stage(context, "app")
+    }
+
+    /**
+     * How the last runs ended, as Android kept it (API 30+): a crash in native code, an app that
+     * stopped answering, or a Java crash before the handler was in place. Looks a few exits back,
+     * because the newest is often just the update that installed this version. Only exits not
+     * seen before and from the last two weeks; a report the handler wrote itself wins.
+     */
+    private fun recordLastExit(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         runCatching {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            // Still the last process's: [stage] is set again only after this.
             val lastStage = prefs.getString(KEY_STAGE, null) ?: "?"
+            val seen = prefs.getLong(KEY_EXIT_SEEN, 0L)
             val manager = context.getSystemService(ActivityManager::class.java) ?: return
-            val exit = manager.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return
-            if (exit.timestamp <= prefs.getLong(KEY_EXIT_SEEN, 0L)) return
-            prefs.edit().putLong(KEY_EXIT_SEEN, exit.timestamp).apply()
+            val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+            exits.maxOfOrNull { it.timestamp }?.let { newest ->
+                if (newest > seen) prefs.edit().putLong(KEY_EXIT_SEEN, newest).apply()
+            }
+            val since = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
+            val reported = setOf(ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_CRASH)
+            val exit = exits.firstOrNull { it.timestamp > seen && it.timestamp > since && it.reason in reported } ?: return
+            if (read(context) != null) return
             val kind = when (exit.reason) {
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
                 ApplicationExitInfo.REASON_ANR -> "not responding (ANR)"
-                else -> return
+                else -> "crash"
             }
-            if (read(context) != null) return
             val details = buildString {
                 appendLine("$kind · status ${exit.status} · ${exit.description.orEmpty()}")
                 appendLine("at ${java.time.Instant.ofEpochMilli(exit.timestamp)}")
@@ -84,9 +105,15 @@ object CrashLog {
                     exit.traceInputStream?.bufferedReader()?.use { appendLine(it.readText().take(8_000)) }
                 }
             }
-            File(context.filesDir, FILE).writeText(report("process", lastStage, details))
+            // The stored stage belongs to the newest exit only (the list is newest first).
+            File(context.filesDir, FILE).writeText(report("process", if (exit === exits.first()) lastStage else "?", details))
         }.onFailure { Log.w(TAG, "Reading the last exit failed", it) }
     }
+
+    private val _waiting = MutableStateFlow(false)
+
+    /** A report from an earlier run waits to be shared or closed ([dev.plattnericus.pokyh.ui.CrashReportDialog]). */
+    val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
 
     /**
      * For background work (syncing notifications, widgets, alarms, the update check): an error
@@ -111,6 +138,7 @@ object CrashLog {
 
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }
+        _waiting.value = false
     }
 
     private fun trace(error: Throwable) = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()

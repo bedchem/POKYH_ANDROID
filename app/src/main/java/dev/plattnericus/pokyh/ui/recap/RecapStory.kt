@@ -286,7 +286,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     val context = LocalContext.current
     androidx.compose.runtime.DisposableEffect(Unit) {
         dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, "recap")
-        onDispose { dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, "authed") }
+        onDispose { dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, appState.phase.value.toString().lowercase()) }
     }
     val reduced = rememberReducedMotion()
     val scope = rememberCoroutineScope()

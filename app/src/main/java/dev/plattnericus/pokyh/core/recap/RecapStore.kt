@@ -114,10 +114,13 @@ class RecapStore @Inject constructor(
     private suspend fun maybeAutoOpen() {
         val due = _state.value.recaps?.firstOrNull { it.openedAt == null } ?: return
         if (due.id in autoTried || _state.value.open != null) return
+        // Not over a crash report: tried again at the next refresh.
+        if (dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.value) return
         val noted = "${appState.session.value?.username.orEmpty().lowercase()}:${due.id}"
         if (autoPrefs.getBoolean(noted, false)) return
         delay(2200)
         if (appState.phase.value != AppState.Phase.Authed || appState.busy.value) return
+        if (dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.value) return
         autoTried.add(due.id)
         autoPrefs.edit().putBoolean(noted, true).commit()
         open(due.id)

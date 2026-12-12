@@ -65,8 +65,8 @@ internal object DonutLayout {
         val reach get() = tickGap + tickLength + labelGap
     }
 
-    /** The web's ring: radius 29 with a 16 wide stroke, so the outer edge is at 37. */
-    private const val STROKE_SHARE = 16.0 / 37.0
+    /** The ring's width as a share of its outer radius: slimmer than the web's 16 of 37, so the hole has room for the count it shows. */
+    private const val STROKE_SHARE = 0.32
 
     /**
      * [labelSize] measures a grade's number (width, height) in the font it is drawn in.

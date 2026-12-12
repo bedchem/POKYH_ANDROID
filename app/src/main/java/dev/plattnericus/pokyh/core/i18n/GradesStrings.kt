@@ -27,6 +27,10 @@ class GradesStrings(
     val distHint: String,
     /** TalkBack: one mark of the distribution and how often it came. */
     val distCount: (String, Int) -> String,
+    /** Under the number of marks in the ring's hole. */
+    val distTotal: (Int) -> String,
+    /** Under a tapped mark's count in the hole. */
+    val distGrade: (String) -> String,
     val mode: String,
     val median: String,
     val recentTitle: String,
@@ -125,6 +129,8 @@ val GradesDe = GradesStrings(
     distTimes = { "$it×" },
     distHint = "Tippe auf eine Note",
     distCount = { grade, n -> "Note $grade: $n-mal" },
+    distTotal = { if (it == 1) "Note" else "Noten" },
+    distGrade = { "Note $it" },
     mode = "Modus",
     median = "Median",
     recentTitle = "Kürzlich hinzugefügt",
@@ -225,6 +231,8 @@ val GradesIt = GradesStrings(
     distTimes = { "$it×" },
     distHint = "Tocca un voto",
     distCount = { grade, n -> "Voto $grade: $n ${if (n == 1) "volta" else "volte"}" },
+    distTotal = { if (it == 1) "voto" else "voti" },
+    distGrade = { "Voto $it" },
     mode = "Moda",
     median = "Mediana",
     recentTitle = "Aggiunti di recente",
@@ -325,6 +333,8 @@ val GradesEn = GradesStrings(
     distTimes = { "$it×" },
     distHint = "Tap a grade",
     distCount = { grade, n -> "Grade $grade: $n ${if (n == 1) "time" else "times"}" },
+    distTotal = { if (it == 1) "grade" else "grades" },
+    distGrade = { "Grade $it" },
     mode = "Mode",
     median = "Median",
     recentTitle = "Recently added",

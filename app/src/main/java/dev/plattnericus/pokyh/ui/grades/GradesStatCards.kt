@@ -76,7 +76,7 @@ import androidx.compose.foundation.layout.width
  * The four dashboard cards from the web app's Noten page, rebuilt for the phone.
  *
  * The *diagrams* are 1:1: the sparkline and the donut are drawn from the same geometry the web
- * SVG uses ([SparkGeometry], [DonutGeometry]), scaled to the card. What changes is the styling —
+ * SVG uses ([SparkGeometry], [DonutLayout] for the ring), scaled to the card. What changes is the styling —
  * the app's own [PokyhCard] surface, type scale, and the softer [distributionColor] palette
  * instead of the web's saturated iOS system colors — and the layout, which stacks into a single
  * column plus a 2-up row instead of the web's four-across grid.
@@ -440,25 +440,18 @@ private fun RatioBar(passRate: Double, hasGrades: Boolean, modifier: Modifier = 
 
 // ── 3. Notenverteilung ──────────────────────────────────────────────────────
 
-/** The donut (`.donut-wrap`, 110 × 110 on the web), Modus and Median under it. */
+/** The donut with every mark named around it, Modus and Median under it. */
 @Composable
 internal fun DistributionStatCard(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
     val g = strings().grades
     GradeCard(modifier) {
         CardHeader(title = g.distTitle, subtitle = g.distSub, pill = { StatPill("σ ${Fmt.num(dashboard.sigma)}") })
-        // In a tile the ring takes the room between header and foot, without its leader labels
-        // (at that size they would be about 3sp) — the pushed tile. Tapping an arc still shows its count.
+        // The ring takes the room between header and foot, its numbers the width beside it.
         val tile = LocalStatCompact.current
-        Box(
-            modifier = if (tile) Modifier.fillMaxWidth().weight(1f).padding(top = PokyhSpacing.sm) else Modifier.fillMaxWidth().padding(top = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            DistributionDonut(
-                dashboard = dashboard,
-                showLabels = !tile,
-                modifier = if (tile) Modifier.fillMaxHeight().aspectRatio(1f) else Modifier.size(132.dp),
-            )
-        }
+        DistributionDonut(
+            dashboard = dashboard,
+            modifier = if (tile) Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp) else Modifier.fillMaxWidth().height(150.dp).padding(top = 4.dp),
+        )
         KpiFoot(
             left = { FootFact(g.mode, if (dashboard.hasGrades) "${dashboard.mode}" else "-") },
             right = { FootFact(g.median, if (dashboard.hasGrades) Fmt.num(dashboard.median) else "-") },
@@ -466,119 +459,114 @@ internal fun DistributionStatCard(dashboard: GradesDashboard, modifier: Modifier
     }
 }
 
+/**
+ * The web's donut: every arc with a leader line and its mark outside, the numbers at a size that
+ * reads in a tile and the ring as large as they let it be ([DonutLayout]). A tap on an arc or its
+ * number keeps it bright, names it if it was too narrow for a number and puts its count in the
+ * hole; tapping it again (or beside the ring) lets go.
+ */
 @Composable
-private fun DistributionDonut(
-    dashboard: GradesDashboard,
-    modifier: Modifier = Modifier,
-    showLabels: Boolean = true,
-) {
+private fun DistributionDonut(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
+    val g = strings().grades
     val measurer = rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val segments = dashboard.donutSegments
-    // The grade whose arc was tapped: it stays bright, the others fade, and its count sits in
-    // the hole of the ring — the web's hover, as a tap. Tapping it again (or beside the ring)
-    // lets go.
+    val arcs = remember(segments) { segments.map { DonutLayout.Arc(it.grade, it.count, it.startAngle.toDouble(), it.sweep.toDouble()) } }
     var selected by remember(segments) { mutableStateOf<Int?>(null) }
-    val hint = strings().grades.distHint
+    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
+    val labelStyle = TextStyle(fontFamily = PokyhFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+    val spacing = with(density) {
+        DonutLayout.Spacing(
+            tickGap = 1.5.dp.toPx().toDouble(),
+            tickLength = 4.5.dp.toPx().toDouble(),
+            labelGap = 2.dp.toPx().toDouble(),
+            between = 3.dp.toPx().toDouble(),
+            edge = 1.dp.toPx().toDouble(),
+        )
+    }
+    // The figures' own box: as wide as they are, as tall as a capital (figures are), plus a dp
+    // either way. The line's ascent and descent would only push the ring smaller.
+    val capHeight = with(density) { labelStyle.fontSize.toPx() * CAP_HEIGHT }
+    val pad = with(density) { 1.dp.toPx() }
+    val layout = remember(box, arcs, selected, density, labelStyle) {
+        DonutLayout.make(box.width.toDouble(), box.height.toDouble(), arcs, spacing, selected) { grade ->
+            val m = measurer.measure(grade.toString(), labelStyle)
+            m.size.width.toDouble() to (capHeight + 2 * pad).toDouble()
+        }
+    }
+    val slop = with(density) { 8.dp.toPx().toDouble() }
+    val description = segments.joinToString(", ") { g.distCount(it.grade.toString(), it.count) }
+
+    fun faded(grade: Int) = selected != null && selected != grade
+    fun fill(grade: Int) = distributionColor(grade).copy(alpha = if (faded(grade)) 0.35f else 1f)
+    // The arc's colour as text: a shade darker on the light card, where the yellow and the green
+    // would hardly read.
+    fun ink(grade: Int, fade: Boolean = faded(grade)): Color {
+        val base = distributionColor(grade)
+        val shade = if (colors.isDark) base else androidx.compose.ui.graphics.lerp(base, Color.Black, 0.32f)
+        return shade.copy(alpha = if (fade) 0.35f else 1f)
+    }
 
     Canvas(
         modifier = modifier
-            .semantics { contentDescription = hint }
-            .pointerInput(segments) {
+            .onSizeChanged { box = it }
+            .semantics {
+                contentDescription = if (segments.isEmpty()) g.distTitle else "${g.distTitle}: $description"
+            }
+            .pointerInput(layout, arcs) {
                 detectTapGestures { pos ->
-                    val scale = minOf(size.width, size.height) / DonutGeometry.VIEWPORT
-                    val dx = pos.x - DonutGeometry.CX * scale
-                    val dy = pos.y - DonutGeometry.CY * scale
-                    // The hit band is wider than the ring (the web's 24-unit hit stroke).
-                    val r = kotlin.math.hypot(dx, dy) / scale
-                    if (r < DonutGeometry.RADIUS - 14 || r > DonutGeometry.RADIUS + 14) {
-                        selected = null
-                        return@detectTapGestures
-                    }
-                    var a = kotlin.math.atan2(dy, dx)
-                    if (a < -kotlin.math.PI.toFloat() / 2) a += 2 * kotlin.math.PI.toFloat()
-                    val hit = segments.firstOrNull { a >= it.startAngle - 0.02f && a <= it.startAngle + it.sweep + 0.02f }
-                    selected = if (hit == null || hit.grade == selected) null else hit.grade
+                    val hit = DonutLayout.hit(pos.x.toDouble(), pos.y.toDouble(), layout, arcs, spacing, slop)
+                    selected = if (hit == null || hit == selected) null else hit
                 }
             },
     ) {
-        val scale = size.minDimension / DonutGeometry.VIEWPORT
-        fun p(xy: Pair<Float, Float>) = Offset(xy.first * scale, xy.second * scale)
-        val center = Offset(DonutGeometry.CX * scale, DonutGeometry.CY * scale)
-        val radius = DonutGeometry.RADIUS * scale
-        val stroke = DonutGeometry.STROKE * scale
-        fun alphaOf(grade: Int) = if (selected == null || selected == grade) 1f else 0.35f
-
+        val center = Offset(layout.centerX.toFloat(), layout.centerY.toFloat())
+        val radius = layout.radius.toFloat()
+        val stroke = layout.stroke.toFloat()
         if (segments.isEmpty()) {
-            // Empty state: the full ring in the inset tone, so the card keeps the donut's
-            // silhouette before any grade exists.
-            drawCircle(
-                color = colors.cardAlt,
-                radius = radius,
-                center = center,
-                style = Stroke(width = stroke),
-            )
+            // No grades yet: the full ring in the inset tone, so the card keeps its silhouette.
+            drawCircle(color = colors.cardAlt, radius = radius, center = center, style = Stroke(width = stroke))
             return@Canvas
         }
-
-        segments.forEach { seg ->
-            val color = distributionColor(seg.grade).copy(alpha = alphaOf(seg.grade))
+        for (arc in arcs) {
             drawArc(
-                color = color,
-                startAngle = Math.toDegrees(seg.startAngle.toDouble()).toFloat(),
-                sweepAngle = Math.toDegrees(seg.sweep.toDouble()).toFloat(),
+                color = fill(arc.grade),
+                startAngle = Math.toDegrees(arc.start).toFloat(),
+                sweepAngle = Math.toDegrees(arc.sweep).toFloat(),
                 useCenter = false,
                 topLeft = Offset(center.x - radius, center.y - radius),
                 size = Size(radius * 2, radius * 2),
                 style = Stroke(width = stroke, cap = StrokeCap.Butt),
             )
         }
-
-        // The tapped grade's count in the hole: "4×", in its colour.
-        segments.firstOrNull { it.grade == selected }?.let { seg ->
-            val layout = measurer.measure(
-                text = "${seg.count}×",
-                style = TextStyle(
-                    fontFamily = PokyhFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = maxOf(14f * scale, 13.dp.toPx()).toSp(),
-                    color = distributionColor(seg.grade),
-                ),
-            )
-            drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f))
-        }
-
-        // Leader line + grade number, only where the segment is wide enough to label.
-        if (!showLabels) return@Canvas
-        segments.filter { it.sweep >= DonutGeometry.LABEL_MIN_SWEEP }.forEach { seg ->
-            val color = distributionColor(seg.grade).copy(alpha = alphaOf(seg.grade))
+        for (label in layout.labels) {
             drawLine(
-                color = color.copy(alpha = 0.8f),
-                start = p(seg.tickStart),
-                end = p(seg.tickEnd),
-                strokeWidth = 1.2f * scale,
+                color = fill(label.grade).copy(alpha = fill(label.grade).alpha * 0.8f),
+                start = Offset(label.tickFromX.toFloat(), label.tickFromY.toFloat()),
+                end = Offset(label.tickToX.toFloat(), label.tickToY.toFloat()),
+                strokeWidth = 1.2.dp.toPx(),
             )
-            val layout = measurer.measure(
-                text = seg.grade.toString(),
-                style = TextStyle(
-                    fontFamily = PokyhFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    // `9f * scale` is a PIXEL size (scale converts the web's 110-unit viewBox to
-                    // this canvas). `.sp` would re-apply the display density on top of it, which
-                    // made the labels ~2.6x too big and collide around the top of the ring —
-                    // `.toSp()` converts px to sp instead.
-                    fontSize = (9f * scale).toSp(),
-                    color = color,
-                ),
+            val text = measurer.measure(label.grade.toString(), labelStyle.copy(color = ink(label.grade)))
+            // Set on its baseline, so the figures sit in the middle of their box.
+            val baseline = label.box.centerY.toFloat() + capHeight / 2
+            drawText(text, topLeft = Offset(label.box.centerX.toFloat() - text.size.width / 2f, baseline - text.firstBaseline))
+        }
+        // The tapped mark's count in the hole: "4×", in its colour, never wider than the hole.
+        arcs.firstOrNull { it.grade == selected }?.let { arc ->
+            val size = minOf(14.sp.toPx(), layout.inner.toFloat() * 0.62f)
+            val text = measurer.measure(
+                g.distTimes(arc.count),
+                TextStyle(fontFamily = PokyhFontFamily, fontWeight = FontWeight.Bold, fontSize = size.toSp(), color = ink(arc.grade, fade = false)),
             )
-            val at = p(seg.labelPos)
-            drawText(
-                textLayoutResult = layout,
-                topLeft = Offset(at.x - layout.size.width / 2f, at.y - layout.size.height / 2f),
-            )
+            drawText(text, topLeft = Offset(center.x - text.size.width / 2f, center.y - text.size.height / 2f))
         }
     }
 }
+
+/** Plus Jakarta Sans' capital (and figure) height, as a share of the font size (OS/2 capHeight 745 of 1000). */
+private const val CAP_HEIGHT = 0.745f
 
 // ── 4. Kürzlich hinzugefügt ─────────────────────────────────────────────────
 

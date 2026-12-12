@@ -6,10 +6,8 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.sqrt
 import dev.plattnericus.pokyh.core.i18n.I18n
 import kotlinx.datetime.LocalDate
@@ -60,30 +58,15 @@ internal data class SparkPoint(val x: Float, val y: Float, val avg: Double, val 
 internal data class RecentGradeItem(val id: Long, val subject: String, val numeric: Double, val date: Int)
 
 /**
- * One donut arc, pre-computed in the web's 110x110 viewBox: centre (55,55), radius 29, stroke
- * 16, and a 0.035rad gap between segments. [tickStart]/[tickEnd]/[labelPos] are the leader line
- * and number that sit outside the ring.
+ * One donut arc: best mark first, clockwise from the top, with the web's 0.035rad gap between
+ * arcs. Where it and its number land in a box is [DonutLayout]'s job.
  */
 internal data class DonutSegment(
     val grade: Int,
     val count: Int,
     val startAngle: Float,
     val sweep: Float,
-    val tickStart: Pair<Float, Float>,
-    val tickEnd: Pair<Float, Float>,
-    val labelPos: Pair<Float, Float>,
 )
-
-internal object DonutGeometry {
-    const val VIEWPORT = 110f
-    const val CX = 55f
-    const val CY = 55f
-    const val RADIUS = 29f
-    const val STROKE = 16f
-
-    /** Segments narrower than this don't get a leader line and label — they'd collide. */
-    const val LABEL_MIN_SWEEP = 0.18f
-}
 
 internal object SparkGeometry {
     const val WIDTH = 200f
@@ -243,35 +226,18 @@ internal fun gradeBucket(value: Double): Int = kotlin.math.floor(value + 0.5).to
 private fun buildDonutSegments(distribution: List<Int>, total: Int, lowest: Int, higherIsBetter: Boolean): List<DonutSegment> {
     if (total == 0) return emptyList()
     val gap = 0.035f
-    val outerEdge = DonutGeometry.RADIUS + DonutGeometry.STROKE / 2 + 1
-    val tickEndR = DonutGeometry.RADIUS + DonutGeometry.STROKE / 2 + 7
-    val labelR = DonutGeometry.RADIUS + DonutGeometry.STROKE / 2 + 14
-
     val segments = mutableListOf<DonutSegment>()
     var startAngle = (-PI / 2).toFloat()
     val order = if (higherIsBetter) distribution.indices.reversed() else distribution.indices
     for (i in order) {
         val count = distribution[i]
         if (count == 0) continue
-        val grade = i + lowest
         val sweep = max(0.01f, (count.toFloat() / total) * (PI * 2).toFloat() - gap)
-        val midAngle = startAngle + sweep / 2
-        segments += DonutSegment(
-            grade = grade,
-            count = count,
-            startAngle = startAngle,
-            sweep = sweep,
-            tickStart = polar(outerEdge, midAngle),
-            tickEnd = polar(tickEndR, midAngle),
-            labelPos = polar(labelR, midAngle),
-        )
+        segments += DonutSegment(grade = i + lowest, count = count, startAngle = startAngle, sweep = sweep)
         startAngle += sweep + gap
     }
     return segments
 }
-
-private fun polar(radius: Float, angle: Float): Pair<Float, Float> =
-    (DonutGeometry.CX + radius * cos(angle)) to (DonutGeometry.CY + radius * sin(angle))
 
 /**
  * The four-tier grade band the web uses for coloring a value (`gradeClass` in `lib/grades.ts`):

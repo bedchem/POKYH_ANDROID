@@ -469,6 +469,9 @@ internal data class GridCell(
     val start: Int = 0,
     /** Width, per-mille of the column width. */
     val width: Int = PerMille,
+    /** The lesson's own times, when it is drawn over the whole lesson it replaces. */
+    val actualStart: Int? = null,
+    val actualEnd: Int? = null,
 ) {
     val isCancelled: Boolean get() = kind == SlotKind.CANCELLED || entry.isCancelled
 
@@ -561,17 +564,34 @@ private fun buildGridCells(slots: List<MergedSlot>): List<GridCell> {
 
 /**
  * A lesson that starts inside one already running replaces it, drawn the way WebUntis' stand-ins
- * are: the one that starts later leads the column and the earlier one goes beside it as replaced,
- * struck through ([resolveHorizontal]'s narrow lane), for its whole length. Lessons starting
- * together (within [StaggerMinutes]) stay side by side. iOS does the same.
+ * are: the earlier one goes into the narrow lane, struck through, for its whole length, and the
+ * stand-in leads beside it over the same stretch, so the two read as one replacement; its own
+ * times are written in it. Where several lessons start inside the same one, each keeps its own
+ * times. Lessons starting together (within [StaggerMinutes]) stay side by side. iOS does the same.
  */
 internal fun replaced(cells: List<GridCell>): List<GridCell> {
     val active = cells.filterNot { it.isCancelled }
-    return cells.map { cell ->
-        val replacedByLater = !cell.isCancelled && active.any {
+    val stretch = mutableMapOf<String, Pair<Int, Int>>()
+    val marked = cells.map { cell ->
+        val later = active.filter {
             it.key != cell.key && it.startMinute - cell.startMinute >= StaggerMinutes && it.startMinute < cell.endMinute
         }
-        if (replacedByLater) cell.copy(kind = SlotKind.CANCELLED) else cell
+        if (cell.isCancelled || later.isEmpty()) return@map cell
+        if (later.size == 1) {
+            val b = later.first()
+            val before = stretch[b.key]
+            stretch[b.key] = if (before != null) {
+                minOf(before.first, cell.startMinute) to maxOf(before.second, cell.endMinute)
+            } else {
+                cell.startMinute to maxOf(cell.endMinute, b.endMinute)
+            }
+        }
+        cell.copy(kind = SlotKind.CANCELLED)
+    }
+    return marked.map { cell ->
+        val span = stretch[cell.key] ?: return@map cell
+        if (span.first == cell.startMinute && span.second == cell.endMinute) return@map cell
+        cell.copy(startMinute = span.first, endMinute = span.second, actualStart = cell.startMinute, actualEnd = cell.endMinute)
     }
 }
 
@@ -754,6 +774,12 @@ private fun DayColumn(
                             width = cellWidth,
                             dense = sharing,
                             modifier = m,
+                            ownTime = ownTime(cell, strings().timetable),
+                            ownTimeSpoken = if (cell.actualStart != null && cell.actualEnd != null) {
+                                "${hhmm(cell.actualStart)}–${hhmm(cell.actualEnd)}"
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -912,6 +938,10 @@ private fun GridLessonCell(
     width: Dp,
     modifier: Modifier = Modifier,
     dense: Boolean = false,
+    /** The lesson's own times, written in it when it is drawn over a longer stretch. */
+    ownTime: String? = null,
+    /** The same in full, for TalkBack. */
+    ownTimeSpoken: String? = null,
 ) {
     val isDark = PokyhTheme.colors.isDark
     val cancelled = kind == SlotKind.CANCELLED || entry.isCancelled
@@ -942,11 +972,14 @@ private fun GridLessonCell(
      * the fix for a change that falls off the bottom is a cell tall enough to hold it, which
      * [PX_PER_MINUTE] now gives.
      */
+    // Drawn over the whole lesson it replaces: its own times come first.
     val secondaryLines = listOf(
+        (ownTime?.let { listOf(it to PartMark.Plain) } ?: emptyList()) to PokyhType.gridCellTime,
         fieldParts(entry.teacherName, entry.addedTeachers, entry.originalTeacher, dense) to PokyhType.gridCellTime,
         fieldParts(entry.roomName, entry.addedRooms, entry.originalRoom, dense) to PokyhType.gridCellRoom,
     ).filter { (parts, _) -> parts.isNotEmpty() }
     val roomForLines = when {
+        height > 60.dp -> 3
         height > 42.dp -> 2
         height > 28.dp -> 1
         else -> 0
@@ -965,7 +998,7 @@ private fun GridLessonCell(
             )
             // Said in full even where the cell is too narrow to show it (a replaced lesson's sliver).
             .semantics(mergeDescendants = true) {
-                contentDescription = listOf(subjectText, entry.teacherName, entry.roomName, if (cancelled) cancelledLabel else "")
+                contentDescription = listOf(subjectText, ownTimeSpoken.orEmpty(), entry.teacherName, entry.roomName, if (cancelled) cancelledLabel else "")
                     .filter { it.isNotEmpty() }
                     .joinToString(", ")
             },
@@ -1149,6 +1182,20 @@ private fun cellTone(entry: TimetableEntry, kind: SlotKind, isDark: Boolean): Su
 }
 
 private fun hhmm(totalMinutes: Int): String = "%02d:%02d".format(totalMinutes / 60, totalMinutes % 60)
+
+/**
+ * A stand-in drawn over the lesson it replaces says when it really is: only the end that differs
+ * from the box ("ab 15:55"), both where both do. Null for any other cell.
+ */
+private fun ownTime(cell: GridCell, t: dev.plattnericus.pokyh.core.i18n.TimetableStrings): String? {
+    val start = cell.actualStart ?: return null
+    val end = cell.actualEnd ?: return null
+    return when {
+        start != cell.startMinute && end == cell.endMinute -> t.fromTime(hhmm(start))
+        start == cell.startMinute && end != cell.endMinute -> t.untilTime(hhmm(end))
+        else -> "${hhmm(start)}–${hhmm(end)}"
+    }
+}
 
 /**
  * `SpecialDayCard`'s `config` table (TimetableView.swift), ported to a [SpecialDaySpec], with the

@@ -258,6 +258,7 @@ fun CommentSection(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val composer = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (title != null) {
@@ -363,6 +364,8 @@ fun CommentSection(
                             to?.let { t -> placedComments.firstOrNull { it.comment.id == t.id }?.let { unfolded = unfolded + it.root } }
                             draft = ""
                             replyTo = null
+                            // The keyboard goes, so the comment just written shows.
+                            focusManager.clearFocus()
                             onAdd(text, to?.id) { outcome ->
                                 sending = false
                                 if (outcome != CommentOutcome.Ok) {

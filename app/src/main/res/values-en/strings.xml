@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_next_lesson_label">POKYH – Next lesson</string>
+    <string name="widget_grades_label">POKYH – Grades</string>
+    <string name="widget_next_lesson_description">Next lesson – the current or next lesson at a glance.</string>
+    <string name="widget_grades_description">Grades – overall average and the latest grades.</string>
+</resources>

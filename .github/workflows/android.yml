@@ -30,7 +30,7 @@ defaults:
 
 env:
   # compileSdk in app/build.gradle.kts. API 37 is published under this name in the SDK repository.
-  ANDROID_PLATFORM: platforms;android-37.0
+  ANDROID_PLATFORM: platforms;android-37.2
   # The build doesn't set buildToolsVersion, so AGP 9.1 uses its default, 36.0.0.
   # apksigner and aapt2 for the checks below come from the same package.
   ANDROID_BUILD_TOOLS: "36.0.0"

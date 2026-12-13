@@ -69,7 +69,10 @@ if (distribution != "github" && distribution != "play") {
 
 android {
     namespace = "dev.plattnericus.pokyh"
-    compileSdk = 37
+    // 37.2: Compose 1.13 and Coil 3.7 need at least 37.1. targetSdk stays the major version.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         // The Flutter app's ID rather than the namespace: this app installs as an update over

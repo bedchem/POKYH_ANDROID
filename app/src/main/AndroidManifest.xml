@@ -96,7 +96,7 @@
         <receiver
             android:name=".core.widgets.NextLessonWidgetReceiver"
             android:exported="false"
-            android:label="POKYH – Nächste Stunde">
+            android:label="@string/widget_next_lesson_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -108,7 +108,7 @@
         <receiver
             android:name=".core.widgets.GradesWidgetReceiver"
             android:exported="false"
-            android:label="POKYH – Noten">
+            android:label="@string/widget_grades_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

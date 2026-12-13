@@ -143,12 +143,21 @@ private fun HomeActionButton(text: String, icon: androidx.compose.ui.graphics.ve
             .background(fill)
             .pressHighlight(interaction, PokyhShapes.pill)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-        Text(text, style = PokyhType.callout.semibold(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Half a phone's width is too narrow for "Nachricht schreiben" at full size: it steps
+        // down a little rather than ending in "…".
+        dev.plattnericus.pokyh.ui.components.PokyhFittedText(
+            text,
+            style = PokyhType.callout.semibold(),
+            color = ink,
+            maxLines = 1,
+            minScale = 0.72f,
+            modifier = Modifier.weight(1f, fill = false),
+        )
     }
 }
 

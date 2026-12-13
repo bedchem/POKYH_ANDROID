@@ -345,13 +345,6 @@ enum class MessageFolder(val rawValue: String) {
     Inbox("inbox"), Sent("sent"), Drafts("drafts");
 
     val id: String get() = rawValue
-
-    val label: String
-        get() = when (this) {
-            Inbox -> "Posteingang"
-            Sent -> "Gesendet"
-            Drafts -> "Entwürfe"
-        }
 }
 
 // ── Cafeteria ────────────────────────────────────────────────────────────

@@ -2,6 +2,10 @@ package dev.plattnericus.pokyh.core.i18n
 
 /** Nachrichten: the folders, a message, writing one. */
 class MessagesStrings(
+    /** The folder tabs: inbox, sent, drafts. */
+    val folderInbox: String,
+    val folderSent: String,
+    val folderDrafts: String,
     val markAllRead: String,
     val compose: String,
     val emptyTitle: String,
@@ -113,6 +117,9 @@ class MessagesStrings(
 )
 
 val MessagesDe = MessagesStrings(
+    folderInbox = "Posteingang",
+    folderSent = "Gesendet",
+    folderDrafts = "Entwürfe",
     markAllRead = "Alle als gelesen",
     compose = "Mitteilung verfassen",
     emptyTitle = "Keine Nachrichten",
@@ -220,6 +227,9 @@ val MessagesDe = MessagesStrings(
 )
 
 val MessagesIt = MessagesStrings(
+    folderInbox = "In arrivo",
+    folderSent = "Inviati",
+    folderDrafts = "Bozze",
     markAllRead = "Segna tutti come letti",
     compose = "Scrivi un messaggio",
     emptyTitle = "Nessun messaggio",
@@ -327,6 +337,9 @@ val MessagesIt = MessagesStrings(
 )
 
 val MessagesEn = MessagesStrings(
+    folderInbox = "Inbox",
+    folderSent = "Sent",
+    folderDrafts = "Drafts",
     markAllRead = "Mark all as read",
     compose = "Write a message",
     emptyTitle = "No messages",

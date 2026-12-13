@@ -130,11 +130,18 @@ fun MessagesScreen(
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             if (viewModel.folders.size > 1) {
+                val texts = strings().messages
                 PokyhSegmentedControl(
                     options = viewModel.folders,
                     selected = ui.folder,
                     onSelect = viewModel::selectFolder,
-                    label = { it.label },
+                    label = {
+                        when (it) {
+                            MessageFolder.Inbox -> texts.folderInbox
+                            MessageFolder.Sent -> texts.folderSent
+                            MessageFolder.Drafts -> texts.folderDrafts
+                        }
+                    },
                     modifier = Modifier
                         .padding(horizontal = PokyhSpacing.screenH)
                         .padding(bottom = PokyhSpacing.md),

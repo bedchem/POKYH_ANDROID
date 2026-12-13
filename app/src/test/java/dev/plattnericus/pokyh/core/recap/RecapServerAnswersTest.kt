@@ -61,9 +61,7 @@ class RecapServerAnswersTest {
         assertEquals(1, type.types["ace"])
         val counted = RecapStoryModel.typeShares(type, RecapStoryModel.StatusId.Ace)
         assertTrue(counted.shares.isNotEmpty())
-        val toCount = json.decodeFromString<BackendClient.RecapToCountList>(answer("to-count")).recaps
-        assertEquals(1, toCount.size)
-        assertTrue(toCount.first().sections.contains("school"))
+        // to-count.json: GET /recaps/to-count is only kept for older app versions; this app doesn't ask it.
         val totals = json.decodeFromString<BackendClient.PublicTotals>(answer("totals"))
         assertTrue(totals.users >= 0 && totals.schools >= 0)
     }

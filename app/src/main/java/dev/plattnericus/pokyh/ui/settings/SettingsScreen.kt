@@ -248,6 +248,7 @@ fun SettingsScreen(
             item(key = "notifications") {
                 SettingsGroup(title = t.notifications, modifier = Modifier.padding(top = SettingsGroupGap).fadeIn(40)) {
                     PushItem()
+                    BackgroundItem()
                 }
             }
 
@@ -280,7 +281,7 @@ fun SettingsScreen(
                     SettingsItem(title = t.version, inline = true) {
                         Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = PokyhType.body.copy(fontSize = 15.sp, fontFamily = FontFamily.Monospace), color = PokyhTheme.colors.textSecondary)
                     }
-                    SettingsItem(
+                    if (BuildConfig.IN_APP_UPDATES) SettingsItem(
                         title = t.checkUpdates,
                         hint = when (updateCheck) {
                             AppUpdater.ManualCheck.UpToDate -> t.upToDate
@@ -556,6 +557,35 @@ private fun PushItem() {
                 if (needsAsking && !blocked) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openSettings()
             })
         }
+    }
+}
+
+/**
+ * "Im Hintergrund laufen": shown while the phone's battery optimization may stop POKYH, which on
+ * Honor (MagicOS), Huawei, Xiaomi and Samsung delays reminders and push until the app is opened.
+ * Opens the app's own system page, where battery and app-launch settings live on every brand;
+ * no REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, which Google Play restricts.
+ */
+@Composable
+private fun BackgroundItem() {
+    val t = strings().settings
+    val context = LocalContext.current
+    val power = remember { context.getSystemService(android.os.PowerManager::class.java) }
+    fun unrestricted() = runCatching { power?.isIgnoringBatteryOptimizations(context.packageName) ?: true }.getOrDefault(true)
+    var free by remember { mutableStateOf(unrestricted()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        free = unrestricted()
+        onPauseOrDispose { }
+    }
+    if (free) return
+    SettingsItem(title = t.background, hint = t.backgroundHint) {
+        WebButton(t.backgroundButton, variant = WebButtonVariant.Quiet, onClick = {
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                )
+            }
+        })
     }
 }
 

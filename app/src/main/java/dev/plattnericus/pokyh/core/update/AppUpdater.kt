@@ -100,7 +100,7 @@ class AppUpdater @Inject constructor(
      * release APK can't update, so they skip it.
      */
     fun checkOnLaunch() {
-        if (launchChecked || BuildConfig.DEBUG) return
+        if (launchChecked || BuildConfig.DEBUG || !BuildConfig.IN_APP_UPDATES) return
         launchChecked = true
         scope.launch {
             if (prefsStore.updateSnoozedUntil.first() > System.currentTimeMillis()) return@launch
@@ -111,6 +111,7 @@ class AppUpdater @Inject constructor(
 
     /** "Nach Updates suchen" — ignores "Morgen" and reports its outcome. */
     fun checkNow() {
+        if (!BuildConfig.IN_APP_UPDATES) return // a Play build: the store updates it
         if (_manualCheck.value == ManualCheck.Checking) return
         if (_state.value != State.Idle) return // a dialog for this is already on screen
         scope.launch {

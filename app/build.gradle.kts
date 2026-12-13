@@ -58,6 +58,15 @@ if (!Regex("""[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+""").matches(updateRepo)) {
     throw GradleException("POKYH_UPDATE_REPO must be owner/name, got \"$updateRepo\".")
 }
 
+// Where the release goes: "github" (default; the in-app updater installs new releases) or "play"
+// (Google Play updates it: no updater and no REQUEST_INSTALL_PACKAGES, which Play only allows
+// for apps whose core purpose is installing apps). Build the Play bundle with
+// POKYH_STORE=play gradlew :app:bundleRelease.
+val distribution = setting("POKYH_STORE", "github")
+if (distribution != "github" && distribution != "play") {
+    throw GradleException("POKYH_STORE must be github or play, got \"$distribution\".")
+}
+
 android {
     namespace = "dev.plattnericus.pokyh"
     compileSdk = 37
@@ -78,6 +87,8 @@ android {
         buildConfigField("String", "UNTIS_SCHOOL", "\"lbs-brixen\"")
         // GitHub repo whose latest release the in-app updater checks (core/update/AppUpdater).
         buildConfigField("String", "UPDATE_REPO", stringField(updateRepo))
+        // GitHub builds update themselves from UPDATE_REPO; a Play build leaves that to the store.
+        buildConfigField("boolean", "IN_APP_UPDATES", (distribution == "github").toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -107,6 +118,11 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = true
         }
+    }
+
+    // The Play build's release manifest drops the install permission the updater needs.
+    if (distribution == "play") {
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     }
 
     compileOptions {

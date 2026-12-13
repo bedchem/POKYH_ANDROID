@@ -40,6 +40,14 @@ POKYH needs Android 8.0 or newer. Once installed, the app finds new versions on 
 1. Copy `local.properties.example` to `local.properties` and fill in the POKYH API keys.
 2. Run `./gradlew installDebug`, or open the project in Android Studio.
 
+Gradle runs on JDK 21 (`gradle/gradle-daemon-jvm.properties`). Any installed JDK 21 is found on
+its own, and if there is none, Gradle downloads one, so there is no JDK path to set.
+
+For Google Play, build the bundle with `POKYH_STORE=play ./gradlew :app:bundleRelease`. That build
+has no in-app updater and no install permission, both of which Play doesn't allow. Play only
+accepts a bundle signed with an upload key, not the debug key (`POKYH_KEYSTORE_*` in
+`local.properties`).
+
 ## CI and releases
 
 Everything runs in `.github/workflows/android.yml`.

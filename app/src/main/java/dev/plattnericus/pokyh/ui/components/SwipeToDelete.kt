@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -55,7 +56,7 @@ fun SwipeToDeleteBackground(
 private fun DeleteIcon() {
     Icon(
         imageVector = PokyhIcons.delete,
-        contentDescription = "Löschen",
+        contentDescription = null,
         tint = Brand.onAccent,
         modifier = Modifier.size(20.dp),
     )
@@ -64,7 +65,7 @@ private fun DeleteIcon() {
 @Composable
 private fun DeleteLabel() {
     Text(
-        text = "Löschen",
+        text = strings().common.delete,
         style = PokyhType.caption,
         color = Brand.onAccent,
         modifier = Modifier.padding(horizontal = PokyhSpacing.sm),

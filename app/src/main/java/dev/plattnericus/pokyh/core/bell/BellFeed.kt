@@ -15,7 +15,7 @@ import java.time.ZoneId
 object BellFeed {
     private const val DAY = 86_400_000L
 
-    /** How far back the feed reaches. */
+    /** How far back the feed reaches; an open to-do stays until it is ticked off. */
     const val FEED_DAYS = 14L
     /** To-dos and reminders join the feed this long before they are due. */
     const val SOON_MS = DAY
@@ -148,9 +148,11 @@ object BellFeed {
                 recent += Item("rem:${r.id}", Source.Reminders, Kind.Reminder, r.createdAt, title = r.title, sub = r.by, target = BellTarget.Reminders)
             }
         }
+        // An open to-do stays however long it is overdue (not only FEED_DAYS): it leaves the bell
+        // when it is ticked off, deleted or cleared away, as on the web and iOS.
         for (t in input.todos.orEmpty()) {
             val due = t.dueAt ?: continue
-            if (t.done || due < since || due > now + SOON_MS) continue
+            if (t.done || due > now + SOON_MS) continue
             current += Item("todo:${t.id}:$due", Source.Todos, Kind.Todo, due, title = t.title, target = BellTarget.Todos, overdue = due < now)
         }
         input.streak?.let { streak ->

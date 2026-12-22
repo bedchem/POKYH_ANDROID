@@ -67,6 +67,7 @@ import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.Lang
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.update.AppUpdater
+import dev.plattnericus.pokyh.data.network.Config
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.components.DonePill
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
@@ -106,13 +107,7 @@ import dev.plattnericus.pokyh.ui.theme.fadeIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val LEGAL_BASE_URL = "https://pokyh.com/legal?view="
-private const val IMPRESSUM_URL = "${LEGAL_BASE_URL}impressum"
-private const val PRIVACY_URL = "${LEGAL_BASE_URL}datenschutz"
-private const val FAQ_URL = "https://pokyh.com/faq"
-private const val WEBSITE_URL = "https://pokyh.com"
 private const val SOURCE_URL = "https://github.com/bedchem/POKYH_ANDROID"
-private const val SUPPORT_EMAIL = "contact@pokyh.com"
 
 /** The support page ("POKYH unterstützen"), as the web's NEXT_PUBLIC_SUPPORT_URL default. */
 private const val SUPPORT_URL = "https://buymeacoffee.com/plattnericus"
@@ -240,7 +235,7 @@ fun SettingsScreen(
                     }
                     // A teacher has no POKYH account, so there is nothing to delete on the server.
                     if (session?.apiToken != null && backendStatus !is BackendStatus.NotStudent) {
-                        DeleteAccountItem(viewModel.appState, onDeleted = onNavigateBack, onOpenWebsite = { open(WEBSITE_URL) })
+                        DeleteAccountItem(viewModel.appState, onDeleted = onNavigateBack, onOpenWebsite = { open(Config.Site.url) })
                     }
                 }
             }
@@ -248,12 +243,15 @@ fun SettingsScreen(
             item(key = "notifications") {
                 SettingsGroup(title = t.notifications, modifier = Modifier.padding(top = SettingsGroupGap).fadeIn(40)) {
                     PushItem()
+                    NotificationKindItems()
+                    LessonNoticeItem()
+                    BackgroundCheckItems()
                     BackgroundItem()
                 }
             }
 
             if (session?.apiToken != null) item(key = "privacy") {
-                PrivacyGroup(viewModel.appState, Modifier.padding(top = SettingsGroupGap).fadeIn(50), onPolicy = { open(PRIVACY_URL) })
+                PrivacyGroup(viewModel.appState, Modifier.padding(top = SettingsGroupGap).fadeIn(50), onPolicy = { open(Config.Site.privacy) })
             }
 
             item(key = "storage") {
@@ -295,9 +293,9 @@ fun SettingsScreen(
                             WebButton(ta.checkButton, onClick = viewModel::checkForUpdates, variant = WebButtonVariant.Quiet, icon = PokyhIcons.download, loading = updateCheck == AppUpdater.ManualCheck.Checking)
                         }
                     }
-                    SettingsLinkItem(title = ta.legal, onClick = { open(IMPRESSUM_URL) }, external = true)
-                    SettingsLinkItem(title = ta.faq, onClick = { open(FAQ_URL) }, external = true)
-                    SettingsLinkItem(title = t.contactSupport, onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL"))) } }, external = true)
+                    SettingsLinkItem(title = ta.legal, onClick = { open(Config.Site.imprint) }, external = true)
+                    SettingsLinkItem(title = ta.faq, onClick = { open(Config.Site.faq) }, external = true)
+                    SettingsLinkItem(title = t.contactSupport, onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Config.supportEmail}"))) } }, external = true)
                     SettingsLinkItem(title = ta.source, onClick = { open(SOURCE_URL) }, external = true)
                     if (session != null) {
                         LogoutItem(onLogout = { viewModel.logoutCurrentAccount(onDone = onNavigateBack) })
@@ -549,7 +547,10 @@ private fun PushItem() {
     }
     SettingsItem(title = ta.push, hint = if (!enabled && blocked) ta.pushBlocked else ta.pushOff) {
         if (enabled) {
-            DonePill(ta.pushOn)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DonePill(ta.pushOn)
+                NotificationTestButton()
+            }
         } else {
             WebButton(ta.pushEnable, variant = WebButtonVariant.Tone, onClick = {
                 val needsAsking = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -663,7 +664,7 @@ private fun PrivacyGroup(appState: AppState, modifier: Modifier = Modifier, onPo
         loaded = true
     }
     SettingsGroup(title = t.privacySection, modifier = modifier) {
-        SettingsItem(title = t.usage, hint = t.usageHint, alert = if (error) t.saveError else null) {
+        SettingsItem(title = t.usage, hint = strings().consent.stats, alert = if (error) t.saveError else null) {
             if (!loaded) {
                 SkeletonBlock(height = 30.dp, width = 50.dp, shape = CircleShape)
             } else {

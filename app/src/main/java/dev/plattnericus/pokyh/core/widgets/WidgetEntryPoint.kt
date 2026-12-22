@@ -11,4 +11,5 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
     fun widgetDataBridge(): WidgetDataBridge
+    fun outbox(): dev.plattnericus.pokyh.data.sync.Outbox
 }

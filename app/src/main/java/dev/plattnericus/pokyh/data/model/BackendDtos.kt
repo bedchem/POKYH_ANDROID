@@ -271,7 +271,15 @@ data class ApiPopup(
     val startsAt: String? = null,
     val endsAt: String? = null,
     val slotMs: Long? = null,
+    /** The same by language, for the popups the server writes itself; [title] and [html] are then all in one. */
+    val texts: Map<String, ApiPopupText>? = null,
+    /** Written by the server while something is wrong: it goes by itself once that is over. */
+    val automatic: Boolean = false,
 )
+
+/** What a popup says in one language. */
+@Serializable
+data class ApiPopupText(val title: String, val html: String)
 
 @Serializable
 data class ApiPopupsResponse(val popups: List<ApiPopup> = emptyList())
@@ -346,3 +354,26 @@ data class ApiAccountActivity(
     val pages: List<ApiActivityPage> = emptyList(),
     val created: ApiActivityCreated = ApiActivityCreated(),
 )
+
+/** What others did with the account's own posts (`GET /users/me/social`). */
+@Serializable
+data class ApiSocialItem(
+    /** Stable; that of hearts changes with their count, so more hearts are new again. */
+    val key: String,
+    /** "comment", "reply" or "likes". */
+    val kind: String,
+    val commentId: String,
+    val reminderId: String? = null,
+    val dishId: String? = null,
+    val title: String = "",
+    val author: String? = null,
+    val preview: String = "",
+    val count: Int = 1,
+)
+
+@Serializable
+data class ApiSocialFeed(val items: List<ApiSocialItem> = emptyList())
+
+/** `GET`/`PUT /users/me/notifications`: the kinds by name, and whether the account wants them. */
+@Serializable
+data class ApiNotifyChoices(val kinds: Map<String, Boolean> = emptyMap())

@@ -426,7 +426,10 @@ private fun HomeSectionContent(
             modifier = modifier,
         )
 
-        HomeSection.Mensa -> MensaBlock(
+        HomeSection.Mensa -> if (viewModel.mensaMissing.collectAsStateWithLifecycle().value) dev.plattnericus.pokyh.ui.mensa.MissingMensaCard(
+            onOpen = viewModel::selectMensaTab,
+            modifier = modifier,
+        ) else MensaBlock(
             loading = state.loadingMensa,
             week = state.mensaWeek,
             ratings = state.dishRatings,

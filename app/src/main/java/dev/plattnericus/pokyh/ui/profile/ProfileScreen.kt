@@ -85,7 +85,6 @@ import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.ui.theme.popIn
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 
-private const val WEBSITE_URL = "https://pokyh.com"
 
 /**
  * Profil, as the web's (app/[lang]/(app)/profile): who you are (the picture, the name large, the
@@ -186,7 +185,7 @@ fun ProfileScreen(
                         backendStatus = backendStatus,
                         onOpenConnectionStatus = onConnectionStatus,
                         onOpenSettings = onOpenSettings,
-                        onOpenWebsite = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WEBSITE_URL))) } },
+                        onOpenWebsite = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dev.plattnericus.pokyh.data.network.Config.Site.url))) } },
                         onLogout = { viewModel.logoutCurrentAccount(onDone = onNavigateUp) },
                         modifier = Modifier.padding(top = SettingsGroupGap).fadeIn(delayMillis = 100),
                     )
@@ -435,7 +434,8 @@ private fun AccountRow(
     val t = strings().profile
     val colors = PokyhTheme.colors
     val dark = colors.isDark
-    val secondary = if (!account.nickname.isNullOrEmpty()) "${account.username} · ${account.displayName}" else account.displayName
+    val line = account.subtitle(parent = t.parent)
+    val secondary = if (!account.nickname.isNullOrEmpty()) "${account.username} · $line" else line
     val source = remember { MutableInteractionSource() }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
 

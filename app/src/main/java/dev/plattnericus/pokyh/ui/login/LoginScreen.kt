@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.login
 
+import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import androidx.compose.foundation.layout.defaultMinSize
@@ -74,9 +75,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxHeight
 
-private const val PRIVACY_URL = "https://pokyh.com/legal/datenschutz"
-private const val IMPRINT_URL = "https://pokyh.com/legal/impressum"
-private const val TERMS_URL = "https://pokyh.com/legal/nutzungsbedingungen"
 
 /**
  * Anmeldung. `isAdditional` mirrors the sheet-presented "Konto hinzufügen" / "Mit Passwort
@@ -125,6 +123,7 @@ private fun LoginForm(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val prefillUsername by viewModel.prefillUsername.collectAsStateWithLifecycle()
+    val prompt by viewModel.passwordPrompt.collectAsStateWithLifecycle()
 
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -257,9 +256,15 @@ private fun LoginForm(
                         )
                     }
                     Column(Modifier.fillMaxWidth()) {
-                        Text(t.signIn, style = PokyhType.display.copy(fontSize = 44.sp, lineHeight = 44.sp), color = PokyhTheme.colors.textPrimary)
+                        Text(if (prompt == null) t.signIn else t.promptTitle, style = PokyhType.display.copy(fontSize = 44.sp, lineHeight = 44.sp), color = PokyhTheme.colors.textPrimary)
                         Spacer(Modifier.height(8.dp))
-                        Text(t.subtitle, style = PokyhType.callout, color = PokyhTheme.colors.textTertiary)
+                        val reason = when (prompt?.reason) {
+                            AppState.PromptReason.WrongPassword -> t.promptWrong
+                            AppState.PromptReason.WrongKey -> t.promptWrongKey
+                            AppState.PromptReason.SignedOutElsewhere -> t.promptSignedOut
+                            AppState.PromptReason.Missing, null -> null
+                        }
+                        Text(reason ?: t.subtitle, style = PokyhType.callout, color = if (reason == null) PokyhTheme.colors.textTertiary else PokyhTheme.colors.textSecondary)
                     }
                 }
 
@@ -412,7 +417,7 @@ private fun LoginForm(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(t.ageShort, style = PokyhType.caption, color = PokyhTheme.colors.textTertiary)
-                    listOf(t.privacyLink to PRIVACY_URL, t.imprint to IMPRINT_URL, t.terms to TERMS_URL).forEach { (label, url) ->
+                    listOf(t.privacyLink to dev.plattnericus.pokyh.data.network.Config.Site.privacy, t.imprint to dev.plattnericus.pokyh.data.network.Config.Site.imprint, t.terms to dev.plattnericus.pokyh.data.network.Config.Site.terms).forEach { (label, url) ->
                         Text(
                             label,
                             style = PokyhType.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),

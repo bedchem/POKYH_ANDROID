@@ -31,13 +31,18 @@ object SharedLink {
         NotificationRoute.open(route)
     }
 
+    /** The comment a tapped notification is about. */
+    fun show(comment: String) {
+        _comment.value = comment.takeIf(ID::matches)
+    }
+
     /** The thread showed the comment. */
     fun consumed(id: String) {
         _comment.compareAndSet(id, null)
     }
 
     private fun routeOf(uri: Uri): String? {
-        if (uri.scheme != "https" || uri.host?.lowercase() != "www.pokyh.com") return null
+        if (uri.scheme != "https" || uri.host?.lowercase()?.removePrefix("www.") != dev.plattnericus.pokyh.data.network.Config.Site.host) return null
         val path = uri.pathSegments
         return when {
             path.size == 4 && path[1] in setOf("canteen", "mensa") && path[2] == "dish" && ID.matches(path[3]) -> PokyhDestinations.dishDetail(path[3])

@@ -4,4 +4,19 @@
     <string name="widget_grades_label">POKYH – Grades</string>
     <string name="widget_next_lesson_description">Next lesson – the current or next lesson at a glance.</string>
     <string name="widget_grades_description">Grades – overall average and the latest grades.</string>
+    <string name="widget_today_label">POKYH – Today</string>
+    <string name="widget_today_description">Today – the lessons still to come.</string>
+    <string name="widget_messages_label">POKYH – Messages</string>
+    <string name="widget_messages_description">Messages – the latest and how many are unread.</string>
+    <string name="widget_todos_label">POKYH – To-dos</string>
+    <string name="widget_todos_description">To-dos – what is open, to tick off.</string>
+    <string name="widget_mensa_label">POKYH – Cafeteria</string>
+    <string name="widget_mensa_description">Cafeteria – the next menu.</string>
+    <string name="widget_overview_label">POKYH – Overview</string>
+    <string name="widget_overview_description">Overview – next lesson, average, messages and to-dos.</string>
+    <string name="tile_timetable">Timetable</string>
+    <string name="tile_grades">Grades</string>
+    <string name="tile_messages">Messages</string>
+    <string name="tile_mensa">Cafeteria</string>
+    <string name="tile_scan">Scan QR code</string>
 </resources>

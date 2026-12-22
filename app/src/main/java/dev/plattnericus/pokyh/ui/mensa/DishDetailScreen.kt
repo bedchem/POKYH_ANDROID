@@ -243,9 +243,9 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
                 isAdmin = ui.isAdmin,
                 loading = ui.commentsLoading,
                 canWrite = ui.canInteract,
-                reportWhere = "https://pokyh.com/canteen/" + dish.id,
+                reportWhere = dev.plattnericus.pokyh.data.network.Config.Site.dish(dish.id),
                 shareText = dish.name,
-                shareUrl = "https://www.pokyh.com/" + strings().lang.code + "/canteen/dish/" + android.net.Uri.encode(dish.id) + "/",
+                shareUrl = dev.plattnericus.pokyh.data.network.Config.Site.dish(dish.id),
                 tones = SiteTones.all(colors.isDark),
             )
         }

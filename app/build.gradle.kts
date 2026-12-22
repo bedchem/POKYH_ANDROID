@@ -52,6 +52,12 @@ val backendUrl = setting("POKYH_BACKEND_URL", "https://api.pokyh.com").trimEnd('
 if (!backendUrl.startsWith("https://") && !backendUrl.startsWith("http://")) {
     throw GradleException("POKYH_BACKEND_URL must start with https:// or http://, got \"$backendUrl\".")
 }
+// The website the app links to (legal pages, shared comments) and whose links it opens.
+val siteUrl = setting("POKYH_SITE_URL", "https://www.pokyh.com").trimEnd('/')
+if (!siteUrl.startsWith("https://")) {
+    throw GradleException("POKYH_SITE_URL must start with https://, got \"$siteUrl\".")
+}
+val supportEmail = setting("POKYH_SUPPORT_EMAIL", "contact@pokyh.com")
 // A typo here doesn't fail anywhere visible: the updater reads GitHub's 404 as "no release".
 val updateRepo = setting("POKYH_UPDATE_REPO", "bedchem/POKYH_ANDROID")
 if (!Regex("""[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+""").matches(updateRepo)) {
@@ -86,6 +92,11 @@ android {
         buildConfigField("String", "BACKEND_API_KEY", secret("POKYH_API_KEY"))
         buildConfigField("String", "BACKEND_SERVER_KEY", secret("POKYH_SERVER_KEY"))
         buildConfigField("String", "BACKEND_BASE_URL", stringField(backendUrl))
+        buildConfigField("String", "SITE_URL", stringField(siteUrl))
+        buildConfigField("String", "SUPPORT_EMAIL", stringField(supportEmail))
+        // The hosts whose links open the app (AndroidManifest.xml).
+        manifestPlaceholders["siteHost"] = siteUrl.removePrefix("https://").substringBefore('/')
+        manifestPlaceholders["backendHost"] = backendUrl.substringAfter("://").substringBefore('/').substringBefore(':')
         buildConfigField("String", "UNTIS_BASE_URL", "\"https://lbs-brixen.webuntis.com/WebUntis\"")
         buildConfigField("String", "UNTIS_SCHOOL", "\"lbs-brixen\"")
         // GitHub repo whose latest release the in-app updater checks (core/update/AppUpdater).
@@ -191,6 +202,7 @@ dependencies {
     implementation(libs.work.runtime.ktx)
     // "Am Computer anmelden": scanning the website's QR code.
     implementation(libs.zxing.android.embedded)
+    implementation(libs.tink.android)
 
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)

@@ -147,6 +147,7 @@ class MensaViewModel @Inject constructor(
     private val backendClient: BackendClient,
     private val dishRatingsLive: DishRatingsLive,
     private val imagePrefetcher: dev.plattnericus.pokyh.core.images.ImagePrefetcher,
+    private val widgets: dev.plattnericus.pokyh.core.widgets.WidgetDataBridge,
 ) : ViewModel() {
 
     /** The days with every dish's comments as many as they are now. */
@@ -216,6 +217,14 @@ class MensaViewModel @Inject constructor(
                 }
             }
         }
+        // The school got a menu while the page asking for one was open.
+        viewModelScope.launch {
+            var before = mensaAvailable.value
+            mensaAvailable.collect { now ->
+                if (before == false && now == true && _ui.value.groups.isEmpty()) load()
+                before = now
+            }
+        }
         // A vote cast on the detail page (or taken back) shows here the moment it happens.
         viewModelScope.launch {
             backendClient.ratingUpdates.collect { updates ->
@@ -246,6 +255,7 @@ class MensaViewModel @Inject constructor(
             runCatching { backendClient.dishes() }
                 .onSuccess { dishes ->
                     _ui.update { it.copy(loading = false, error = null, groups = counted(MensaSchedule.days(dishes))) }
+                    appState.session.value?.let { widgets.publishMenu(dishes, it.username) }
                     preload(_ui.value.groups)
                     loadRatings(dishes.map { it.id })
                 }

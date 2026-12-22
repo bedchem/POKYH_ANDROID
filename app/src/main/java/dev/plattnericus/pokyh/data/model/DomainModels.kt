@@ -119,8 +119,13 @@ data class SavedAccount(
     var imageUrl: String? = null, // profile image URL (WebUntis) for the account list
     /** The WebUntis school it signs in at; null: the default one. */
     var school: School? = null,
+    /** A guardian's account; null for one saved before this was kept, until its stored copy says so. */
+    val isParent: Boolean? = null,
 ) {
     val id: String get() = username
+
+    /** The line under the account in the lists: the class for a pupil, the role for a guardian. */
+    fun subtitle(parent: String): String = if (isParent == true) parent else displayName
 
     /** Primary display name: nickname if present, otherwise username. */
     val title: String

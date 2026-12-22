@@ -1,0 +1,882 @@
+{
+ "v": 1,
+ "cases": [
+  {
+   "input": "Hallo Team!",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Hallo Team!"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Hallo Team!"
+  },
+  {
+   "input": "**fett** und *kursiv* und _auch kursiv_ und __auch fett__",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "bold",
+        "children": [
+         {
+          "t": "text",
+          "text": "fett"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " und "
+       },
+       {
+        "t": "italic",
+        "children": [
+         {
+          "t": "text",
+          "text": "kursiv"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " und "
+       },
+       {
+        "t": "italic",
+        "children": [
+         {
+          "t": "text",
+          "text": "auch kursiv"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " und "
+       },
+       {
+        "t": "bold",
+        "children": [
+         {
+          "t": "text",
+          "text": "auch fett"
+         }
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "fett und kursiv und auch kursiv und auch fett"
+  },
+  {
+   "input": "~~durch~~ und `code mit *sternen*`",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "strike",
+        "children": [
+         {
+          "t": "text",
+          "text": "durch"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " und "
+       },
+       {
+        "t": "code",
+        "text": "code mit *sternen*"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "durch und code mit *sternen*"
+  },
+  {
+   "input": "**fett mit *kursiv* drin**",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "bold",
+        "children": [
+         {
+          "t": "text",
+          "text": "fett mit "
+         },
+         {
+          "t": "italic",
+          "children": [
+           {
+            "t": "text",
+            "text": "kursiv"
+           }
+          ]
+         },
+         {
+          "t": "text",
+          "text": " drin"
+         }
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "fett mit kursiv drin"
+  },
+  {
+   "input": "snake_case_name bleibt so",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "snake_case_name bleibt so"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "snake_case_name bleibt so"
+  },
+  {
+   "input": "2*3*4 = 24 und 5 * 6",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "2*3*4 = 24 und 5 * 6"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "2*3*4 = 24 und 5 * 6"
+  },
+  {
+   "input": "* nicht kursiv weil Leerzeichen *",
+   "blocks": [
+    {
+     "kind": "bullets",
+     "items": [
+      [
+       {
+        "t": "text",
+        "text": "nicht kursiv weil Leerzeichen *"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "• nicht kursiv weil Leerzeichen *"
+  },
+  {
+   "input": "Link: [Speiseplan](https://gemeinde.example/mensa) ok",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Link: "
+       },
+       {
+        "t": "link",
+        "href": "https://gemeinde.example/mensa",
+        "children": [
+         {
+          "t": "text",
+          "text": "Speiseplan"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " ok"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Link: Speiseplan ok"
+  },
+  {
+   "input": "Gefährlich: [klick](javascript:alert(1)) bleibt Text",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Gefährlich: [klick](javascript:alert(1)) bleibt Text"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Gefährlich: [klick](javascript:alert(1)) bleibt Text"
+  },
+  {
+   "input": "Siehe https://gemeinde.example/plan.pdf, danke.",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Siehe "
+       },
+       {
+        "t": "link",
+        "href": "https://gemeinde.example/plan.pdf",
+        "children": [
+         {
+          "t": "text",
+          "text": "https://gemeinde.example/plan.pdf"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": ", danke."
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Siehe https://gemeinde.example/plan.pdf, danke."
+  },
+  {
+   "input": "Auch www.gemeinde.example/mensa geht",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Auch "
+       },
+       {
+        "t": "link",
+        "href": "https://www.gemeinde.example/mensa",
+        "children": [
+         {
+          "t": "text",
+          "text": "www.gemeinde.example/mensa"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " geht"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Auch www.gemeinde.example/mensa geht"
+  },
+  {
+   "input": "(https://example.com/a_(b))",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "("
+       },
+       {
+        "t": "link",
+        "href": "https://example.com/a_(b)",
+        "children": [
+         {
+          "t": "text",
+          "text": "https://example.com/a_(b)"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": ")"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "(https://example.com/a_(b))"
+  },
+  {
+   "input": "Mail: [schreib uns](mailto:mensa@example.com)",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Mail: "
+       },
+       {
+        "t": "link",
+        "href": "mailto:mensa@example.com",
+        "children": [
+         {
+          "t": "text",
+          "text": "schreib uns"
+         }
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Mail: schreib uns"
+  },
+  {
+   "input": "\\*kein kursiv\\* und \\`kein code\\`",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "*kein kursiv* und `kein code`"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "*kein kursiv* und `kein code`"
+  },
+  {
+   "input": "- Montag: Pasta\n- Dienstag: **Reis**\n* Mittwoch: Suppe",
+   "blocks": [
+    {
+     "kind": "bullets",
+     "items": [
+      [
+       {
+        "t": "text",
+        "text": "Montag: Pasta"
+       }
+      ],
+      [
+       {
+        "t": "text",
+        "text": "Dienstag: "
+       },
+       {
+        "t": "bold",
+        "children": [
+         {
+          "t": "text",
+          "text": "Reis"
+         }
+        ]
+       }
+      ],
+      [
+       {
+        "t": "text",
+        "text": "Mittwoch: Suppe"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "• Montag: Pasta\n• Dienstag: Reis\n• Mittwoch: Suppe"
+  },
+  {
+   "input": "1. erstens\n2. zweitens\n3) drittens",
+   "blocks": [
+    {
+     "kind": "numbers",
+     "start": 1,
+     "items": [
+      [
+       {
+        "t": "text",
+        "text": "erstens"
+       }
+      ],
+      [
+       {
+        "t": "text",
+        "text": "zweitens"
+       }
+      ],
+      [
+       {
+        "t": "text",
+        "text": "drittens"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "1. erstens\n2. zweitens\n3. drittens"
+  },
+  {
+   "input": "> Der Plan hängt am Eingang\n> jeden Montag",
+   "blocks": [
+    {
+     "kind": "quote",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Der Plan hängt am Eingang"
+       }
+      ],
+      [
+       {
+        "t": "text",
+        "text": "jeden Montag"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Der Plan hängt am Eingang\njeden Montag"
+  },
+  {
+   "input": "Zeile eins\nZeile zwei\n\nNeuer Absatz",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Zeile eins"
+       }
+      ],
+      [
+       {
+        "t": "text",
+        "text": "Zeile zwei"
+       }
+      ]
+     ]
+    },
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Neuer Absatz"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Zeile eins\nZeile zwei\nNeuer Absatz"
+  },
+  {
+   "input": "```\nconst x = **nicht fett**;\n```",
+   "blocks": [
+    {
+     "kind": "code",
+     "text": "const x = **nicht fett**;"
+    }
+   ],
+   "plain": "const x = **nicht fett**;"
+  },
+  {
+   "input": "```\nkein Ende",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "```"
+       }
+      ],
+      [
+       {
+        "t": "text",
+        "text": "kein Ende"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "```\nkein Ende"
+  },
+  {
+   "input": "<script>alert(1)</script> & <b>nicht</b>",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "<script>alert(1)</script> & <b>nicht</b>"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "<script>alert(1)</script> & <b>nicht</b>"
+  },
+  {
+   "input": "**nicht zu",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "**nicht zu"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "**nicht zu"
+  },
+  {
+   "input": "Emoji 🍝 **fett 🍕** ok",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Emoji 🍝 "
+       },
+       {
+        "t": "bold",
+        "children": [
+         {
+          "t": "text",
+          "text": "fett 🍕"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " ok"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Emoji 🍝 fett 🍕 ok"
+  },
+  {
+   "input": "Text\n- Punkt\nText danach",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Text"
+       }
+      ]
+     ]
+    },
+    {
+     "kind": "bullets",
+     "items": [
+      [
+       {
+        "t": "text",
+        "text": "Punkt"
+       }
+      ]
+     ]
+    },
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Text danach"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Text\n• Punkt\nText danach"
+  },
+  {
+   "input": "  - eingerückt\n10. zehn",
+   "blocks": [
+    {
+     "kind": "bullets",
+     "items": [
+      [
+       {
+        "t": "text",
+        "text": "eingerückt"
+       }
+      ]
+     ]
+    },
+    {
+     "kind": "numbers",
+     "start": 10,
+     "items": [
+      [
+       {
+        "t": "text",
+        "text": "zehn"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "• eingerückt\n10. zehn"
+  },
+  {
+   "input": "*kursiv* am Anfang",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "italic",
+        "children": [
+         {
+          "t": "text",
+          "text": "kursiv"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " am Anfang"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "kursiv am Anfang"
+  },
+  {
+   "input": "**Montag:** Pasta",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "bold",
+        "children": [
+         {
+          "t": "text",
+          "text": "Montag:"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " Pasta"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Montag: Pasta"
+  },
+  {
+   "input": "Ein ~einzelnes~ Zeichen",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Ein ~einzelnes~ Zeichen"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Ein ~einzelnes~ Zeichen"
+  },
+  {
+   "input": "`offener code",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "`offener code"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "`offener code"
+  },
+  {
+   "input": "https:// allein",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "https:// allein"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "https:// allein"
+  },
+  {
+   "input": "[Text](https://a.example) und **fett**",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "link",
+        "href": "https://a.example",
+        "children": [
+         {
+          "t": "text",
+          "text": "Text"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " und "
+       },
+       {
+        "t": "bold",
+        "children": [
+         {
+          "t": "text",
+          "text": "fett"
+         }
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Text und fett"
+  },
+  {
+   "input": "a *b **c** d* e",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "a "
+       },
+       {
+        "t": "italic",
+        "children": [
+         {
+          "t": "text",
+          "text": "b "
+         },
+         {
+          "t": "bold",
+          "children": [
+           {
+            "t": "text",
+            "text": "c"
+           }
+          ]
+         },
+         {
+          "t": "text",
+          "text": " d"
+         }
+        ]
+       },
+       {
+        "t": "text",
+        "text": " e"
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "a b c d e"
+  },
+  {
+   "input": "Preis 3,50 € *ca.*",
+   "blocks": [
+    {
+     "kind": "para",
+     "lines": [
+      [
+       {
+        "t": "text",
+        "text": "Preis 3,50 € "
+       },
+       {
+        "t": "italic",
+        "children": [
+         {
+          "t": "text",
+          "text": "ca."
+         }
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "plain": "Preis 3,50 € ca."
+  }
+ ]
+}

@@ -39,6 +39,7 @@ class TodosViewModel @Inject constructor(
     private val sseClient: SseClient,
     private val offlineStore: OfflineStore,
     private val outbox: Outbox,
+    private val widgets: dev.plattnericus.pokyh.core.widgets.WidgetDataBridge,
 ) : ViewModel() {
 
     data class UiState(
@@ -119,6 +120,7 @@ class TodosViewModel @Inject constructor(
             .collect { list ->
                 _ui.update { it.copy(loading = false, error = null, todos = list.arranged(), offlineCopy = false) }
                 offlineStore.save(cacheKey(username), list, ListSerializer(ApiTodo.serializer()))
+                widgets.publishTodos(list, username)
             }
     }
 
@@ -128,6 +130,7 @@ class TodosViewModel @Inject constructor(
             .onSuccess { list ->
                 _ui.update { it.copy(loading = false, error = null, todos = list.arranged(), offlineCopy = false) }
                 offlineStore.save(cacheKey(username), list, ListSerializer(ApiTodo.serializer()))
+                widgets.publishTodos(list, username)
             }
             .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) } }
     }

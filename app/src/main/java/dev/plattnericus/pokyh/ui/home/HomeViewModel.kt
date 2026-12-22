@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -330,6 +331,10 @@ class HomeViewModel @Inject constructor(
 
     /** Mensa block tap — switches to the Mensa tab instead of pushing a route. */
     fun selectMensaTab() = appState.selectTab(AppTab.Mensa)
+
+    /** The school has no menu in the app, and the account can say where its canteen's is. */
+    val mensaMissing: StateFlow<Boolean> = combine(backendClient.mensaAvailable, appState.session) { available, s -> available == false && s?.apiToken != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** "Jetzt & gleich" / "Vertretungen" taps — straight to the Stundenplan tab. */
     fun selectTimetableTab() = appState.selectTab(AppTab.Timetable)

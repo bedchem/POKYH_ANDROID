@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -61,7 +60,11 @@ class SseClient @Inject constructor(
 
     /** What moderators decided about the account, on connect and whenever it changes. */
     fun sseAccount(token: String): Flow<dev.plattnericus.pokyh.data.model.ApiStanding> =
-        reconnecting { connect(Config.Routes.sseAccount, token) { json.decodeFromString(it) } }
+        reconnecting { connect(Config.Routes.sseAccount, token, event = "standing") { json.decodeFromString(it) } }
+
+    /** What happens in the chat about the account's Mensa request; ends with the connection. */
+    fun sseMensaChat(token: String): Flow<dev.plattnericus.pokyh.data.model.MensaChatEvent> =
+        connect(Config.Routes.sseAccount, token, event = "mensaChat") { json.decodeFromString(it) }
 
     /** Ratings of every dish, whenever anyone votes — web or app. */
     fun sseAllDishRatings(token: String): Flow<DishRatingEvent> =
@@ -91,20 +94,20 @@ class SseClient @Inject constructor(
     }
 
     /**
-     * Baut eine [EventSource]-Verbindung zu `Config.backendURL + path` auf. Header werden bei
-     * SSE-Verbindungen nicht zuverlässig übertragen, daher `apiKey`/`token` als Query-Parameter.
-     * Jedes benannte Event (`event: <name>`) wird mit [decode] geparst und emittiert; unbenannte
-     * Events (Heartbeat-Payload `{"type":"heartbeat"}`, ohne `event:`-Zeile) werden ignoriert.
+     * One connection to `Config.backendURL + path`. The named events (`event: <name>`) are read
+     * with [decode], only those named [event] where a stream carries several; unnamed ones are
+     * heartbeats. The token goes in the headers, not in the address, where logs would keep it.
      */
-    private fun <T> connect(path: String, token: String, decode: (String) -> T): Flow<T> = callbackFlow {
-        val url = (Config.backendURL + path).toHttpUrl().newBuilder()
-            .addQueryParameter("apiKey", BuildConfig.BACKEND_API_KEY)
-            .addQueryParameter("token", token)
+    private fun <T> connect(path: String, token: String, event: String? = null, decode: (String) -> T): Flow<T> = callbackFlow {
+        val request = Request.Builder()
+            .url(Config.backendURL + path)
+            .header("Accept", "text/event-stream")
+            .header("X-API-Key", BuildConfig.BACKEND_API_KEY)
+            .header("Authorization", "Bearer $token")
             .build()
-        val request = Request.Builder().url(url).header("Accept", "text/event-stream").build()
         val listener = object : EventSourceListener() {
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                if (type == null) return // unbenannt -> Heartbeat, ignorieren
+                if (type == null || (event != null && type != event)) return
                 val value = runCatching { decode(data) }.getOrNull() ?: return
                 trySend(value)
             }

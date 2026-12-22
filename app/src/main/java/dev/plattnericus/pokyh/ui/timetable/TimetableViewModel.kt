@@ -339,8 +339,8 @@ class TimetableViewModel @Inject constructor(
             // would overwrite a fresher snapshot with an older one just because this screen
             // happened to open offline.
             if (!result.stale && shownSource == null) {
-                // Current week of the default account → widget stays fresh (WidgetBridge.publish).
-                if (offset == 0 && appState.isDefaultAccountActive()) widgetDataBridge.publishTimetable(entries)
+                // The current week keeps the widgets fresh.
+                if (offset == 0) widgetDataBridge.publishTimetable(entries, session.username)
             }
         } catch (e: Exception) {
             if (e is AppError && e.isSessionExpired) {
@@ -592,7 +592,7 @@ private fun buildIcs(entries: List<TimetableEntry>, calendarName: String): Strin
     for (e in entries.sortedWith(compareBy({ it.date }, { it.startTime }))) {
         val summary = e.subjectName.ifEmpty { e.note ?: dev.plattnericus.pokyh.core.i18n.I18n.s.timetable.lesson }
         sb.append("BEGIN:VEVENT\r\n")
-        sb.append("UID:${e.id}-${e.date}-${e.startTime}@pokyh.com\r\n")
+        sb.append("UID:${e.id}-${e.date}-${e.startTime}@${dev.plattnericus.pokyh.data.network.Config.Site.host}\r\n")
         sb.append("DTSTART:${icsDateTime(e.date, e.startTime)}\r\n")
         sb.append("DTEND:${icsDateTime(e.date, e.endTime)}\r\n")
         sb.append("SUMMARY:${icsEscape(summary)}\r\n")

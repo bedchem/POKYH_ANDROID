@@ -235,7 +235,7 @@ private fun NoticeDialog(measure: ApiMeasure, step: Int, total: Int, onConfirm: 
                     color = colors.accentText,
                     modifier = Modifier
                         .padding(top = 14.dp)
-                        .clickable { runCatching { uriHandler.openUri(Config.termsURL) } }
+                        .clickable { runCatching { uriHandler.openUri(Config.Site.terms) } }
                         .padding(6.dp),
                 )
             }

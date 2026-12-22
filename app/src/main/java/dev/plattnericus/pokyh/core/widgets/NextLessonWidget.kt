@@ -6,8 +6,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.action.actionStartActivity
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.cornerRadius
@@ -27,8 +25,8 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dagger.hilt.android.EntryPointAccessors
-import dev.plattnericus.pokyh.MainActivity
 import dev.plattnericus.pokyh.core.util.Fmt
+import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.DarkPokyhColors
 import dev.plattnericus.pokyh.ui.theme.subjectColor
@@ -68,7 +66,7 @@ private fun NextLessonContent(snapshot: TimetableSnapshot) {
             .background(GlanceTheme.colors.background)
             .cornerRadius(20.dp)
             .padding(14.dp)
-            .clickable(actionStartActivity<MainActivity>()),
+            .opens(PokyhDestinations.TIMETABLE, snapshot.owner),
     ) {
         Text(
             dev.plattnericus.pokyh.core.i18n.I18n.s.system.widgetNext,
@@ -90,7 +88,7 @@ private fun NextLessonContent(snapshot: TimetableSnapshot) {
 }
 
 @Composable
-private fun LessonRow(lesson: LessonSnapshot, current: Boolean) {
+internal fun LessonRow(lesson: LessonSnapshot, current: Boolean) {
     // A widget renders outside the app's theme, so it can't read PokyhTheme.colors and has to
     // pick a fixed neutral for "cancelled" — DarkPokyhColors.textTertiary, which is legible on
     // both the light and dark widget backgrounds Glance may give us.

@@ -35,7 +35,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import kotlinx.coroutines.launch
 
-private const val PRIVACY_URL = "https://pokyh.com/legal?view=datenschutz"
 
 /**
  * The privacy notice as a banner at the top, where the offline notice sits — PrivacyNotice.swift's
@@ -100,7 +99,7 @@ private fun PrivacyNoticeBanner(notice: PrivacyNoticePrompt, onAcknowledge: susp
                     text = dev.plattnericus.pokyh.core.i18n.I18n.s.system.privacyRead,
                     style = PokyhType.footnote,
                     color = PokyhTheme.colors.accentText,
-                    modifier = Modifier.clickable { uriHandler.openUri(PRIVACY_URL) },
+                    modifier = Modifier.clickable { uriHandler.openUri(dev.plattnericus.pokyh.data.network.Config.Site.privacy) },
                 )
                 if (failed) {
                     Text(dev.plattnericus.pokyh.core.i18n.I18n.s.system.privacyFailed, style = PokyhType.footnote, color = Brand.danger)

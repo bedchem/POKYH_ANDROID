@@ -55,7 +55,8 @@ class PokyhApplication : Application(), Configuration.Provider {
         CrashLog.optional("grade order") { dev.plattnericus.pokyh.core.util.GradeEntryOrder.init(this) }
         // Leftovers of the Flutter app this version replaced (off the main thread: file I/O).
         Thread { CrashLog.optional("cleanup") { LegacyFlutterCleanup.runIfNeeded(this) } }.start()
-        CrashLog.optional("notification channel") { pokyhNotifications.ensureChannel() }
+        CrashLog.optional("notification channel") { pokyhNotifications.ensureChannels() }
+        CrashLog.optional("shortcuts") { dev.plattnericus.pokyh.core.shortcuts.AppShortcuts.follow(this) }
         // Queued Todos/Erinnerungen go out as soon as there is a connection — app-wide, not per screen.
         CrashLog.optional("outbox") { outbox.start() }
 

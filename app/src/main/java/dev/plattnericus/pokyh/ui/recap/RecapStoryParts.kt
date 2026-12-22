@@ -124,7 +124,7 @@ import kotlin.math.roundToInt
 // absence meter, a top five and the bar at a page's foot.
 
 /** The website, as the story names it on pictures and in shared text. */
-internal const val RECAP_SITE = "pokyh.com"
+internal val RECAP_SITE: String get() = dev.plattnericus.pokyh.data.network.Config.Site.host
 
 // ── The pages' colors (themes.ts) ───────────────────────────────────────────
 

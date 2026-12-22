@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The running lesson at the top of the lock screen (Android 16 and later). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- In-app updates from GitHub releases (core/update/AppUpdater). Android still asks the
@@ -56,7 +58,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="api.pokyh.com" android:pathPrefix="/l/" />
+                <data android:scheme="https" android:host="${backendHost}" android:pathPrefix="/l/" />
             </intent-filter>
             <!-- A shared comment's link on the website: its dish or reminder opens in the app
                  (core/notifications/SharedLink.kt). The website's /.well-known/assetlinks.json
@@ -66,15 +68,15 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/de/canteen/dish/" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/de/mensa/dish/" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/de/reminders" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/it/canteen/dish/" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/it/mensa/dish/" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/it/reminders" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/en/canteen/dish/" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/en/mensa/dish/" />
-                <data android:scheme="https" android:host="www.pokyh.com" android:pathPrefix="/en/reminders" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/de/canteen/dish/" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/de/mensa/dish/" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/de/reminders" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/it/canteen/dish/" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/it/mensa/dish/" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/it/reminders" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/en/canteen/dish/" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/en/mensa/dish/" />
+                <data android:scheme="https" android:host="${siteHost}" android:pathPrefix="/en/reminders" />
             </intent-filter>
             <!-- The QR code as it is today, "POKYH-LOGIN:<code>": camera apps read it as a link
                  of the scheme pokyh-login and offer to open it — with this, in POKYH. Android
@@ -116,6 +118,127 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/grades_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".core.widgets.TodayWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_today_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+
+        <receiver
+            android:name=".core.widgets.MessagesWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_messages_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_messages_info" />
+        </receiver>
+
+        <receiver
+            android:name=".core.widgets.TodosWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_todos_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_todos_info" />
+        </receiver>
+
+        <receiver
+            android:name=".core.widgets.MensaWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_mensa_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mensa_info" />
+        </receiver>
+
+        <receiver
+            android:name=".core.widgets.OverviewWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_overview_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_overview_info" />
+        </receiver>
+
+        <!-- A lesson started or ended: its notification moves on. -->
+        <receiver
+            android:name=".core.live.LessonNoticeReceiver"
+            android:exported="false" />
+
+        <!-- Quick settings: only the system can bind them. -->
+        <service
+            android:name=".core.shortcuts.TimetableTile"
+            android:exported="true"
+            android:icon="@drawable/ic_page_timetable"
+            android:label="@string/tile_timetable"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".core.shortcuts.GradesTile"
+            android:exported="true"
+            android:icon="@drawable/ic_page_grades"
+            android:label="@string/tile_grades"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".core.shortcuts.MessagesTile"
+            android:exported="true"
+            android:icon="@drawable/ic_page_messages"
+            android:label="@string/tile_messages"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".core.shortcuts.MensaTile"
+            android:exported="true"
+            android:icon="@drawable/ic_page_mensa"
+            android:label="@string/tile_mensa"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".core.shortcuts.ScanTile"
+            android:exported="true"
+            android:icon="@drawable/ic_page_scan"
+            android:label="@string/tile_scan"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Disables WorkManager's own on-demand default-config initializer so
              PokyhApplication.onCreate()'s explicit WorkManager.initialize(...) call (using the

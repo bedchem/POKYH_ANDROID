@@ -1,6 +1,7 @@
 package dev.plattnericus.pokyh.data.sync
 
 import dev.plattnericus.pokyh.core.status.NetworkMonitor
+import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.model.AppError
 import dev.plattnericus.pokyh.data.storage.DiskCache
@@ -38,7 +39,13 @@ data class OutboxItem(
     val createdAt: Long,
 ) {
     @Serializable
-    enum class Kind { Todo, Reminder }
+    enum class Kind {
+        Todo,
+        Reminder,
+
+        /** A to-do ticked off in the widget; [text] is its id. */
+        Tick,
+    }
 }
 
 /**
@@ -59,6 +66,7 @@ class Outbox @Inject constructor(
     private val backendClient: BackendClient,
     private val appState: AppState,
     private val networkMonitor: NetworkMonitor,
+    private val widgets: WidgetDataBridge,
 ) {
     // A failure in work started here is logged, never the end of the app.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
@@ -75,11 +83,30 @@ class Outbox @Inject constructor(
         if (started) return
         started = true
         scope.launch {
-            _pending.value = diskCache.read(KEY, serializer).orEmpty()
+            mutex.withLock { restore() }
             combine(appState.session, networkMonitor.online) { s, online -> Triple(s?.username, s?.apiToken, online) }
                 .distinctUntilChanged()
                 .collect { (_, token, online) -> if (token != null && online) flush() }
         }
+    }
+
+    private var restored = false
+
+    /** The stored queue, before anything is added to it: a widget can wake the app with a tick. */
+    private suspend fun restore() {
+        if (restored) return
+        _pending.value = diskCache.read(KEY, serializer).orEmpty()
+        restored = true
+    }
+
+    /** Stored before it returns: the process a widget woke may not live much longer. */
+    suspend fun tickTodo(username: String, id: String) {
+        val item = OutboxItem(UUID.randomUUID().toString(), username.trim().lowercase(), OutboxItem.Kind.Tick, "", id, null, System.currentTimeMillis())
+        mutex.withLock {
+            restore()
+            persist(_pending.value + item)
+        }
+        flush()
     }
 
     fun enqueue(kind: OutboxItem.Kind, username: String, title: String, text: String, date: String?) {
@@ -93,20 +120,29 @@ class Outbox @Inject constructor(
             createdAt = System.currentTimeMillis(),
         )
         scope.launch {
-            mutex.withLock { persist(_pending.value + item) }
+            mutex.withLock {
+                restore()
+                persist(_pending.value + item)
+            }
             // Maybe the connection is already back — no reason to wait for the next change.
             flush()
         }
     }
 
     fun remove(id: String) {
-        scope.launch { mutex.withLock { persist(_pending.value.filterNot { it.id == id }) } }
+        scope.launch {
+            mutex.withLock {
+                restore()
+                persist(_pending.value.filterNot { it.id == id })
+            }
+        }
     }
 
     /** Send everything queued for the signed-in account. Safe to call any time. */
     fun flush() {
         scope.launch {
             mutex.withLock {
+                restore()
                 val session = appState.session.value ?: return@withLock
                 val token = session.apiToken ?: return@withLock
                 val mine = _pending.value.filter { it.username == session.username.trim().lowercase() }
@@ -120,6 +156,8 @@ class Outbox @Inject constructor(
                                 val classId = session.classId ?: continue
                                 backendClient.createReminder(classId, item.title, item.text, item.date.orEmpty(), token)
                             }
+                            OutboxItem.Kind.Tick ->
+                                backendClient.updateTodo(session.username, item.text, true, token, java.time.Instant.ofEpochMilli(item.createdAt).toString())
                         }
                         true
                     } catch (e: Exception) {
@@ -127,6 +165,7 @@ class Outbox @Inject constructor(
                         // The sign-in ran out and could not be renewed now: not a refusal of the
                         // item. Kept for the next token, which starts another flush.
                         if ((e as? AppError)?.httpCode == 401) return@withLock
+                        if (item.kind == OutboxItem.Kind.Tick) widgets.untickTodo(item.text)
                         true // rejected by the server: drop it rather than retry forever
                     }
                     if (sent) persist(_pending.value.filterNot { it.id == item.id })

@@ -16,6 +16,7 @@ class Strings(
     val home: HomeStrings,
     val timetable: TimetableStrings,
     val mensa: MensaStrings,
+    val mensaRequest: MensaRequestStrings,
     val errors: ErrorStrings,
     val system: SystemStrings,
     val tasks: TasksStrings,
@@ -24,6 +25,9 @@ class Strings(
     val search: SearchStrings,
     val register: RegisterStrings,
     val moderation: ModerationStrings,
+    val notify: NotifyStrings,
+    val consent: ConsentStrings,
+    val widget: WidgetStrings,
 )
 
 val StringsDe = Strings(
@@ -41,6 +45,7 @@ val StringsDe = Strings(
     home = HomeDe,
     timetable = TimetableDe,
     mensa = MensaDe,
+    mensaRequest = MensaRequestDe,
     errors = ErrorDe,
     system = SystemDe,
     tasks = TasksDe,
@@ -49,6 +54,9 @@ val StringsDe = Strings(
     search = SearchDe,
     register = RegisterDe,
     moderation = ModerationDe,
+    notify = NotifyDe,
+    consent = ConsentDe,
+    widget = WidgetDe,
 )
 
 val StringsIt = Strings(
@@ -66,6 +74,7 @@ val StringsIt = Strings(
     home = HomeIt,
     timetable = TimetableIt,
     mensa = MensaIt,
+    mensaRequest = MensaRequestIt,
     errors = ErrorIt,
     system = SystemIt,
     tasks = TasksIt,
@@ -74,6 +83,9 @@ val StringsIt = Strings(
     search = SearchIt,
     register = RegisterIt,
     moderation = ModerationIt,
+    notify = NotifyIt,
+    consent = ConsentIt,
+    widget = WidgetIt,
 )
 
 val StringsEn = Strings(
@@ -91,6 +103,7 @@ val StringsEn = Strings(
     home = HomeEn,
     timetable = TimetableEn,
     mensa = MensaEn,
+    mensaRequest = MensaRequestEn,
     errors = ErrorEn,
     system = SystemEn,
     tasks = TasksEn,
@@ -99,4 +112,7 @@ val StringsEn = Strings(
     search = SearchEn,
     register = RegisterEn,
     moderation = ModerationEn,
+    notify = NotifyEn,
+    consent = ConsentEn,
+    widget = WidgetEn,
 )

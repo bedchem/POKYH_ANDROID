@@ -12,6 +12,8 @@ object PokyhDestinations {
     const val GRADE_SUBJECT = "grades/{subjectId}?year={year}"
     const val MENSA = "mensa"
     const val MENSA_DISH = "mensa/{dishId}"
+    /** The chat with the team about the account's Mensa request. */
+    const val MENSA_CHAT = "mensa-chat"
     const val TODOS = "todos"
     const val REMINDERS = "reminders"
     const val REMINDER_DETAIL = "reminders/{reminderId}"

@@ -26,6 +26,8 @@ data class LessonSnapshot(
 @Serializable
 data class TimetableSnapshot(
     val generatedAtEpochMs: Long = 0L,
+    /** Whose it is: a tap opens this account, and removing it empties the widget. */
+    val owner: String = "",
     val lessons: List<LessonSnapshot> = emptyList(),
 ) {
     companion object {
@@ -44,6 +46,7 @@ data class GradeItemSnapshot(
 @Serializable
 data class GradesSnapshot(
     val generatedAtEpochMs: Long = 0L,
+    val owner: String = "",
     val average: Double = 0.0,
     val positive: Int = 0,
     val negative: Int = 0,
@@ -55,3 +58,34 @@ data class GradesSnapshot(
         val EMPTY = GradesSnapshot()
     }
 }
+
+@Serializable
+data class MessageSnapshot(val id: Int, val sender: String, val subject: String, val read: Boolean)
+
+@Serializable
+data class MessagesSnapshot(
+    val generatedAtEpochMs: Long = 0L,
+    val owner: String = "",
+    val unread: Int = 0,
+    val recent: List<MessageSnapshot> = emptyList(),
+)
+
+@Serializable
+data class TodoSnapshot(val id: String, val title: String, val dueEpochMs: Long? = null, val done: Boolean = false)
+
+@Serializable
+data class TodosSnapshot(
+    val generatedAtEpochMs: Long = 0L,
+    val owner: String = "",
+    val todos: List<TodoSnapshot> = emptyList(),
+    /** Ticked off in the widget; the server may not know yet. */
+    val ticked: Set<String> = emptySet(),
+)
+
+/** One day of the Mensa's menu; [date] as yyyy-MM-dd. */
+@Serializable
+data class MenuDaySnapshot(val date: String, val dishes: List<String>)
+
+/** The menu belongs to the school, not to a person. */
+@Serializable
+data class MenuSnapshot(val generatedAtEpochMs: Long = 0L, val owner: String = "", val days: List<MenuDaySnapshot> = emptyList())

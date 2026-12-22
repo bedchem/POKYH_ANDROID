@@ -40,7 +40,7 @@ class GradeSubjectViewModel @Inject constructor(
 ) : ViewModel() {
 
     // Opened from a new-grade notification or the list: the new-grade notifications go.
-    init { notifications.dismissGrades() }
+    init { appState.session.value?.let { notifications.dismissGrades(it.username) } }
 
     val subjectId: Int = savedStateHandle.get<Int>("subjectId") ?: 0
 

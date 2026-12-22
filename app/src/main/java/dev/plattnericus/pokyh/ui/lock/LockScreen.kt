@@ -34,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +64,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhRow
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.login.AddAccountDialog
+import dev.plattnericus.pokyh.ui.profile.PokyhDialog
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
@@ -102,8 +102,12 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
     val defaultUsername by viewModel.defaultUsername.collectAsStateWithLifecycle()
 
     var appeared by rememberSaveable { mutableStateOf(false) }
-    var failures by rememberSaveable { mutableIntStateOf(0) }
-    var showAddAccountSheet by rememberSaveable { mutableStateOf(false) }
+    val sheetOpen by viewModel.showAddAccount.collectAsStateWithLifecycle()
+    val withPassword by viewModel.accountsWithPassword.collectAsStateWithLifecycle()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var accountToRemove by remember { mutableStateOf<SavedAccount?>(null) }
+    // The account whose unlock came to nothing: its own password still gets in.
+    var passwordAccount by rememberSaveable { mutableStateOf<String?>(null) }
     // What actually went wrong, in words. The old screen had one message for everything —
     // "Biometrie fehlgeschlagen" — so a fingerprint or PIN that was accepted, followed by a
     // WebUntis login that failed, told the user their finger was wrong.
@@ -116,7 +120,7 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
     val activity = LocalContext.current.findFragmentActivity()
     val biometricAuthenticator = remember(activity) { activity?.let { BiometricAuthenticator(it) } }
     val biometricAvailable = viewModel.biometricAvailable && biometricAuthenticator != null
-    val showFallback = problem != null || failures >= 3
+    val showFallback = problem != null || !biometricAvailable
     val t = strings().login
     val cancelLabel = strings().common.cancel
     // The mascot greets whoever comes back, and answers a tap.
@@ -125,7 +129,11 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
 
     fun attemptUnlock(username: String? = null) {
         val authenticator = biometricAuthenticator
-        if (authenticator != null && biometricAvailable) {
+        val target = username ?: defaultUsername?.takeIf { name -> accounts.any { it.username == name } } ?: accounts.firstOrNull()?.username
+        if (username != null && username !in withPassword) {
+            // Nothing stored that biometrics could open.
+            viewModel.enterPassword(username)
+        } else if (authenticator != null && biometricAvailable) {
             if (promptOpen || busy) return
             promptOpen = true
             authenticator.authenticate(
@@ -135,22 +143,27 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
                 onSuccess = {
                     promptOpen = false
                     problem = null
+                    passwordAccount = null
                     scope.launch {
                         val ok = viewModel.unlock(username)
                         // The identity check passed — anything failing now is the login, and the
                         // message says so instead of blaming the fingerprint.
                         if (!ok && !viewModel.showAddAccount.value) {
                             problem = viewModel.error.value ?: t.lockFailed
+                            passwordAccount = target
                         }
                     }
                 },
                 onError = { message ->
                     promptOpen = false
-                    failures++
                     problem = message.ifBlank { t.lockNoBiometric }
+                    passwordAccount = target
                 },
                 onFailed = {},
-                onCancel = { promptOpen = false },
+                onCancel = {
+                    promptOpen = false
+                    passwordAccount = target
+                },
             )
         } else {
             // **No usable biometric is a dead end, not a failed attempt.** Counting a failure and
@@ -159,11 +172,7 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
             // nothing at all, forever. Signing in unverified is not the answer either, so it
             // opens the password sheet on that account: still a credential check, and one that
             // works with no internet, against the stored password.
-            failures++
-            if (username != null) {
-                viewModel.addAccount(username)
-                showAddAccountSheet = true
-            }
+            if (username != null) viewModel.enterPassword(username)
         }
     }
 
@@ -173,18 +182,23 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
             // After a crash its report comes first: were the prompt itself the crash, the report
             // could otherwise never be sent. A tap on an account still unlocks right away.
             dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.first { !it }
-            attemptUnlock()
+            // Behind a tapped notification: the account it is about.
+            val wanted = dev.plattnericus.pokyh.core.notifications.NotificationRoute.account.value
+            attemptUnlock(wanted?.let { name -> viewModel.accounts.value.firstOrNull { it.username.equals(name, ignoreCase = true) }?.username })
         }
     }
-    // AppState.unlockWithBiometrics -> loginSaved's "no saved password" fallback flips
-    // `showAddAccount` true on its own (tapping an account row that needs a fresh password).
-    LaunchedEffect(Unit) {
-        viewModel.showAddAccount.collect { if (it) showAddAccountSheet = true }
-    }
     // Signing in by hand: the failed unlock's message no longer applies.
-    LaunchedEffect(showAddAccountSheet) {
-        if (showAddAccountSheet) problem = null
+    LaunchedEffect(sheetOpen) {
+        if (sheetOpen) {
+            problem = null
+            editing = false
+        }
     }
+    LaunchedEffect(problem) {
+        if (problem != null) mascotEvent = MascotEvent(MascotEventKind.Error, System.currentTimeMillis())
+    }
+    // Back after an unlock, the mascot does not repeat what it did before it.
+    LaunchedEffect(busy) { if (busy) mascotEvent = null }
 
     val statusText = when {
         busy -> statusTextRaw.ifEmpty { t.signingIn }
@@ -246,6 +260,13 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                AnimatedVisibility(visible = !busy && passwordAccount != null) {
+                    PokyhTextButton(
+                        text = t.lockWithPassword,
+                        icon = PokyhIcons.password,
+                        onClick = { passwordAccount?.let(viewModel::enterPassword) },
+                    )
+                }
             }
 
             Spacer(Modifier.height(PokyhSpacing.xxxl))
@@ -266,7 +287,10 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
                         AccountChooser(
                             accounts = accounts,
                             defaultUsername = defaultUsername,
-                            onSelect = { attemptUnlock(it) },
+                            withPassword = if (biometricAvailable) withPassword else emptySet(),
+                            editing = editing,
+                            onEdit = { editing = !editing },
+                            onSelect = { acc -> if (editing) accountToRemove = acc else attemptUnlock(acc.username) },
                             modifier = Modifier.fadeIn(delayMillis = 150),
                         )
                         Spacer(Modifier.height(PokyhSpacing.xl))
@@ -281,7 +305,7 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
 
                     PokyhSecondaryButton(
                         text = t.lockManual,
-                        onClick = { viewModel.addAccount(); showAddAccountSheet = true },
+                        onClick = viewModel::addAccount,
                         icon = PokyhIcons.password,
                         modifier = Modifier
                             .widthIn(max = 300.dp)
@@ -301,7 +325,7 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
                 PokyhTextButton(
                     text = t.lockAddOther,
                     icon = PokyhIcons.addAccount,
-                    onClick = { viewModel.addAccount(); showAddAccountSheet = true },
+                    onClick = viewModel::addAccount,
                     modifier = Modifier
                         .padding(bottom = PokyhSpacing.xxl)
                         .fadeIn(delayMillis = 200),
@@ -310,8 +334,26 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
         }
     }
 
-    if (showAddAccountSheet) {
-        AddAccountDialog(onDismiss = { showAddAccountSheet = false })
+    if (sheetOpen) AddAccountDialog(onDismiss = viewModel::closeAddAccount)
+
+    accountToRemove?.let { acc ->
+        val p = strings().profile
+        PokyhDialog(
+            title = p.removeAccountTitle,
+            body = p.removeAccountBody(acc.title),
+            onDismiss = { accountToRemove = null },
+            confirmLabel = p.removeAccountConfirm,
+            confirmColor = Brand.danger,
+            onConfirm = {
+                accountToRemove = null
+                if (passwordAccount == acc.username) {
+                    passwordAccount = null
+                    problem = null
+                }
+                if (accounts.size <= 1) editing = false
+                viewModel.removeAccount(acc.username)
+            },
+        )
     }
 }
 
@@ -421,7 +463,11 @@ private fun OrDivider(modifier: Modifier = Modifier) {
 private fun AccountChooser(
     accounts: List<SavedAccount>,
     defaultUsername: String?,
-    onSelect: (String) -> Unit,
+    /** The accounts biometrics can open; the others ask for their password. */
+    withPassword: Set<String>,
+    editing: Boolean,
+    onEdit: () -> Unit,
+    onSelect: (SavedAccount) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -429,12 +475,20 @@ private fun AccountChooser(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
     ) {
-        PokyhLabel(strings().login.lockSaved)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            PokyhLabel(strings().login.lockSaved)
+            PokyhTextButton(
+                text = if (editing) strings().common.done else strings().common.edit,
+                onClick = onEdit,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
         PokyhListCard(items = accounts) { acc ->
             PokyhRow(
-                title = acc.username,
-                subtitle = acc.displayName,
-                onClick = { onSelect(acc.username) },
+                title = acc.title,
+                subtitle = acc.subtitle(parent = strings().profile.parent),
+                onClick = { onSelect(acc) },
+                showChevron = !editing,
                 // No session exists yet on the Lock screen, so nothing can load live — the picture
                 // stored the last time this account was signed in shows, or its initial.
                 leading = {
@@ -451,15 +505,25 @@ private fun AccountChooser(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
                     ) {
-                        if (acc.username == defaultUsername) {
-                            MiniBadge(strings().login.lockDefault, Brand.accent, icon = PokyhIcons.starFilled)
+                        if (editing) {
+                            Icon(
+                                imageVector = PokyhIcons.delete,
+                                contentDescription = strings().profile.removeAccountConfirm,
+                                tint = Brand.danger,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            if (acc.username == defaultUsername) {
+                                MiniBadge(strings().login.lockDefault, Brand.accent, icon = PokyhIcons.starFilled)
+                            }
+                            val opens = acc.username in withPassword
+                            Icon(
+                                imageVector = if (opens) PokyhIcons.biometrics else PokyhIcons.password,
+                                contentDescription = if (opens) null else strings().profile.needsPassword,
+                                tint = PokyhTheme.colors.textTertiary,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
-                        Icon(
-                            imageVector = PokyhIcons.biometrics,
-                            contentDescription = null,
-                            tint = PokyhTheme.colors.textTertiary,
-                            modifier = Modifier.size(16.dp),
-                        )
                     }
                 },
             )

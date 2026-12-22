@@ -1,0 +1,24 @@
+{
+  "thread": "6f1c2a9e-1b7d-4c3e-9a5f-2d8b7e6c4a10",
+  "device": "0b9a7c1e-5d3f-4e2a-8b6c-9d1e2f3a4b5c",
+  "message": "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7",
+  "side": "user",
+  "devicePrivate": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+  "devicePublic": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+  "ephemeralPrivate": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "wrapNonce": "oKGio6Slpqeoqaqr",
+  "messageNonce": "sLGys7S1tre4ubq7",
+  "text": "Grüß Gott! Die Mensa ist im Keller 🍝",
+  "wrapped": {
+    "v": 1,
+    "epk": "3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=",
+    "n": "oKGio6Slpqeoqaqr",
+    "c": "2UuqWuBC4WFCi6ox5ffmWujjOWVX0WPqx4CtfbkiOGCsP9Bdf5JD/oRuunV8cHgJ"
+  },
+  "sealed": {
+    "v": 1,
+    "n": "sLGys7S1tre4ubq7",
+    "c": "3ieZFy9SmxgojOOD7Rnhp6RxLLxmT69cLbqimDGiuXNpJ0ZIQy45NTgaMG52+5lPZaTA9y5FUUBJ"
+  }
+}

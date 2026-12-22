@@ -995,9 +995,9 @@ private fun FinePrint(start: Boolean = false) {
     ) {
         Text(t.ageShort, style = PokyhType.caption, color = PokyhTheme.colors.textTertiary)
         listOf(
-            t.privacyLink to "https://pokyh.com/legal/datenschutz",
-            t.imprint to "https://pokyh.com/legal/impressum",
-            t.terms to "https://pokyh.com/legal/nutzungsbedingungen",
+            t.privacyLink to dev.plattnericus.pokyh.data.network.Config.Site.privacy,
+            t.imprint to dev.plattnericus.pokyh.data.network.Config.Site.imprint,
+            t.terms to dev.plattnericus.pokyh.data.network.Config.Site.terms,
         ).forEach { (label, url) ->
             Text(
                 label,

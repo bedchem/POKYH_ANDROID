@@ -9,9 +9,14 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.plattnericus.pokyh.core.checks.CheckState
+import dev.plattnericus.pokyh.core.consent.BackgroundAnswer
+import dev.plattnericus.pokyh.core.consent.Consents
+import dev.plattnericus.pokyh.core.notifications.NotificationKind
 import dev.plattnericus.pokyh.data.model.SavedAccount
 import dev.plattnericus.pokyh.ui.home.HomeLayout
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -52,11 +57,17 @@ class PreferencesStore @Inject constructor(
         val THEME = stringPreferencesKey("pokyh_theme")
         val AVATAR_HUES = stringPreferencesKey("pokyh_avatar_hues")
         val GRADE_DRAFTS = stringPreferencesKey("pokyh_grade_drafts")
-        val SEEN_MESSAGE_IDS = stringPreferencesKey("pokyh_seen_message_ids")
-        val SEEN_GRADE_IDS = stringPreferencesKey("pokyh_seen_grade_ids")
-        val SEEN_CANCELLED_LESSONS = stringPreferencesKey("pokyh_seen_cancelled_lessons")
+        val SCHEDULED_NOTICES = stringPreferencesKey("pokyh_scheduled_notices")
+        val NOTIFY_CHOICES = stringPreferencesKey("pokyh_notify_choices")
+        val NOTIFY_DAY_BEFORE = booleanPreferencesKey("pokyh_notify_daybefore")
+        val BACKGROUND_ANSWERS = stringPreferencesKey("pokyh_background_answers")
+        val CHECK_STATES = stringPreferencesKey("pokyh_background_checks")
+
+        /** One list for the whole phone, before each account had its own. */
+        val OLD_SEEN = listOf("pokyh_seen_message_ids", "pokyh_seen_grade_ids", "pokyh_seen_cancelled_lessons").map { stringPreferencesKey(it) }
         val SCHEDULED_REMINDER_IDS = stringPreferencesKey("pokyh_scheduled_reminder_ids")
         val NOTIF_ASKED = booleanPreferencesKey("pokyh_notif_asked")
+        val LESSON_NOTICE = booleanPreferencesKey("pokyh_lesson_notice")
         val HOME_LAYOUT = stringPreferencesKey("pokyh_home_layout")
         val POPUPS_SEEN = stringPreferencesKey("pokyh_popups_seen")
         val UPDATE_SNOOZED_UNTIL = longPreferencesKey("pokyh_update_snoozed_until")
@@ -145,48 +156,129 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { it[GRADE_DRAFTS] = json.encodeToString(MapIntGradeDraftSerializer, drafts) }
     }
 
-    // ── Bereits gesehene Nachrichten-IDs ────────────────────────────────────
+    // ── Notifications: what each account has seen ────────────────────────────
 
-    val seenMessageIds: Flow<Set<Int>> = context.dataStore.data.map { prefs ->
-        prefs[SEEN_MESSAGE_IDS]?.let { decodeOrNull(it, SetIntSerializer) } ?: emptySet()
+    /** The keys of what an account was told about, newest first; null before its first look. */
+    suspend fun seen(kind: NotificationKind, account: String): List<String>? =
+        context.dataStore.data.first()[seenKey(kind, account)]?.let { decodeOrNull(it, ListStringSerializer) }
+
+    suspend fun setSeen(kind: NotificationKind, account: String, keys: List<String>) {
+        context.dataStore.edit { it[seenKey(kind, account)] = json.encodeToString(ListStringSerializer, keys) }
     }
 
-    suspend fun setSeenMessageIds(ids: Set<Int>) {
-        context.dataStore.edit { it[SEEN_MESSAGE_IDS] = json.encodeToString(SetIntSerializer, ids) }
+    /** The next look only takes stock: switching a kind back on doesn't bring up everything since. */
+    suspend fun forgetSeen(kind: NotificationKind, account: String) {
+        context.dataStore.edit { it.remove(seenKey(kind, account)) }
     }
 
-    // ── Bereits gesehene Noten-IDs (NotificationManager.checkNewGrades) ────
+    /** What is meant for everybody is announced once on the phone, not once per account. */
+    private fun seenKey(kind: NotificationKind, account: String) =
+        stringPreferencesKey(if (kind == NotificationKind.News) "${KEY_PREFIX}seen_news" else "${KEY_PREFIX}seen_${kind.wire}_${account.lowercase()}")
 
-    val seenGradeIds: Flow<Set<Long>> = context.dataStore.data.map { prefs ->
-        prefs[SEEN_GRADE_IDS]?.let { decodeOrNull(it, SetLongSerializer) } ?: emptySet()
+    /** The alarms that wait with the system, which cannot be asked for them (NoticeSchedule keys). */
+    val scheduledNotices: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[SCHEDULED_NOTICES]?.let { decodeOrNull(it, SetStringSerializer) } ?: emptySet()
     }
 
-    suspend fun setSeenGradeIds(ids: Set<Long>) {
-        context.dataStore.edit { it[SEEN_GRADE_IDS] = json.encodeToString(SetLongSerializer, ids) }
+    suspend fun updateScheduledNotices(transform: (Set<String>) -> Set<String>) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[SCHEDULED_NOTICES]?.let { decodeOrNull(it, SetStringSerializer) } ?: emptySet()
+            prefs[SCHEDULED_NOTICES] = json.encodeToString(SetStringSerializer, transform(current))
+        }
     }
 
-    // ── Bereits gemeldete Stundenausfälle (NotificationManager.checkTimetableChanges) ──
-    // Key je Ausfall: "date-startTime-lessonId" (siehe PokyhNotifications).
-
-    val seenCancelledLessons: Flow<Set<String>> = context.dataStore.data.map { prefs ->
-        prefs[SEEN_CANCELLED_LESSONS]?.let { decodeOrNull(it, SetStringSerializer) } ?: emptySet()
+    /** Reminder alarms of an older version, whose way of naming them is gone: taken once, to cancel them. */
+    suspend fun takeOldReminderAlarms(): Set<String> {
+        var old: Set<String> = emptySet()
+        if (context.dataStore.data.first()[SCHEDULED_REMINDER_IDS] == null) return old
+        context.dataStore.edit { prefs ->
+            old = prefs[SCHEDULED_REMINDER_IDS]?.let { decodeOrNull(it, SetStringSerializer) } ?: emptySet()
+            prefs.remove(SCHEDULED_REMINDER_IDS)
+            OLD_SEEN.forEach(prefs::remove)
+        }
+        return old
     }
 
-    suspend fun setSeenCancelledLessons(keys: Set<String>) {
-        context.dataStore.edit { it[SEEN_CANCELLED_LESSONS] = json.encodeToString(SetStringSerializer, keys) }
+    // ── Notifications: what each account wants ───────────────────────────────
+
+    /** Which kinds are switched off or on, by account ("account" → kind → on). Everything starts on. */
+    val notifyChoices: Flow<Map<String, Map<String, Boolean>>> = context.dataStore.data.map { prefs ->
+        prefs[NOTIFY_CHOICES]?.let { decodeOrNull(it, ChoicesSerializer) } ?: emptyMap()
     }
 
-    // ── Aktuell per AlarmManager geplante Erinnerungs-IDs ───────────────────
-    // Ersetzt iOS' `getPendingNotificationRequests` (keine Android-Entsprechung) — dieser Bestand
-    // verrät PokyhNotifications.scheduleReminders, welche Alarme bei einer gelöschten Erinnerung
-    // noch explizit storniert werden müssen.
+    suspend fun wants(kind: NotificationKind, account: String): Boolean =
+        notifyChoices.first()[account.lowercase()]?.get(kind.wire) ?: true
 
-    val scheduledReminderIds: Flow<Set<String>> = context.dataStore.data.map { prefs ->
-        prefs[SCHEDULED_REMINDER_IDS]?.let { decodeOrNull(it, SetStringSerializer) } ?: emptySet()
+    suspend fun setWants(account: String, choices: Map<String, Boolean>) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[NOTIFY_CHOICES]?.let { decodeOrNull(it, ChoicesSerializer) } ?: emptyMap()
+            val key = account.lowercase()
+            prefs[NOTIFY_CHOICES] = json.encodeToString(ChoicesSerializer, current + (key to current[key].orEmpty() + choices))
+        }
     }
 
-    suspend fun setScheduledReminderIds(ids: Set<String>) {
-        context.dataStore.edit { it[SCHEDULED_REMINDER_IDS] = json.encodeToString(SetStringSerializer, ids) }
+    /** To-dos and class reminders a day ahead as well. Off until switched on. */
+    val dayBefore: Flow<Boolean> = context.dataStore.data.map { it[NOTIFY_DAY_BEFORE] ?: false }
+
+    suspend fun setDayBefore(on: Boolean) {
+        context.dataStore.edit { it[NOTIFY_DAY_BEFORE] = on }
+    }
+
+    /** The running lesson as a notification: off until it is switched on, as on iOS. */
+    val lessonNotice: Flow<Boolean> = context.dataStore.data.map { it[LESSON_NOTICE] ?: false }
+
+    suspend fun setLessonNotice(on: Boolean) {
+        context.dataStore.edit { it[LESSON_NOTICE] = on }
+    }
+
+    // ── Checks in the background ─────────────────────────────────────────────
+
+    /** Per account what was answered to the question about the checks in the background (Consents). */
+    val backgroundAnswers: Flow<Map<String, BackgroundAnswer>> = context.dataStore.data.map { prefs ->
+        prefs[BACKGROUND_ANSWERS]?.let { decodeOrNull(it, AnswersSerializer) } ?: emptyMap()
+    }
+
+    suspend fun answerBackground(accounts: Collection<String>, agreed: Boolean, at: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[BACKGROUND_ANSWERS]?.let { decodeOrNull(it, AnswersSerializer) } ?: emptyMap()
+            val answer = BackgroundAnswer(agreed, Consents.BACKGROUND_VERSION, at)
+            prefs[BACKGROUND_ANSWERS] = json.encodeToString(AnswersSerializer, current + accounts.associate { it.lowercase() to answer })
+        }
+    }
+
+    /** Signed out: as if never asked. */
+    suspend fun withdrawBackground(account: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[BACKGROUND_ANSWERS]?.let { decodeOrNull(it, AnswersSerializer) } ?: return@edit
+            prefs[BACKGROUND_ANSWERS] = json.encodeToString(AnswersSerializer, current - account.lowercase())
+        }
+    }
+
+    /** The account the widgets show while none is set as the default: the one used last. */
+    suspend fun lastUsed(): String? =
+        lastActive.first() ?: defaultAccount.first() ?: accounts.first().firstOrNull()?.username
+
+    val checkStates: Flow<Map<String, CheckState>> = context.dataStore.data.map { prefs ->
+        prefs[CHECK_STATES]?.let { decodeOrNull(it, CheckStatesSerializer) } ?: emptyMap()
+    }
+
+    suspend fun updateCheckState(account: String, transform: (CheckState) -> CheckState) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[CHECK_STATES]?.let { decodeOrNull(it, CheckStatesSerializer) } ?: emptyMap()
+            val key = account.lowercase()
+            prefs[CHECK_STATES] = json.encodeToString(CheckStatesSerializer, current + (key to transform(current[key] ?: CheckState())))
+        }
+    }
+
+    /** The account left this phone: nothing of what it saw or chose stays. */
+    suspend fun forgetAccount(account: String) {
+        val key = account.lowercase()
+        context.dataStore.edit { prefs ->
+            NotificationKind.entries.filter { it != NotificationKind.News }.forEach { prefs.remove(seenKey(it, account)) }
+            prefs[NOTIFY_CHOICES]?.let { decodeOrNull(it, ChoicesSerializer) }?.let { prefs[NOTIFY_CHOICES] = json.encodeToString(ChoicesSerializer, it - key) }
+            prefs[BACKGROUND_ANSWERS]?.let { decodeOrNull(it, AnswersSerializer) }?.let { prefs[BACKGROUND_ANSWERS] = json.encodeToString(AnswersSerializer, it - key) }
+            prefs[CHECK_STATES]?.let { decodeOrNull(it, CheckStatesSerializer) }?.let { prefs[CHECK_STATES] = json.encodeToString(CheckStatesSerializer, it - key) }
+        }
     }
 
     // ── Home-Layout (Reihenfolge + ausgeblendete Abschnitte) ───────────────
@@ -274,8 +366,11 @@ private val MapStringDoubleSerializer = MapSerializer(serializer<String>(), seri
 data class PopupSeenEntry(val slot: Int, val count: Int, val at: Long)
 
 private val MapStringPopupSeenSerializer = MapSerializer(serializer<String>(), PopupSeenEntry.serializer())
-private val SetIntSerializer = SetSerializer(serializer<Int>())
-private val SetLongSerializer = SetSerializer(serializer<Long>())
+private val ListStringSerializer = ListSerializer(serializer<String>())
+private val MapStringBooleanSerializer = MapSerializer(serializer<String>(), serializer<Boolean>())
+private val AnswersSerializer = MapSerializer(serializer<String>(), BackgroundAnswer.serializer())
+private val ChoicesSerializer = MapSerializer(serializer<String>(), MapStringBooleanSerializer)
+private val CheckStatesSerializer = MapSerializer(serializer<String>(), CheckState.serializer())
 private val SetStringSerializer = SetSerializer(serializer<String>())
 
 /** Port of `GradeDraft` (GradeMath.swift) — local "what-if" grades per lesson (lessonId), kept

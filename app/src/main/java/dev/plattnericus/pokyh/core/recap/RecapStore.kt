@@ -188,7 +188,7 @@ class RecapStore @Inject constructor(
                 val today = LocalDate.now(ZoneId.systemDefault())
                 val from = LocalDate.of(if (today.monthValue >= 9) today.year else today.year - 1, 9, 1)
                 val sections = TYPE_SECTIONS.toList()
-                val recap = BackendClient.Recap("school-type", "", from.toString(), today.toString(), sections = sections)
+                val recap = BackendClient.Recap("school-type", "", periodFrom = from.toString(), periodTo = today.toString(), sections = sections)
                 val untis = runCatching { loadUntis(recap).await() }.getOrNull() ?: return@launch
                 val input = RecapStoryModel.Input("", "", from.toString(), today.toString(), sections, untis, null)
                 val status = RecapStoryModel.schoolStatus(input, precountFmt())

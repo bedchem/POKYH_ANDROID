@@ -59,7 +59,9 @@ class GradesViewModel @Inject constructor(
     data class Freshness(val savedAt: Long = 0L, val stale: Boolean = false)
 
     /** The tab is on screen: the new-grade notifications in the shade go. */
-    fun onShown() = notifications.dismissGrades()
+    fun onShown() {
+        appState.session.value?.let { notifications.dismissGrades(it.username) }
+    }
 
     init {
         // The order picked last time stays picked.
@@ -112,7 +114,7 @@ class GradesViewModel @Inject constructor(
                 _freshness.value = Freshness(result.savedAt, result.stale)
                 // A restored copy must not overwrite the widget: its snapshot may well be newer
                 // than the one this screen just read off the disk.
-                if (!result.stale && appState.isDefaultAccountActive()) widgetDataBridge.publishGrades(result.value)
+                if (!result.stale) widgetDataBridge.publishGrades(result.value, session.username)
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
                 _error.value = if (e.isSessionExpired) dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired else e.message

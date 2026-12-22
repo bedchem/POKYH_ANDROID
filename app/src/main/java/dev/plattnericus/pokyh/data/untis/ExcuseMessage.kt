@@ -217,15 +217,4 @@ object ExcuseMessage {
         val end = dates.last() * 10_000 + endTime
         return if (end > start) Span(start, end) else null
     }
-
-    private val ESCAPES = mapOf('&' to "&amp;", '<' to "&lt;", '>' to "&gt;", '"' to "&quot;", '\'' to "&#39;")
-
-    /** Plain text → the HTML WebUntis stores a message as (paragraphs, line breaks). */
-    fun plainTextToHtml(text: String): String {
-        val escaped = text.replace(Regex("\r\n?"), "\n").map { ESCAPES[it] ?: it.toString() }.joinToString("")
-        return escaped.split(Regex("\n{2,}"))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .joinToString("") { "<p>${it.replace("\n", "<br>")}</p>" }
-    }
 }

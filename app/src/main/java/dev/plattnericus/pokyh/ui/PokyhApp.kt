@@ -205,13 +205,26 @@ fun PokyhApp(appState: AppState) {
             dev.plattnericus.pokyh.ui.moderation.ModerationHost()
         }
 
+        // What needs a yes and hasn't been answered yet, once the notice has been read and nothing
+        // else is being asked.
+        val question by appState.consentQuestion.collectAsStateWithLifecycle()
+        val choosing by appState.choosingNotifications.collectAsStateWithLifecycle()
+        if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && !choosing && updateState == AppUpdater.State.Idle) {
+            question?.let { dev.plattnericus.pokyh.ui.privacy.ConsentHost(appState, it) }
+        }
+
         // Admin announcement popups (backend /popups/active). Held back while the sign-in
-        // check, the privacy notice or the update prompt is on screen so they never stack.
-        if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && updateState == AppUpdater.State.Idle) {
+        // check, a notice, a question or the update prompt is on screen so they never stack.
+        if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && question == null && !choosing && updateState == AppUpdater.State.Idle) {
             dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost()
         } else if (phase == AppState.Phase.Login || phase == AppState.Phase.Lock) {
             // A sign-in that failed because WebUntis is down gets its explanation here.
             dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost(asks = false)
+        }
+
+        // Which notifications, once they were allowed; after the notices that have to be read first.
+        if (choosing && phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null) {
+            dev.plattnericus.pokyh.ui.settings.NotificationChooserSheet(onDismiss = appState::notificationChoicesClosed)
         }
 
         // A recap ("Dein Schuljahr") as a story over everything; it opens by itself once, when no
@@ -223,15 +236,10 @@ fun PokyhApp(appState: AppState) {
         // ProfileScreen's "Konto hinzufügen" row (ProfileViewModel.addAccount -> AppState.
         // addAccount) only flips `AppState.showAddAccount` — LockScreen hosts its own copy of
         // this sheet for the Lock phase, so this one only needs to cover Authed.
-        // `showAddAccount` has no public "close" setter (unlike SwiftUI's two-way `Binding`),
-        // so the dialog's own open flag is local, opened on the true edge and closed by
-        // LoginScreen's `onCancel`.
         if (phase == AppState.Phase.Authed) {
             val showAddAccount by appState.showAddAccount.collectAsStateWithLifecycle()
-            var addAccountSheetOpen by remember { mutableStateOf(false) }
-            LaunchedEffect(showAddAccount) { if (showAddAccount) addAccountSheetOpen = true }
-            if (addAccountSheetOpen) {
-                dev.plattnericus.pokyh.ui.login.AddAccountDialog(onDismiss = { addAccountSheetOpen = false })
+            if (showAddAccount) {
+                dev.plattnericus.pokyh.ui.login.AddAccountDialog(onDismiss = appState::closeAddAccount)
             }
         }
     }
@@ -303,7 +311,10 @@ private fun AuthedShell(appState: AppState) {
     // selected like a tap on the bar; anything else is pushed onto the tab that is open.
     val notificationRoute by dev.plattnericus.pokyh.core.notifications.NotificationRoute.pending.collectAsStateWithLifecycle()
     LaunchedEffect(notificationRoute) {
-        val route = notificationRoute ?: return@LaunchedEffect
+        val route = notificationRoute?.takeIf { it != dev.plattnericus.pokyh.core.notifications.NotificationRoute.SCAN } ?: return@LaunchedEffect
+        // About another account of this phone: that one is unlocked first, then this runs again.
+        val whose = dev.plattnericus.pokyh.core.notifications.NotificationRoute.account.value
+        if (whose != null && !whose.equals(appState.session.value?.username, ignoreCase = true) && appState.lockFor(whose)) return@LaunchedEffect
         // The graph is set and the start screen is there before anything is pushed.
         navController.currentBackStackEntryFlow.first()
         dev.plattnericus.pokyh.core.notifications.NotificationRoute.consumed(route)
@@ -315,6 +326,13 @@ private fun AuthedShell(appState: AppState) {
     // after scanning it in the app ("Am Computer anmelden"). Like the notifications above, it
     // waits for the lock screen (or signing in) when the app wasn't open.
     val webSignIn = dev.plattnericus.pokyh.ui.settings.rememberWebSignIn(appState)
+    // Asked for from outside the app (tile, shortcut): straight to the camera.
+    LaunchedEffect(notificationRoute) {
+        if (notificationRoute == dev.plattnericus.pokyh.core.notifications.NotificationRoute.SCAN) {
+            dev.plattnericus.pokyh.core.notifications.NotificationRoute.consumed(dev.plattnericus.pokyh.core.notifications.NotificationRoute.SCAN)
+            webSignIn.scan()
+        }
+    }
     val webSignInCode by dev.plattnericus.pokyh.ui.settings.WebSignInLink.pending.collectAsStateWithLifecycle()
     LaunchedEffect(webSignInCode) {
         val code = webSignInCode ?: return@LaunchedEffect

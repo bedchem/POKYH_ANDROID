@@ -11,11 +11,31 @@ import dev.plattnericus.pokyh.BuildConfig
 object Config {
     val backendURL: String = BuildConfig.BACKEND_BASE_URL
 
-    /** The privacy notice's current version, from the website that holds its text (see
-     * AppState.checkPrivacyNotice). */
-    const val privacyNoticeURL = "https://pokyh.com/api/privacy-notice"
-    // The terms of use (what a moderator's warning, mute or ban points to).
-    const val termsURL = "https://pokyh.com/legal/nutzungsbedingungen"
+    /** The website: its pages in the app's language, and what the app reads from it. */
+    object Site {
+        val url: String = BuildConfig.SITE_URL
+        private val lang get() = dev.plattnericus.pokyh.core.i18n.I18n.lang.value.code
+        private fun legal(page: String) = "$url/$lang/legal/$page/"
+
+        val privacy get() = legal("datenschutz")
+        /** What a moderator's warning, mute or ban points to. */
+        val terms get() = legal("nutzungsbedingungen")
+        val imprint get() = legal("impressum")
+        val faq get() = "$url/$lang/faq/"
+
+        /** The privacy notice's current version, from where its text is (AppState.checkPrivacyNotice). */
+        val privacyNotice = "$url/api/privacy-notice"
+        /** Where to report illegal content (Art. 16 DSA). */
+        val legalContact = "$url/api/legal/contact"
+
+        fun dish(id: String) = "$url/$lang/canteen/dish/${android.net.Uri.encode(id)}/"
+        fun reminder(id: String) = "$url/$lang/reminders/?reminder=${android.net.Uri.encode(id)}"
+
+        /** The site's host, with or without its www. */
+        val host: String = url.substringAfter("://").substringBefore('/').removePrefix("www.").lowercase()
+    }
+
+    const val supportEmail: String = BuildConfig.SUPPORT_EMAIL
 
     val untisBase: String = BuildConfig.UNTIS_BASE_URL
     val school: String = BuildConfig.UNTIS_SCHOOL
@@ -53,9 +73,9 @@ object Config {
         const val profilePassword = "/api/profile/access/password"
         const val passwordReset = "/passwordReset/resetPassword.do"
 
-        // MessageCenter writes go to the v2 collection (multipart), with v1 kept as a fallback
-        // for older WebUntis instances — mirrors the web frontend's candidate order.
+        // MessageCenter writes go to the v2 collection (data/untis/MessageCenter.kt).
         const val messagesV2 = "/api/rest/view/v2/messages"
+        const val messagesV2Users = "$messagesV2/users"
         const val messagesV2Drafts = "/api/rest/view/v2/messages/drafts"
         const val messageRecipients = "/api/rest/view/v1/messages/recipients/static/persons"
         const val messagePermissions = "/api/rest/view/v1/messages/permissions"
@@ -68,7 +88,6 @@ object Config {
         )
 
         fun messageDetail(id: Int): String = "$messages/$id"
-        fun messageMarkRead(id: Int): String = "$messages/$id/markasread"
         fun messageAttachments(id: Int): String = "$messages/$id/attachments"
         fun messageReplyForm(id: Int): String = "$messages/$id/reply-form?contentAsHtml=false"
         fun messageReply(id: Int): String = "$messagesV2/$id/reply"
@@ -135,5 +154,12 @@ object Config {
         const val moderationStanding = "/users/me/standing"
         const val moderationSeen = "/users/me/standing/seen"
         const val sseAccount = "/sse/account"
+        const val social = "/users/me/social"
+        const val notifyChoices = "/users/me/notifications"
+        const val mensaRequests = "/mensa-requests"
+        const val mensaRequestMine = "/mensa-requests/mine"
+        /** ?device=; /key, /wraps, /messages[/{id}], /read, /typing */
+        const val mensaChat = "/mensa-requests/mine/chat"
+        const val chatDevice = "/chat-devices/me"
     }
 }

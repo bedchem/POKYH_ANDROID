@@ -144,10 +144,29 @@ class SecureCredentialStore @Inject constructor(
         prefs.edit().remove(normalize(username)).apply()
     }
 
+    // ── Other secrets of an account (the chat's private key) ────────────────
+
+    private val secretPrefs = context.getSharedPreferences("pokyh_secrets", Context.MODE_PRIVATE)
+
+    suspend fun saveSecret(name: String, value: ByteArray) = withContext(Dispatchers.IO) {
+        secretPrefs.edit().putString(name, Base64.encodeToString(encrypt(value), Base64.NO_WRAP)).apply()
+    }
+
+    /** Null when there is none, or it was encrypted with a key this phone no longer has. */
+    suspend fun secret(name: String): ByteArray? = withContext(Dispatchers.IO) {
+        val stored = secretPrefs.getString(name, null) ?: return@withContext null
+        runCatching { decrypt(Base64.decode(stored, Base64.NO_WRAP)) }.getOrNull()
+    }
+
+    suspend fun deleteSecret(name: String) = withContext(Dispatchers.IO) {
+        secretPrefs.edit().remove(name).apply()
+    }
+
     /** Entfernt ALLE gespeicherten Zugangsdaten (alle Konten). Der Master-Key bleibt bestehen. */
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         prefs.edit().clear().apply()
         verifierPrefs.edit().clear().apply()
+        secretPrefs.edit().clear().apply()
     }
 
     // ── Verschlüsselung ─────────────────────────────────────────────────────

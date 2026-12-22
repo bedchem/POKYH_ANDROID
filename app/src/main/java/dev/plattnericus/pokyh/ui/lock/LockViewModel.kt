@@ -52,7 +52,20 @@ class LockViewModel @Inject constructor(
     /** LockView.swift `app.showAddAccount = true` — opens the add-account/password-login flow;
      * whatever hosts [LockScreen] shows [dev.plattnericus.pokyh.ui.login.LoginScreen] (isAdditional
      * = true) while [dev.plattnericus.pokyh.state.AppState.showAddAccount] stays true. */
-    fun addAccount(prefillUsername: String? = null) = appState.addAccount(prefillUsername)
+    fun addAccount() = appState.addAccount()
+
+    fun closeAddAccount() = appState.closeAddAccount()
+
+    /** A saved account signed into by typing its password. */
+    fun enterPassword(username: String) = appState.enterPassword(username)
+
+    /** Which accounts biometrics can open; the others ask for their password. */
+    val accountsWithPassword: StateFlow<Set<String>> = appState.accountsWithPassword
+
+    fun removeAccount(username: String) {
+        appState.removeAccount(username)
+        if (accounts.value.none { it.username != username }) appState.leaveEmptyLock()
+    }
 
     /**
      * Builds the session for [username] (or the default/last-active account) — call ONLY after

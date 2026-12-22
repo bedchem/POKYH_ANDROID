@@ -6,4 +6,19 @@
     <string name="widget_grades_label">POKYH – Noten</string>
     <string name="widget_next_lesson_description">Nächste Stunde – aktuelle oder nächste Unterrichtsstunde auf einen Blick.</string>
     <string name="widget_grades_description">Noten – Gesamtschnitt und zuletzt eingetragene Noten.</string>
+    <string name="widget_today_label">POKYH – Heute</string>
+    <string name="widget_today_description">Heute – die Stunden, die heute noch kommen.</string>
+    <string name="widget_messages_label">POKYH – Nachrichten</string>
+    <string name="widget_messages_description">Nachrichten – die neuesten und wie viele ungelesen sind.</string>
+    <string name="widget_todos_label">POKYH – To-dos</string>
+    <string name="widget_todos_description">To-dos – was offen ist, zum Abhaken.</string>
+    <string name="widget_mensa_label">POKYH – Mensa</string>
+    <string name="widget_mensa_description">Mensa – das nächste Menü.</string>
+    <string name="widget_overview_label">POKYH – Übersicht</string>
+    <string name="widget_overview_description">Übersicht – nächste Stunde, Notenschnitt, Nachrichten und To-dos.</string>
+    <string name="tile_timetable">Stundenplan</string>
+    <string name="tile_grades">Noten</string>
+    <string name="tile_messages">Nachrichten</string>
+    <string name="tile_mensa">Mensa</string>
+    <string name="tile_scan">QR-Code scannen</string>
 </resources>

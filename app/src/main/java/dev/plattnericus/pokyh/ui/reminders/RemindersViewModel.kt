@@ -131,9 +131,13 @@ class RemindersViewModel @Inject constructor(
             .catch { /* stream dropped for good — last loaded list stays, user can pull to refresh */ }
             .collect { list ->
                 _ui.update { it.copy(loading = false, error = null, reminders = list, offlineCopy = false) }
-                notifications.scheduleReminders(list)
+                remind(list)
                 store(list)
             }
+    }
+
+    private suspend fun remind(list: List<ApiReminder>) {
+        notifications.scheduleReminders(list, appState.session.value?.username ?: return)
     }
 
     private var adminAsked = false
@@ -150,7 +154,7 @@ class RemindersViewModel @Inject constructor(
         runCatching { backendClient.reminders(classId, token) }
             .onSuccess { list ->
                 _ui.update { it.copy(loading = false, error = null, reminders = list, offlineCopy = false) }
-                notifications.scheduleReminders(list)
+                remind(list)
                 store(list)
             }
             .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) } }

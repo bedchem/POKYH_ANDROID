@@ -148,6 +148,9 @@ fun PokyhNavHost(
                 onNavigate = { route -> navController.navigate(route) },
             )
         }
+        composable(PokyhDestinations.MENSA_CHAT) {
+            dev.plattnericus.pokyh.ui.mensa.MensaChatScreen(onNavigateBack = { navController.popBackStack() })
+        }
         composable(PokyhDestinations.TODOS) {
             dev.plattnericus.pokyh.ui.todos.TodosScreen(
                 onNavigateBack = { navController.popBackStack() },

@@ -49,6 +49,15 @@ class DiskCache @Inject constructor(
     }
 
     /**
+     * Removes what was stored for an account that left the phone: every copy whose key names one of
+     * its [owners] (user name, student id) as a part of its own.
+     */
+    suspend fun forget(owners: Collection<String>) = withContext(Dispatchers.IO) {
+        val marks = owners.filter { it.isNotBlank() }.map { "_" + fileFor(it).name.removeSuffix(".json") + "_" }
+        dir.listFiles()?.filter { file -> marks.any { ("_" + file.name.substringBefore(".json") + "_").contains(it, ignoreCase = true) } }?.forEach { it.delete() }
+    }
+
+    /**
      * Wann der Eintrag geschrieben wurde (Epoch-Millis), oder null, wenn es ihn nicht gibt.
      *
      * Kommt aus `File.lastModified()` statt aus einem Zeitstempel IM JSON — damit ändert sich

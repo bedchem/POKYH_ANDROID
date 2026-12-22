@@ -157,9 +157,9 @@ fun ReminderDetailScreen(
                         onDislike = viewModel::dislikeComment,
                         onReact = viewModel::reactToComment,
                         onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
-                        reportWhere = "https://pokyh.com/reminders",
+                        reportWhere = ui.reminder?.let { dev.plattnericus.pokyh.data.network.Config.Site.reminder(it.id) } ?: dev.plattnericus.pokyh.data.network.Config.Site.url,
                         shareText = ui.reminder?.title,
-                        shareUrl = ui.reminder?.let { "https://www.pokyh.com/" + strings().lang.code + "/reminders/?reminder=" + android.net.Uri.encode(it.id) },
+                        shareUrl = ui.reminder?.let { dev.plattnericus.pokyh.data.network.Config.Site.reminder(it.id) },
                         modifier = Modifier.fadeIn(delayMillis = 40),
                     )
                 }

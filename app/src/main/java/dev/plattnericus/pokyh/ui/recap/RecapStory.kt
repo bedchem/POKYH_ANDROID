@@ -232,7 +232,7 @@ fun RecapHeaderButton(viewModel: RecapViewModel = hiltViewModel()) {
     val recap = state.recaps?.firstOrNull() ?: return
     val isNew = recap.finishedAt == null
     val lang by I18n.lang.collectAsStateWithLifecycle()
-    val label = "${recapText(lang, if (isNew) "bannerNew" else "bannerSeen")}: ${recap.title}"
+    val label = "${recapText(lang, if (isNew) "bannerNew" else "bannerSeen")}: ${recap.titleIn(lang.code)}"
     val colors = PokyhTheme.colors
     val accent = dev.plattnericus.pokyh.ui.theme.Brand.accent
     val spin = rememberInfiniteTransition(label = "recapRing")
@@ -338,7 +338,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     val nothing = ready && loaded?.untis == null && loaded?.pokyh == null
     val untisFailed = ready && loaded?.untisFailed == true
     val pages: List<Page> = loaded?.takeIf { ready && !nothing }?.pages
-        ?: RecapStoryModel.pages(listOf(RecapStoryModel.intro(recap.title, firstName, recap.periodFrom, recap.periodTo, fmt)))
+        ?: RecapStoryModel.pages(listOf(RecapStoryModel.intro(recap.titleIn(lang.code), firstName, recap.periodFrom, recap.periodTo, fmt)))
     val items = loaded?.items.orEmpty()
     // A guess is answered before the story goes on: the pages after the first open one aren't
     // there yet. While the school type's cards are dealt, the pages after it wait too.
@@ -447,7 +447,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
             }
         }
         if (now != attempt) return@LaunchedEffect
-        val input = RecapStoryModel.Input(recap.title, firstName, recap.periodFrom, recap.periodTo, recap.sections, untis, pokyh)
+        val input = RecapStoryModel.Input(recap.titleIn(lang.code), firstName, recap.periodFrom, recap.periodTo, recap.sections, untis, pokyh)
         loaded = Loaded(now, untis, pokyh, failed, RecapStoryModel.pages(RecapStoryModel.build(input, fmt)), RecapStoryModel.summaryItems(input, fmt))
     }
     // Once the figures are there: on to the page where the story was left.
@@ -523,7 +523,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     fun shot(x: Page, index: Int): PageShot.Shot {
         val slide = x.slide
         val c = slide.theme.colors
-        val shot = PageShot.Shot(c.bgHex, c.softHex, c.chipHex, c.accentHex, recap.id, index, recap.title, RECAP_SITE)
+        val shot = PageShot.Shot(c.bgHex, c.softHex, c.chipHex, c.accentHex, recap.id, index, recap.titleIn(lang.code), RECAP_SITE)
         val status = slide.status
         if (slide.layout == RecapStoryModel.Layout.Status && status != null) {
             shot.lead = say(slide.lead)
@@ -621,7 +621,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
                     StoryGrain()
                 }
                 if (active && x.kind == Page.Kind.Summary) {
-                    PosterEditor(recap.title, firstName, items, c, screen.w, screen.h, screen.top, screen.bottom, lang)
+                    PosterEditor(recap.titleIn(lang.code), firstName, items, c, screen.w, screen.h, screen.top, screen.bottom, lang)
                 } else if (near && x.kind != Page.Kind.Summary && (active || leaving)) {
                     key(if (active) "${x.id}#$arrival" else "${x.id}#left") {
                         val run = active && !reduced
@@ -675,8 +675,8 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
                         onShare = if (!sharable) null else {
                             {
                                 val s = shot(shown, index)
-                                val text = t("shareText", mapOf("title" to recap.title, "url" to RECAP_SITE))
-                                scope.launch { PageShot.share(context, s, "pokyh-${shown.slide.id}.png", text, recap.title) }
+                                val text = t("shareText", mapOf("title" to recap.titleIn(lang.code), "url" to RECAP_SITE))
+                                scope.launch { PageShot.share(context, s, "pokyh-${shown.slide.id}.png", text, recap.titleIn(lang.code)) }
                             }
                         },
                     )
@@ -686,10 +686,10 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
 
         if (overview && ready && !nothing) {
             val poster = remember(items, firstName, lang) {
-                posterPreview(recap.title, firstName, items.map { t(it.label) to it.value }).asImageBitmap()
+                posterPreview(recap.titleIn(lang.code), firstName, items.map { t(it.label) to it.value }).asImageBitmap()
             }
             RecapOverview(
-                recap.title, poster, tiles, pictures, colors, screen, lang,
+                recap.titleIn(lang.code), poster, tiles, pictures, colors, screen, lang,
                 infoOf = { id, status -> cardInfo(id, status) },
                 onTile = { i -> overview = false; jump(i) },
                 onCard = { overview = false; jump(pages.lastIndex) },

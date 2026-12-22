@@ -212,7 +212,7 @@ fun CommentSection(
     /** Commenting needs the POKYH server; without it the thread is read-only. */
     canWrite: Boolean = true,
     /** Where the thread is, for a report ("Wo: …"). */
-    reportWhere: String = "https://pokyh.com",
+    reportWhere: String = dev.plattnericus.pokyh.data.network.Config.Site.url,
     /** The thread's address on the website, for sharing a comment; without it nothing can be shared. */
     shareUrl: String? = null,
     /** What the thread is about (the dish, the reminder), sent along with the link. */
@@ -504,7 +504,7 @@ private suspend fun reportByMail(context: android.content.Context, comment: Comm
     val t = I18n.s.common
     val address = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {
-            val text = java.net.URL("https://pokyh.com/api/legal/contact").readText()
+            val text = java.net.URL(dev.plattnericus.pokyh.data.network.Config.Site.legalContact).readText()
             org.json.JSONObject(text).optString("email").takeIf { Regex("^[^\\s@]+@[^\\s@]+$").matches(it) }
         }.getOrNull()
     }
@@ -519,7 +519,7 @@ private suspend fun reportByMail(context: android.content.Context, comment: Comm
             putExtra(android.content.Intent.EXTRA_TEXT, body)
         }
     } else {
-        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://pokyh.com/legal/impressum"))
+        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(dev.plattnericus.pokyh.data.network.Config.Site.imprint))
     }
     runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

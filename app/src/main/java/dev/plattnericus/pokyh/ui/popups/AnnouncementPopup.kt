@@ -68,6 +68,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.data.model.ApiPopup
 import dev.plattnericus.pokyh.data.network.BackendUrls
 import dev.plattnericus.pokyh.ui.components.PokyhIconButton
@@ -89,7 +91,7 @@ import dev.plattnericus.pokyh.core.i18n.strings
 
 /**
  * Hosts admin announcement popups for the signed-in app. Checks on every return to the
- * foreground (throttled in the ViewModel) and shows everything due as one stack — but only
+ * foreground and while the app stays there (throttled in the ViewModel) and shows everything due as one stack — but only
  * once the app has been signed in and on screen for [SETTLE_MS], so a popup never flashes past
  * while the sign-in check or a redirect is still settling.
  *
@@ -103,6 +105,17 @@ fun AnnouncementPopupHost(asks: Boolean = true, viewModel: AnnouncementPopupView
     LifecycleStartEffect(asks) {
         if (asks) viewModel.check()
         onStopOrDispose { }
+    }
+    // Whatever is due while the app stays open, and whether the server's own are over.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(asks, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(PopupSchedule.TICK_MS)
+                if (asks) viewModel.check()
+                viewModel.keepOutageCurrent()
+            }
+        }
     }
     LaunchedEffect(Unit) {
         delay(SETTLE_MS)
@@ -158,6 +171,7 @@ private fun AnnouncementPopupDialog(
     val current = stack.current ?: return
     val locked = stack.locked
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lang by I18n.lang.collectAsStateWithLifecycle()
 
     var elapsed by remember(popupKey(current)) { mutableLongStateOf(0L) }
     LaunchedEffect(popupKey(current), locked) {
@@ -214,7 +228,7 @@ private fun AnnouncementPopupDialog(
                         modifier = Modifier.weight(1f),
                         label = "popupTitle",
                     ) { i ->
-                        Text(stack.popups.getOrNull(i)?.title.orEmpty(), style = PokyhType.title2, color = colors.textPrimary)
+                        Text(stack.popups.getOrNull(i)?.textIn(lang)?.title.orEmpty(), style = PokyhType.title2, color = colors.textPrimary)
                     }
                     Crossfade(targetState = locked, animationSpec = tween(PokyhMotion.durationFast), label = "popupClose") { isLocked ->
                         if (isLocked) {
@@ -239,7 +253,7 @@ private fun AnnouncementPopupDialog(
                     modifier = Modifier.weight(1f, fill = false),
                     label = "popupBody",
                 ) { i ->
-                    stack.popups.getOrNull(i)?.let { PopupHtml(html = it.html) }
+                    stack.popups.getOrNull(i)?.let { PopupHtml(html = it.textIn(lang).html) }
                 }
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -400,6 +414,7 @@ private fun PopupHtml(html: String, modifier: Modifier = Modifier) {
                 isHorizontalScrollBarEnabled = false
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        if (!opensOutside(request.url.scheme)) return true
                         try {
                             view.context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse(request.url.toString()))

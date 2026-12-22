@@ -4,13 +4,21 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.plattnericus.pokyh.core.util.toLocalDate
+import dev.plattnericus.pokyh.core.live.LessonNotice
+import dev.plattnericus.pokyh.data.model.ApiTodo
+import dev.plattnericus.pokyh.data.model.Dish
+import dev.plattnericus.pokyh.data.model.MessagePreview
 import dev.plattnericus.pokyh.data.model.SubjectGrades
 import dev.plattnericus.pokyh.data.model.TimetableEntry
 import dev.plattnericus.pokyh.data.storage.DiskCache
+import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 import kotlin.time.Clock
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -24,12 +32,20 @@ import kotlinx.datetime.toInstant
 class WidgetDataBridge @Inject constructor(
     @ApplicationContext private val context: Context,
     private val diskCache: DiskCache,
+    private val prefsStore: PreferencesStore,
+    private val lessonNotice: LessonNotice,
 ) {
 
-    /** Called from [dev.plattnericus.pokyh.ui.timetable.TimetableViewModel] whenever the current
-     * (offset 0) week reloads — `WidgetBridge.publish`: keeps only lessons ending in the future,
-     * capped at 12. */
-    suspend fun publishTimetable(entries: List<TimetableEntry>) {
+    /** Two changes at once (a tick in the widget while the list reloads) must not lose one. */
+    private val lock = Mutex()
+
+    /** The widgets show one account: the default one, or without one whichever was opened last. */
+    private suspend fun shows(owner: String): Boolean =
+        (prefsStore.defaultAccount.first() ?: prefsStore.lastUsed())?.equals(owner, ignoreCase = true) == true
+
+    /** Whenever this week's lessons were read: the ones still to come, at most [LESSONS]. */
+    suspend fun publishTimetable(entries: List<TimetableEntry>, owner: String) {
+        if (!shows(owner)) return
         val now = Clock.System.now().toEpochMilliseconds()
         val lessons = entries
             .map {
@@ -46,9 +62,11 @@ class WidgetDataBridge @Inject constructor(
             }
             .filter { it.endEpochMs > now }
             .sortedBy { it.startEpochMs }
-            .take(12)
-        diskCache.write(TIMETABLE_KEY, TimetableSnapshot(now, lessons), TimetableSnapshot.serializer())
-        redraw("next lesson") { NextLessonWidget().updateAll(context) }
+            .take(LESSONS)
+        val snapshot = TimetableSnapshot(now, owner, lessons)
+        diskCache.write(TIMETABLE_KEY, snapshot, TimetableSnapshot.serializer())
+        redrawLessons()
+        lessonNotice.refresh(snapshot)
     }
 
     /**
@@ -67,10 +85,10 @@ class WidgetDataBridge @Inject constructor(
         }
     }
 
-    /** Called from [dev.plattnericus.pokyh.ui.grades.GradesViewModel] whenever grades reload —
-     * `WidgetBridge.publishGrades`: overall average across every raw grade value (not a mean of
+    /** Whenever the grades were read: overall average across every raw grade value (not a mean of
      * per-subject averages) + the 8 most recently entered grades. */
-    suspend fun publishGrades(subjects: List<SubjectGrades>) {
+    suspend fun publishGrades(subjects: List<SubjectGrades>, owner: String) {
+        if (!shows(owner)) return
         val now = Clock.System.now().toEpochMilliseconds()
         val allValues = subjects.flatMap { s -> s.grades.map { it.markDisplayValue } }.filter { it > 0 }
         val average = if (allValues.isEmpty()) 0.0 else (allValues.sum() / allValues.size * 100).roundToInt() / 100.0
@@ -81,6 +99,7 @@ class WidgetDataBridge @Inject constructor(
             .map { (subject, g) -> GradeItemSnapshot(g.id, subject, g.markDisplayValue, g.date) }
         val snapshot = GradesSnapshot(
             generatedAtEpochMs = now,
+            owner = owner,
             average = average,
             positive = allValues.count { it >= 6.0 },
             negative = allValues.count { it < 6.0 },
@@ -88,10 +107,92 @@ class WidgetDataBridge @Inject constructor(
         )
         diskCache.write(GRADES_KEY, snapshot, GradesSnapshot.serializer())
         redraw("grades") { GradesWidget().updateAll(context) }
+        redraw("overview") { OverviewWidget().updateAll(context) }
     }
+
+    suspend fun publishMessages(inbox: List<MessagePreview>, owner: String) {
+        if (!shows(owner)) return
+        val recent = inbox.sortedBy { it.isRead }.take(RECENT).map { MessageSnapshot(it.id, it.senderName, it.subject, it.isRead) }
+        diskCache.write(MESSAGES_KEY, MessagesSnapshot(System.currentTimeMillis(), owner, inbox.count { !it.isRead }, recent), MessagesSnapshot.serializer())
+        redraw("messages") { MessagesWidget().updateAll(context) }
+        redraw("overview") { OverviewWidget().updateAll(context) }
+    }
+
+    suspend fun publishTodos(todos: List<ApiTodo>, owner: String) {
+        if (!shows(owner)) return
+        val listed = todos.filterNot { it.done }.map { TodoSnapshot(it.id, it.title, it.dueAt?.let(::instantMillis), it.done) }
+        changeTodos { WidgetRules.withTicks(listed, it, owner, System.currentTimeMillis()) }
+    }
+
+    /** Ticked off in the widget; whose it is, or null when it is gone or was ticked already. */
+    suspend fun tickTodo(id: String): String? {
+        var owner: String? = null
+        changeTodos { before ->
+            if (before.owner.isEmpty() || id in before.ticked || before.todos.none { it.id == id }) return@changeTodos before
+            owner = before.owner
+            before.copy(ticked = before.ticked + id)
+        }
+        return owner
+    }
+
+    /** The server turned the tick down: the to-do is open again. */
+    suspend fun untickTodo(id: String) = changeTodos { it.copy(ticked = it.ticked - id) }
+
+    private suspend fun changeTodos(change: (TodosSnapshot) -> TodosSnapshot) {
+        lock.withLock { diskCache.write(TODOS_KEY, change(readTodos()), TodosSnapshot.serializer()) }
+        redraw("to-dos") { TodosWidget().updateAll(context) }
+        redraw("overview") { OverviewWidget().updateAll(context) }
+    }
+
+    suspend fun publishMenu(dishes: List<Dish>, owner: String) {
+        if (!shows(owner)) return
+        val today = java.time.LocalDate.now().toString()
+        val days = dishes.groupBy { it.date.take(10) }.filterKeys { it >= today }.toSortedMap().entries.take(DAYS)
+            .map { (date, list) -> MenuDaySnapshot(date, list.map { it.name }) }
+        diskCache.write(MENU_KEY, MenuSnapshot(System.currentTimeMillis(), owner, days), MenuSnapshot.serializer())
+        redraw("Mensa") { MensaWidget().updateAll(context) }
+    }
+
+    /** A removed account: nothing of it stays on the home screen. */
+    suspend fun forget(account: String) {
+        fun mine(owner: String) = owner.isEmpty() || owner.equals(account, ignoreCase = true)
+        if (mine(readTimetable().owner)) {
+            diskCache.write(TIMETABLE_KEY, TimetableSnapshot.EMPTY, TimetableSnapshot.serializer())
+            lessonNotice.refresh(TimetableSnapshot.EMPTY)
+        }
+        if (mine(readGrades().owner)) diskCache.write(GRADES_KEY, GradesSnapshot.EMPTY, GradesSnapshot.serializer())
+        if (mine(readMessages().owner)) diskCache.write(MESSAGES_KEY, MessagesSnapshot(), MessagesSnapshot.serializer())
+        lock.withLock { if (mine(readTodos().owner)) diskCache.write(TODOS_KEY, TodosSnapshot(), TodosSnapshot.serializer()) }
+        if (mine(readMenu().owner)) diskCache.write(MENU_KEY, MenuSnapshot(), MenuSnapshot.serializer())
+        redrawAll()
+    }
+
+    /** Everything again from what is stored: time went on, or the app's language changed. */
+    suspend fun redrawAll() {
+        redrawLessons()
+        redraw("grades") { GradesWidget().updateAll(context) }
+        redraw("messages") { MessagesWidget().updateAll(context) }
+        redraw("to-dos") { TodosWidget().updateAll(context) }
+        redraw("Mensa") { MensaWidget().updateAll(context) }
+        lessonNotice.refresh(readTimetable())
+    }
+
+    private suspend fun redrawLessons() {
+        redraw("next lesson") { NextLessonWidget().updateAll(context) }
+        redraw("today") { TodayWidget().updateAll(context) }
+        redraw("overview") { OverviewWidget().updateAll(context) }
+    }
+
+    suspend fun refreshLessonNotice() = lessonNotice.refresh(readTimetable())
 
     suspend fun readTimetable(): TimetableSnapshot = diskCache.read(TIMETABLE_KEY, TimetableSnapshot.serializer()) ?: TimetableSnapshot.EMPTY
     suspend fun readGrades(): GradesSnapshot = diskCache.read(GRADES_KEY, GradesSnapshot.serializer()) ?: GradesSnapshot.EMPTY
+
+    suspend fun readMessages(): MessagesSnapshot = diskCache.read(MESSAGES_KEY, MessagesSnapshot.serializer()) ?: MessagesSnapshot()
+    suspend fun readTodos(): TodosSnapshot = diskCache.read(TODOS_KEY, TodosSnapshot.serializer()) ?: TodosSnapshot()
+    suspend fun readMenu(): MenuSnapshot = diskCache.read(MENU_KEY, MenuSnapshot.serializer()) ?: MenuSnapshot()
+
+    private fun instantMillis(iso: String): Long? = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()
 
     private fun epochMillis(dateNum: Int, hhmm: Int): Long {
         val date = dateNum.toLocalDate()
@@ -102,5 +203,13 @@ class WidgetDataBridge @Inject constructor(
     private companion object {
         const val TIMETABLE_KEY = "widget-timetable"
         const val GRADES_KEY = "widget-grades"
+        const val MESSAGES_KEY = "widget-messages"
+        const val TODOS_KEY = "widget-todos"
+        const val MENU_KEY = "widget-menu"
+
+        /** A full day and the next one. */
+        const val LESSONS = 24
+        const val RECENT = 6
+        const val DAYS = 10
     }
 }

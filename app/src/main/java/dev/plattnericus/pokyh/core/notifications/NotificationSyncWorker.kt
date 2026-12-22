@@ -6,50 +6,34 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import dev.plattnericus.pokyh.data.model.MessageFolder
-import dev.plattnericus.pokyh.data.storage.PreferencesStore
-import dev.plattnericus.pokyh.data.storage.SecureCredentialStore
-import dev.plattnericus.pokyh.data.untis.UntisClient
-import kotlinx.coroutines.flow.first
+import dev.plattnericus.pokyh.core.checks.AccountChecks
+import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 
 /**
- * `BackgroundRefresh` (Background.swift), ported to a WorkManager periodic job — the OS-scheduled
- * "best effort" refresh iOS runs via `BGAppRefreshTask` roughly every ~15 min even while the app
- * is closed. Deliberately messages-only, unlike the foreground `AppState.syncNotifications` sync
- * (which also schedules reminders / checks grades+lessons): those need the POKYH backend token a
- * live, already-authenticated [dev.plattnericus.pokyh.state.AppState] session carries, and this
- * worker intentionally does its OWN standalone silent WebUntis login rather than touching that
- * singleton — reaching into the live session from a background worker could clobber whatever the
- * user is actively doing in the foreground.
+ * The periodic look at the accounts while the app is closed ([AccountChecks]); the system decides
+ * when exactly. It signs in for itself instead of using the open session, which it could take away
+ * from whatever the person is doing.
  */
 @HiltWorker
 class NotificationSyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
-    private val prefsStore: PreferencesStore,
-    private val credentialStore: SecureCredentialStore,
-    private val untisClient: UntisClient,
-    private val notifications: PokyhNotifications,
+    private val checks: AccountChecks,
+    private val widgets: WidgetDataBridge,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val username = prefsStore.lastActive.first()
-            ?: prefsStore.defaultAccount.first()
-            ?: prefsStore.accounts.first().firstOrNull()?.username
-            ?: return Result.success()
-        val password = credentialStore.getCredentials(username)?.second ?: return Result.success()
-
-        return try {
-            val school = prefsStore.accounts.first().firstOrNull { it.username == username }?.school ?: dev.plattnericus.pokyh.data.model.School.Default
-            val session = untisClient.login(username, password, school = school)
-            val inbox = untisClient.messages(session, MessageFolder.Inbox)
-            notifications.checkNewMessages(inbox)
-            Result.success()
-        } catch (_: Exception) {
-            // Best-effort, same spirit as iOS's `try?` around the background sync — a flaky/
-            // offline network here should never retry-storm or surface an error anywhere.
-            Result.success()
+        // Best effort: what didn't work is due again next time, so there is nothing to retry or report.
+        try {
+            checks.run()
+            // Lessons ended and days went by since the last look, whatever was read.
+            widgets.redrawAll()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("POKYH", "Background check failed", e)
         }
+        return Result.success()
     }
 
     companion object {

@@ -66,7 +66,6 @@ import kotlinx.coroutines.delay
 import dev.plattnericus.pokyh.ui.theme.PokyhType.bold
 
 /** The public website, the menu's "Startseite". */
-private const val WebsiteUrl = "https://pokyh.com"
 
 private val RowShape = RoundedCornerShape(12.dp)
 
@@ -103,7 +102,7 @@ fun AccountMenuButton(
     }
 
     val name = session?.personName ?: session?.username.orEmpty()
-    val detail = session?.klasseName?.takeIf { it.isNotBlank() } ?: if (session?.isParent == true) t.guardian else t.student
+    val detail = if (session?.isParent == true) t.guardian else session?.klasseName?.takeIf { it.isNotBlank() } ?: t.student
 
     fun go(route: String) {
         open = false

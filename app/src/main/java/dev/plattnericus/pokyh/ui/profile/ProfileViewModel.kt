@@ -91,7 +91,7 @@ class ProfileViewModel @Inject constructor(
         appState.accounts, appState.session, _defaultUsername, _accountOverrides,
     ) { list, activeSession, defaultUser, overrides ->
         list.map { acc ->
-            overrides[acc.username]?.let { ov -> acc.copy(displayName = ov.displayName, imageUrl = ov.imageUrl) } ?: acc
+            overrides[acc.username]?.let { ov -> acc.copy(displayName = ov.displayName, imageUrl = ov.imageUrl, isParent = ov.isParent) } ?: acc
         }.sortedWith(
             compareByDescending<SavedAccount> { it.username == defaultUser }
                 .thenByDescending { it.username == activeSession?.username }
@@ -169,6 +169,7 @@ class ProfileViewModel @Inject constructor(
                             displayName = fresh.klasseName.ifEmpty { username },
                             nickname = keptNickname,
                             imageUrl = fresh.imageUrl,
+                            isParent = fresh.isParent,
                         )
                         )
                 }

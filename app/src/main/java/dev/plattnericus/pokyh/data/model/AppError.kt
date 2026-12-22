@@ -25,7 +25,13 @@ class AppError(
     val httpCode: Int? = null,
     /** WebUntis itself failed: it answered with an error of its own, or with nothing readable. */
     val untisFault: Boolean = false,
+    /** The sign-in itself was turned down: trying the same password again cannot work. */
+    val refusal: Refusal? = null,
+    /** The backend's machine-readable reason, where it gives one. */
+    val code: String? = null,
 ) : Exception(message) {
+    enum class Refusal { WrongCredentials, SignedOutElsewhere }
+
     companion object {
         val sessionExpired = AppError("session_expired", isSessionExpired = true)
         fun noConnection(message: String = I18n.s.common.noConnection) = AppError(message, isNetwork = true)

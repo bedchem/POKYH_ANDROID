@@ -130,11 +130,8 @@ fun MensaScreen(
                 ui.error != null && ui.groups.isEmpty() ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)
 
-                ui.groups.isEmpty() && viewModel.mensaAvailable.collectAsStateWithLifecycle().value == false -> EmptyStateView(
-                    sprite = dev.plattnericus.pokyh.ui.pixel.PixelSprite.Empty,
-                    title = strings().mensa.noMensaTitle,
-                    subtitle = strings().mensa.noMensaText,
-                )
+                ui.groups.isEmpty() && viewModel.mensaAvailable.collectAsStateWithLifecycle().value == false ->
+                    MensaRequestPage(onOpenChat = { onNavigate(PokyhDestinations.MENSA_CHAT) })
 
                 ui.groups.isEmpty() -> EmptyStateView(
                     sprite = dev.plattnericus.pokyh.ui.pixel.PixelSprite.Empty,

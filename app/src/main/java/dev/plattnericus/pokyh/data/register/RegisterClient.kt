@@ -127,7 +127,7 @@ class RegisterClient internal constructor(
             "two_factor_required" -> TwoFactorRequiredException(wrongCode = codeSent)
             "two_factor_invalid" -> TwoFactorRequiredException(wrongCode = true)
             "session_revoked" -> Revoked(a.error ?: I18n.s.common.sessionExpired)
-            "bad_credentials" -> AppError(e.badCredentials, httpCode = a.code)
+            "bad_credentials" -> AppError(e.badCredentials, httpCode = a.code, refusal = AppError.Refusal.WrongCredentials)
             "not_student" -> AppError(e.registerNotStudent, httpCode = a.code)
             "password_expired" -> AppError(e.registerPasswordExpired, httpCode = a.code)
             "locked" -> AppError(a.error ?: e.registerLocked, httpCode = a.code)

@@ -5,41 +5,17 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.model.ApiPopup
-import dev.plattnericus.pokyh.data.storage.PopupSeenEntry
+import dev.plattnericus.pokyh.data.model.School
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import dev.plattnericus.pokyh.state.AppState
-import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/**
- * The popups due right now, shown as one stack, which of them is on screen, and which have been
- * on screen for the minimum viewing time ([viewed], by "id:revision").
- */
-data class PopupStack(
-    val popups: List<ApiPopup> = emptyList(),
-    val index: Int = 0,
-    val viewed: Set<String> = emptySet(),
-) {
-    val current: ApiPopup? get() = popups.getOrNull(index)
-    val isLast: Boolean get() = index >= popups.lastIndex
-
-    /** The current popup hasn't been on screen long enough yet: no closing, no skipping ahead. */
-    val locked: Boolean get() = current?.let { popupKey(it) !in viewed } ?: false
-
-    /** Back is always allowed; forward only to viewed popups, or to the next one once unlocked. */
-    fun canReach(i: Int): Boolean {
-        if (i !in popups.indices || i == index) return false
-        return i < index || popupKey(popups[i]) in viewed || (i == index + 1 && !locked)
-    }
-}
-
-internal fun popupKey(p: ApiPopup) = "${p.id}:${p.revision}"
 
 /**
  * Admin announcement popups (backend `/popups/active`), shown as one stack: "Weiter" steps
@@ -50,10 +26,8 @@ internal fun popupKey(p: ApiPopup) = "${p.id}:${p.revision}"
  * outside) closes the whole stack and counts every popup in it as seen, so the ones skipped by
  * closing don't return on the next start or sign-in.
  *
- * The backend only filters by time window; "is it due on this device" is decided here, with the
- * same rule as the website (`pokyh-frontend/lib/popup-schedule.ts`): the window is split into
- * `showCount` equal slots and a popup is shown at most once per slot — "7× in 7 Tagen" = at most
- * once a day. Missed slots are not caught up and nothing shows after the window ends.
+ * The ones the server writes itself, about WebUntis being down, go as soon as it stops sending
+ * them. Which are due on this device is decided in [PopupSchedule].
  */
 @HiltViewModel
 class AnnouncementPopupViewModel @Inject constructor(
@@ -67,37 +41,87 @@ class AnnouncementPopupViewModel @Inject constructor(
 
     private var lastCheck = 0L
 
+    /** Whether that check went out with the account's token. */
+    private var checkedSignedIn = false
+    private var owner: String? = null
+
+    /** What /popups/active said last for this account. */
+    private var feed: List<ApiPopup> = emptyList()
+
+    /** The last word on a WebUntis outage: it belongs to the school, so it outlives a change of account. */
+    private var outage: ApiPopup? = null
+    private var outageSchool: School? = null
+    private var outageAskedAt = 0L
+
     init {
         // A sign-in failed because of WebUntis: what is wrong there, as the backend finds it out.
         // Without an answer the screen's own message stays.
-        viewModelScope.launch {
-            appState.outages.collect { school ->
-                runCatching { backendClient.outagePopup(school) }.getOrNull()?.let { show(listOf(it)) }
-            }
-        }
+        viewModelScope.launch { appState.outages.collect { askAbout(it) } }
     }
 
-    /** Called whenever the app comes to the foreground; throttled so tab hopping is free. */
+    /** Called when the app comes to the foreground and while it stays there; throttled here. */
     fun check() {
+        val session = appState.session.value
+        val who = session?.username
+        // Another account may have its own popups, and shouldn't get the last one's.
+        if (owner != who) {
+            owner = who
+            _stack.value = PopupStack()
+            feed = emptyList()
+            lastCheck = 0
+            checkedSignedIn = false
+            viewModelScope.launch { refresh(feed) }
+        }
+        val token = session?.apiToken
         val now = System.currentTimeMillis()
-        if (now - lastCheck < RECHECK_MS) return
+        // Without the token the backend only hands out what's meant for every school, so the first
+        // check with it can't wait: the school's own popups come with it.
+        val gotToken = token != null && !checkedSignedIn
+        val wait = if (_stack.value.hasAutomatic) PopupSchedule.AUTOMATIC_RECHECK_MS else PopupSchedule.RECHECK_MS
+        if (now - lastCheck < wait && !gotToken) return
         lastCheck = now
+        checkedSignedIn = token != null
         viewModelScope.launch {
             // Popups are optional — a network or parse failure never surfaces.
-            val live = runCatching { backendClient.activePopups() }.getOrNull() ?: return@launch
-            show(live)
+            val live = orNull { backendClient.activePopups(token) }
+            if (owner != who) return@launch
+            if (live != null) feed = live
+            refresh(live)
         }
     }
 
-    /** Adds those of [live] that are due on this device to the stack. */
-    private suspend fun show(live: List<ApiPopup>) {
+    /** While it is known that WebUntis is down: asks every minute whether that is over. */
+    fun keepOutageCurrent() {
+        val school = outageSchool ?: return
+        if (System.currentTimeMillis() - outageAskedAt < PopupSchedule.AUTOMATIC_RECHECK_MS) return
+        viewModelScope.launch { askAbout(school) }
+    }
+
+    private suspend fun askAbout(school: School) {
+        outageAskedAt = System.currentTimeMillis()
+        // No answer says nothing; the answer that nothing is wrong ends what was said before.
+        val answer = orNull { backendClient.outage(school) } ?: return refresh(null)
+        if (answer.popup == null && outageSchool != school) return
+        outage = answer.popup
+        outageSchool = school.takeIf { answer.popup != null }
+        refresh(feed)
+    }
+
+    /** Takes in what the server says now ([live] null: nothing) and what is known about WebUntis. */
+    private suspend fun refresh(live: List<ApiPopup>?) {
         val seen = prefsStore.popupsSeen.first()
-        val due = live.filter { isDue(it, seen, System.currentTimeMillis()) }
-        if (due.isEmpty()) return
-        _stack.update { s ->
-            val known = s.popups.map { keyOf(it) }.toSet()
-            s.copy(popups = s.popups + due.filter { keyOf(it) !in known })
-        }
+        val now = System.currentTimeMillis()
+        val known = live.orEmpty() + listOfNotNull(outage)
+        val due = known.filter { PopupSchedule.isDue(it, seen, now) }
+        _stack.update { it.refreshed(known.takeIf { live != null }, due, now) }
+    }
+
+    private suspend fun <T> orNull(ask: suspend () -> T): T? = try {
+        ask()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** The popup has been on screen for the minimum viewing time: unlock it and count it as seen. */
@@ -129,47 +153,7 @@ class AnnouncementPopupViewModel @Inject constructor(
         if (popups.isEmpty()) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            prefsStore.updatePopupsSeen { seen -> withSeen(seen, popups, now) }
-        }
-    }
-
-    private companion object {
-        const val RECHECK_MS = 10 * 60 * 1000L
-        const val PRUNE_AFTER_MS = 365L * 24 * 60 * 60 * 1000
-
-        fun keyOf(p: ApiPopup) = popupKey(p)
-
-        fun parse(iso: String?): Long? = iso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-
-        fun currentSlot(p: ApiPopup, now: Long): Int? {
-            val end = parse(p.endsAt)
-            if (end != null && end <= now) return null
-            val start = parse(p.startsAt)
-            val slotMs = p.slotMs
-            if (slotMs == null || slotMs <= 0 || start == null) return 0
-            if (now < start) return null
-            return ((now - start) / slotMs).toInt().coerceAtMost(p.showCount - 1)
-        }
-
-        fun isDue(p: ApiPopup, seen: Map<String, PopupSeenEntry>, now: Long): Boolean {
-            val slot = currentSlot(p, now) ?: return false
-            val entry = seen[keyOf(p)] ?: return true
-            return entry.count < p.showCount && slot > entry.slot
-        }
-
-        /**
-         * Spends the current slot of every popup that is still due. One already recorded for this
-         * slot is left alone, so marking the one on screen again when the stack closes never
-         * costs it a second showing.
-         */
-        fun withSeen(seen: Map<String, PopupSeenEntry>, popups: List<ApiPopup>, now: Long): Map<String, PopupSeenEntry> {
-            val next = seen.filterValues { now - it.at < PRUNE_AFTER_MS }.toMutableMap()
-            for (p in popups) {
-                if (!isDue(p, next, now)) continue
-                val slot = currentSlot(p, now) ?: continue
-                next[keyOf(p)] = PopupSeenEntry(slot = slot, count = (next[keyOf(p)]?.count ?: 0) + 1, at = now)
-            }
-            return next
+            prefsStore.updatePopupsSeen { seen -> PopupSchedule.withSeen(seen, popups, now) }
         }
     }
 }

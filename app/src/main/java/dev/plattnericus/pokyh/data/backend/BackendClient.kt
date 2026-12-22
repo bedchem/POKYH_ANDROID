@@ -9,7 +9,10 @@ import dev.plattnericus.pokyh.data.model.ApiErrorBody
 import dev.plattnericus.pokyh.data.model.ApiStanding
 import dev.plattnericus.pokyh.data.model.ApiOutage
 
+import dev.plattnericus.pokyh.data.model.ApiNotifyChoices
 import dev.plattnericus.pokyh.data.model.ApiPopup
+import dev.plattnericus.pokyh.data.model.ApiSocialFeed
+import dev.plattnericus.pokyh.data.model.ApiSocialItem
 import dev.plattnericus.pokyh.data.model.ApiPopupsResponse
 import dev.plattnericus.pokyh.data.model.ApiReminder
 import dev.plattnericus.pokyh.data.model.ApiTodo
@@ -19,6 +22,10 @@ import dev.plattnericus.pokyh.data.model.AuthResponse
 import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.data.model.DishRatingsResponse
+import dev.plattnericus.pokyh.core.chat.ChatCrypto
+import dev.plattnericus.pokyh.data.model.ChatWireState
+import dev.plattnericus.pokyh.data.model.MensaRequestFields
+import dev.plattnericus.pokyh.data.model.MensaRequestState
 import dev.plattnericus.pokyh.data.model.MenuResponse
 import dev.plattnericus.pokyh.data.model.toDomain
 import dev.plattnericus.pokyh.data.network.Config
@@ -36,6 +43,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.JsonObject
@@ -74,6 +82,8 @@ class BackendClient @Inject constructor(
     private val serviceHealth: ServiceHealth,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    /** For bodies the server reads field by field: empty and default ones are sent as well. */
+    private val encodeAll = Json { encodeDefaults = true }
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     // ── Auth ─────────────────────────────────────────────────────────────────
@@ -717,6 +727,12 @@ class BackendClient @Inject constructor(
     /** The breaks the menu last read waits out, as the backend sends them (none from an older backend). */
     val mensaBreaks: StateFlow<List<dev.plattnericus.pokyh.data.model.MenuBreak>> = _mensaBreaks.asStateFlow()
 
+    /** The school got a menu since it was last asked for: the empty answer is no longer good. */
+    fun menuAppeared() {
+        dishCache.removeAll()
+        _mensaAvailable.value = true
+    }
+
     /** Abgelaufener RAM-Stand zuerst, sonst die Platte — beides besser als ein Fehler-Screen. */
     private suspend fun dishesFallback(): List<Dish>? =
         dishCache.stale(dishKey) ?: readDishesFromDisk()
@@ -853,7 +869,7 @@ class BackendClient @Inject constructor(
 
     /** Die aktuelle Version von der Website, die den Text hält. `null` ohne Netz. */
     suspend fun currentPrivacyNotice(): PrivacyNotice? = runCatching {
-        execute(Request.Builder().url(Config.privacyNoticeURL).build()).use { resp ->
+        execute(Request.Builder().url(Config.Site.privacyNotice).build()).use { resp ->
             if (!resp.isSuccessful) return@use null
             val body = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
             val version = body["version"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() } ?: return@use null
@@ -861,33 +877,39 @@ class BackendClient @Inject constructor(
         }
     }.getOrNull()
 
-    /** Welche Fassung dieses Konto bestätigt hat (`null`: noch keine). Fehlschlag ohne Antwort. */
-    suspend fun acknowledgedPrivacyVersion(token: String): Result<String?> = runCatching {
-        json.parseToJsonElement(request(Config.Routes.privacyStatus, token = token))
-            .jsonObject["acknowledgedVersion"]?.jsonPrimitive?.contentOrNull
-    }
-
     suspend fun acknowledgePrivacy(version: String, token: String): Boolean = runCatching {
         request(Config.Routes.privacyAcknowledge, method = "POST", token = token, jsonBody = buildJsonObject { put("version", version) }.toString())
     }.isSuccess
 
     // ── Popups (Admin-Mitteilungen) ─────────────────────────────────────────
 
-    suspend fun activePopups(): List<ApiPopup> =
-        decode<ApiPopupsResponse>(request(Config.Routes.popupsActive)).popups
+    /** With a session the backend adds the ones meant for this account, its class or its school. */
+    suspend fun activePopups(token: String?): List<ApiPopup> =
+        decode<ApiPopupsResponse>(request(Config.Routes.popupsActive, token = token)).popups
 
     /**
      * After a sign-in WebUntis failed: the backend asks WebUntis itself and reads Untis' status
-     * page; the popup says what is wrong. Null when it finds nothing wrong.
+     * page; the popup says what is wrong, and is missing when it finds nothing wrong.
      */
-    suspend fun outagePopup(school: dev.plattnericus.pokyh.data.model.School): ApiPopup? =
-        decode<ApiOutage>(request("${Config.Routes.untisOutage}?school=${school.loginName.urlEncoded()}&server=${school.server.urlEncoded()}")).popup
+    suspend fun outage(school: dev.plattnericus.pokyh.data.model.School): ApiOutage =
+        decode<ApiOutage>(request("${Config.Routes.untisOutage}?school=${school.loginName.urlEncoded()}&server=${school.server.urlEncoded()}"))
 
     // ── Aktivität (Profil, Statistiken) ─────────────────────────────────────
 
     /** The account's own activity for the profile's grid and the statistics screen. */
     suspend fun accountActivity(token: String): ApiAccountActivity =
         decode(request(Config.Routes.myActivity, token = token))
+
+    /** `GET /users/me/social`: comments, answers and hearts on the account's own posts, newest first. */
+    suspend fun social(token: String): List<ApiSocialItem> =
+        decode<ApiSocialFeed>(request(Config.Routes.social, token = token)).items
+
+    /** Which kinds of notifications the account wants, on all its devices. */
+    suspend fun notifyChoices(token: String): Map<String, Boolean> =
+        decode<ApiNotifyChoices>(request(Config.Routes.notifyChoices, token = token)).kinds
+
+    suspend fun setNotifyChoices(kinds: Map<String, Boolean>, token: String): Map<String, Boolean> =
+        decode<ApiNotifyChoices>(request(Config.Routes.notifyChoices, method = "PUT", jsonBody = json.encodeToString(ApiNotifyChoices(kinds)), token = token)).kinds
 
     /** Which of the bell's notifications the account has seen and cleared, on any device. */
     @Serializable
@@ -947,6 +969,8 @@ class BackendClient @Inject constructor(
     data class Recap(
         val id: String,
         val title: String,
+        /** The title per language ("de", "it", "en"); absent from an older server. */
+        val titles: Map<String, String?>? = null,
         /** YYYY-MM-DD, both included. */
         val periodFrom: String,
         val periodTo: String,
@@ -959,6 +983,9 @@ class BackendClient @Inject constructor(
     ) {
         /** The kept place, read leniently: a malformed one is none. */
         val mark: RecapProgressMark? get() = RecapProgressMark.read(progress)
+
+        /** The title in the app's language, else the German one. */
+        fun titleIn(language: String): String = titles?.get(language)?.trim()?.takeIf { it.isNotEmpty() } ?: title
     }
 
     /**
@@ -1128,8 +1155,8 @@ class BackendClient @Inject constructor(
             val text = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
                 if (resp.code == 403) noteModerationRefusal(text)
-                val message = runCatching { json.decodeFromString<ApiErrorBody>(text).error }.getOrNull()
-                throw AppError(message ?: "HTTP ${resp.code}", httpCode = resp.code)
+                val body = runCatching { json.decodeFromString<ApiErrorBody>(text) }.getOrNull()
+                throw AppError(body?.error ?: "HTTP ${resp.code}", httpCode = resp.code, code = body?.code)
             }
             text
         }
@@ -1138,6 +1165,70 @@ class BackendClient @Inject constructor(
     /** A moderator muted or banned the account: whatever tried to write, the account is told why. */
     private fun noteModerationRefusal(text: String) {
         dev.plattnericus.pokyh.state.ModerationState.noteRefusal(text)
+    }
+
+    // ── A canteen for a school without a menu, and the chat about it ─────────
+
+    suspend fun mensaRequest(token: String): MensaRequestState = decode(request(Config.Routes.mensaRequestMine, token = token))
+
+    suspend fun sendMensaRequest(fields: MensaRequestFields, token: String): MensaRequestState =
+        decode(request(Config.Routes.mensaRequests, method = "POST", token = token, jsonBody = encodeAll.encodeToString(MensaRequestFields.serializer(), fields)))
+
+    suspend fun withdrawMensaRequest(token: String) {
+        request(Config.Routes.mensaRequestMine, method = "DELETE", token = token)
+    }
+
+    suspend fun registerChatDevice(id: String, publicKey: String, label: String, token: String) {
+        val body = buildJsonObject {
+            put("id", id)
+            put("publicKey", publicKey)
+            put("label", label)
+        }
+        request(Config.Routes.chatDevice, method = "PUT", token = token, jsonBody = body.toString())
+    }
+
+    suspend fun mensaChat(device: String, token: String): ChatWireState =
+        decode(request("${Config.Routes.mensaChat}?device=${device.urlEncoded()}", token = token))
+
+    private fun wraps(wraps: Map<String, ChatCrypto.WrappedKey>, device: String? = null): String = buildJsonObject {
+        if (device != null) put("device", device)
+        putJsonArray("wraps") {
+            wraps.forEach { (id, wrapped) ->
+                add(buildJsonObject {
+                    put("device", id)
+                    put("wrapped", encodeAll.encodeToJsonElement(ChatCrypto.WrappedKey.serializer(), wrapped))
+                })
+            }
+        }
+    }.toString()
+
+    suspend fun setMensaChatKey(device: String, wraps: Map<String, ChatCrypto.WrappedKey>, token: String) {
+        request("${Config.Routes.mensaChat}/key", method = "PUT", token = token, jsonBody = wraps(wraps, device))
+    }
+
+    suspend fun addMensaChatWraps(wraps: Map<String, ChatCrypto.WrappedKey>, token: String) {
+        request("${Config.Routes.mensaChat}/wraps", method = "POST", token = token, jsonBody = wraps(wraps))
+    }
+
+    private fun sealed(sealed: ChatCrypto.Sealed, id: String? = null): String = buildJsonObject {
+        if (id != null) put("id", id)
+        put("cipher", encodeAll.encodeToJsonElement(ChatCrypto.Sealed.serializer(), sealed))
+    }.toString()
+
+    suspend fun sendMensaChatMessage(id: String, message: ChatCrypto.Sealed, token: String) {
+        request("${Config.Routes.mensaChat}/messages", method = "POST", token = token, jsonBody = sealed(message, id))
+    }
+
+    suspend fun editMensaChatMessage(id: String, message: ChatCrypto.Sealed, token: String) {
+        request("${Config.Routes.mensaChat}/messages/${id.urlEncoded()}", method = "PATCH", token = token, jsonBody = sealed(message))
+    }
+
+    suspend fun readMensaChat(token: String) {
+        request("${Config.Routes.mensaChat}/read", method = "POST", token = token)
+    }
+
+    suspend fun typingMensaChat(token: String) {
+        request("${Config.Routes.mensaChat}/typing", method = "POST", token = token)
     }
 
     // ── Moderation ───────────────────────────────────────────────────────────

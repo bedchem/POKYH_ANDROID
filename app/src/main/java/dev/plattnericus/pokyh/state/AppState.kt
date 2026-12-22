@@ -1,6 +1,10 @@
 package dev.plattnericus.pokyh.state
 
 import android.os.SystemClock
+import dev.plattnericus.pokyh.core.consent.ConsentPurpose
+import dev.plattnericus.pokyh.core.consent.ConsentQuestion
+import dev.plattnericus.pokyh.core.consent.Consents
+import dev.plattnericus.pokyh.core.checks.CheckState
 import dev.plattnericus.pokyh.core.notifications.PokyhNotifications
 import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.data.backend.BackendClient
@@ -26,6 +30,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +72,7 @@ class AppState @Inject constructor(
     private val widgetDataBridge: WidgetDataBridge,
     private val serviceHealth: ServiceHealth,
     private val networkMonitor: NetworkMonitor,
+    private val chatKeys: dev.plattnericus.pokyh.data.storage.ChatKeyStore,
 ) {
     /** `AppState.Phase` (Store.swift) — which top-level screen currently owns the UI. */
     sealed interface Phase {
@@ -131,6 +137,9 @@ class AppState @Inject constructor(
      * refreshed whenever [accounts] changes or a credential is saved/deleted. */
     private val _accountsWithPassword = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Which accounts have their password stored here: biometrics open them, and the background can check them. */
+    val accountsWithPassword: StateFlow<Set<String>> = _accountsWithPassword.asStateFlow()
+
     private val _defaultUsername = MutableStateFlow<String?>(null)
 
     private val _busy = MutableStateFlow(false)
@@ -192,6 +201,7 @@ class AppState @Inject constructor(
         val digits = code.filter { it.isDigit() }
         if (digits.length != 6) return
         _twoFactor.value = null
+        codeUsedBy = request.username
         scope.launch { performLogin(request.username, request.password, request.save, allowOffline = false, fresh = true, token = digits) }
     }
 
@@ -228,6 +238,47 @@ class AppState @Inject constructor(
     private val _prefillUsername = MutableStateFlow<String?>(null)
     val prefillUsername: StateFlow<String?> = _prefillUsername.asStateFlow()
 
+    /** Why a saved account has to type its password again; the sheet says it. */
+    enum class PromptReason { Missing, WrongPassword, WrongKey, SignedOutElsewhere }
+
+    data class PasswordPrompt(val username: String, val reason: PromptReason)
+
+    private val _passwordPrompt = MutableStateFlow<PasswordPrompt?>(null)
+    val passwordPrompt: StateFlow<PasswordPrompt?> = _passwordPrompt.asStateFlow()
+
+    /** Opens the sheet that asks a saved account for its password. */
+    private fun askForPassword(username: String, reason: PromptReason) {
+        _passwordPrompt.value = PasswordPrompt(username, reason)
+        _prefillUsername.value = username
+        _error.value = null
+        _showAddAccount.value = true
+    }
+
+    /** A saved account signed into by typing its password, without biometrics. */
+    fun enterPassword(username: String) {
+        if (!_busy.value) askForPassword(username, PromptReason.Missing)
+    }
+
+    /** What a refused stored password means for the sheet; null for any other failure. */
+    private fun promptReason(e: Throwable, password: String): PromptReason? = when ((e as? AppError)?.refusal) {
+        AppError.Refusal.WrongCredentials ->
+            if (dev.plattnericus.pokyh.data.untis.AppKey.isKey(password)) PromptReason.WrongKey else PromptReason.WrongPassword
+        AppError.Refusal.SignedOutElsewhere -> PromptReason.SignedOutElsewhere
+        null -> null
+    }
+
+    /**
+     * The stored password does not sign in anymore: it goes, since trying it again would only
+     * count towards WebUntis' lock-out, and the sheet asks for the current one. The account and
+     * its offline copies stay. False for any other failure.
+     */
+    private fun storedPasswordRefused(e: Throwable, username: String, password: String): Boolean {
+        val reason = promptReason(e, password) ?: return false
+        logout(username)
+        askForPassword(username, reason)
+        return true
+    }
+
     /** Flips true once accounts + theme have loaded — MainActivity keeps the splash screen up
      * until then so the very first frame never flashes the wrong phase/light-dark scheme. */
     private val _isReady = MutableStateFlow(false)
@@ -243,12 +294,31 @@ class AppState @Inject constructor(
         _requestNotifPermission.value = false
     }
 
+    /** Notifications were just allowed: which ones, is asked once (ui/settings/NotificationSettings.kt). */
+    private val _choosingNotifications = MutableStateFlow(false)
+    val choosingNotifications: StateFlow<Boolean> = _choosingNotifications.asStateFlow()
+
+    fun offerNotificationChoices() {
+        _choosingNotifications.value = true
+    }
+
+    fun notificationChoicesClosed() {
+        _choosingNotifications.value = false
+    }
+
     init {
         // A request whose token ran out gets a fresh one and tries again (renewBackendToken).
         backendClient.tokenRenewal = { expired -> renewBackendToken(expired) }
         // The menu follows the account's school.
         scope.launch {
             _session.collect { s -> backendClient.setMenuAccount(s?.apiToken, s?.schoolRef?.let { "${it.server}/${it.loginName}" }.orEmpty()) }
+        }
+        // The notification channels carry the app's language in the system settings.
+        scope.launch {
+            I18n.lang.collect {
+                runCatching { notifications.ensureChannels() }
+                runCatching { widgetDataBridge.redrawAll() }
+            }
         }
         scope.launch { prefsStore.themeMode.collect { _themeMode.value = it } }
         scope.launch { prefsStore.defaultAccount.collect { _defaultUsername.value = it } }
@@ -266,6 +336,8 @@ class AppState @Inject constructor(
             val first = prefsStore.accounts.first()
             _phase.value = if (first.isEmpty()) Phase.Login else Phase.Lock
             _isReady.value = true
+            _accounts.value = first
+            learnRoles(first)
         }
         // Back online while signed in on the stored session → sign in for real in the background,
         // so the POKYH token (and with it the outbox) comes back without the user doing anything.
@@ -322,9 +394,7 @@ class AppState @Inject constructor(
         val password = credentialStore.getCredentials(username)?.second
         if (password == null) {
             // No password stored (was signed out) → offer password re-entry.
-            _prefillUsername.value = username
-            _error.value = null
-            _showAddAccount.value = true
+            askForPassword(username, PromptReason.Missing)
             _busy.value = false
             _statusText.value = ""
             return
@@ -339,7 +409,10 @@ class AppState @Inject constructor(
      * unlocks into it. */
     suspend fun unlockWithBiometrics(username: String? = null) {
         _error.value = null
-        val target = username ?: _defaultUsername.value ?: _accounts.value.firstOrNull()?.username
+        // A default account that was removed since is none.
+        val target = username
+            ?: _defaultUsername.value?.takeIf { name -> _accounts.value.any { it.username == name } }
+            ?: _accounts.value.firstOrNull()?.username
         if (target == null) {
             _phase.value = Phase.Login
             return
@@ -381,13 +454,15 @@ class AppState @Inject constructor(
                 // there is nothing to open offline until it has been opened online once.
                 if (askForCode(e, username, password, save)) {
                     // The code dialog takes over.
+                } else if (!fresh && storedPasswordRefused(e, username, password)) {
+                    // The sheet asks for the current password, with the reason.
                 } else _error.value = if (e.isNetworkError() && networkMonitor.usableNow()) {
                     // The internet works: it is WebUntis that doesn't answer.
                     dev.plattnericus.pokyh.core.i18n.I18n.s.errors.untisDown
                 } else if (e.isNetworkError() && !allowOffline) {
                     dev.plattnericus.pokyh.core.i18n.I18n.s.errors.offlineNever
                 } else {
-                    errorMessage(e)
+                    signInError(e, username, password)
                 }
             }
             _busy.value = false
@@ -411,7 +486,10 @@ class AppState @Inject constructor(
             offlineLogin = OfflineLogin(snap.username, password, save)
             reconnectJob = backgroundScope.launch {
                 runCatching { loginDeferred.await() }
-                    .onFailure { if (!askForCode(it, username, password, save)) explainOutage(it, username) }
+                    .onFailure {
+                        if (askForCode(it, username, password, save)) return@onFailure
+                        if (!refusedBehind(it, username, password)) explainOutage(it, username)
+                    }
                     .getOrNull()?.let { upgradeFromBackground(it, save, password) }
             }
             return
@@ -426,8 +504,10 @@ class AppState @Inject constructor(
                 } else if (e.isUntisFault()) {
                     enterOffline(snap, viaSheet, startedAt)
                     offlineLogin = OfflineLogin(snap.username, password, save)
+                } else if (!fresh && storedPasswordRefused(e, username, password)) {
+                    // The sheet asks for the current password, with the reason.
                 } else {
-                    _error.value = errorMessage(e)
+                    _error.value = signInError(e, username, password)
                 }
             },
         )
@@ -469,6 +549,12 @@ class AppState @Inject constructor(
                 // know the name as one of its own: its "wrong password" says nothing about the
                 // WebUntis password.
                 val unknownHere = (backendError as? AppError)?.httpCode == 401 && untisError.isUntisFault()
+                if ((untisError as? AppError)?.refusal != null) {
+                    // Both turned it down: WebUntis' word for it, in the app's language.
+                    if ((backendError as? AppError)?.httpCode == 401) throw untisError
+                    // POKYH didn't answer, so a POKYH-only account may still be fine: no refusal.
+                    if (backendError.isNetworkError()) throw AppError(untisError.message.orEmpty())
+                }
                 throw if (backendError.isNetworkError() || unknownHere) untisError else backendError
             }
         }
@@ -511,7 +597,7 @@ class AppState @Inject constructor(
                         // Signed out from another device: the saved password goes, so this
                         // phone asks for it again instead of signing itself back in.
                         withContext(Dispatchers.Main) { logout(username) }
-                        throw AppError(outcome.message)
+                        throw AppError(outcome.message, refusal = AppError.Refusal.SignedOutElsewhere)
                     }
                 }
             } else {
@@ -540,7 +626,7 @@ class AppState @Inject constructor(
         } catch (e: dev.plattnericus.pokyh.data.register.RegisterClient.Revoked) {
             // Signed out from another device: the saved password goes, as for WebUntis.
             withContext(Dispatchers.Main) { logout(username) }
-            throw AppError(e.message ?: I18n.s.common.sessionExpired)
+            throw AppError(e.message ?: I18n.s.common.sessionExpired, refusal = AppError.Refusal.SignedOutElsewhere)
         }
         answered?.set(true)
         _backendStatus.value = BackendStatus.Ok
@@ -556,12 +642,27 @@ class AppState @Inject constructor(
         return s
     }
 
+    /** The account signs in again: whatever stopped its checks in the background is over, or is what it is. */
+    private suspend fun signedInWith(s: UserSession) {
+        val problem = when {
+            codeUsedBy.equals(s.username, ignoreCase = true) -> CheckState.Problem.NeedsCode
+            !s.hasUntis -> CheckState.Problem.NoUntis
+            else -> null
+        }
+        codeUsedBy = null
+        runCatching { prefsStore.updateCheckState(s.username) { it.copy(problem = problem, failures = 0, pausedUntil = null) } }
+    }
+
+    /** Who just signed in with the authenticator app's code: such an account can't sign in by itself. */
+    private var codeUsedBy: String? = null
+
     /** Successful online login: persist account + offline snapshot, then swap in the session. */
     private suspend fun finalize(s: UserSession, save: Boolean, password: String, viaSheet: Boolean, fresh: Boolean) {
         loginSchool = null
+        signedInWith(s)
         if (save) {
             credentialStore.saveCredentials(s.username, password)
-            upsertAccount(SavedAccount(username = s.username, displayName = s.klasseName.ifEmpty { s.username }, nickname = null, imageUrl = s.imageUrl, school = s.school))
+            upsertAccount(SavedAccount(username = s.username, displayName = s.klasseName.ifEmpty { s.username }, nickname = null, imageUrl = s.imageUrl, school = s.school, isParent = s.isParent))
         } else {
             // Silent re-login: still backfill the profile image so the account list / lock
             // screen show the cached picture even when the password wasn't re-saved.
@@ -580,6 +681,7 @@ class AppState @Inject constructor(
             delay(420)
         }
         _session.value = s
+        dev.plattnericus.pokyh.core.notifications.NotificationRoute.opened(s.username)
         _phase.value = Phase.Authed
         _showAddAccount.value = false
         _isOffline.value = false
@@ -600,16 +702,61 @@ class AppState @Inject constructor(
             val s = _session.value ?: return@launch
             val token = s.apiToken ?: return@launch
             if (_isOffline.value) return@launch
-            val notice = backendClient.currentPrivacyNotice() ?: return@launch
-            val acknowledged = backendClient.acknowledgedPrivacyVersion(token).getOrElse { return@launch }
-            val covered = acknowledged != null && acknowledged >= notice.version
-            if (covered || _session.value?.username != s.username) return@launch
-            _privacyNotice.value = PrivacyNoticePrompt(
-                kind = if (fresh) PrivacyNoticePrompt.Kind.First else PrivacyNoticePrompt.Kind.Updated,
-                version = notice.version,
-                username = s.username,
+            val status = try {
+                backendClient.privacyStatus(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            val notice = backendClient.currentPrivacyNotice()
+            val questions = Consents.due(
+                account = s.username,
+                statisticsAnswered = status.usageStatsAt != null,
+                answers = prefsStore.backgroundAnswers.first(),
+                canCheck = s.hasUntis && credentialStore.hasCredentialsSync(s.username),
+                problem = prefsStore.checkStates.first()[s.username.lowercase()]?.problem,
             )
+            if (_session.value?.username != s.username) return@launch
+            val acknowledged = status.acknowledgedVersion
+            if (notice != null && (acknowledged == null || acknowledged < notice.version)) {
+                _privacyNotice.value = PrivacyNoticePrompt(
+                    kind = if (fresh) PrivacyNoticePrompt.Kind.First else PrivacyNoticePrompt.Kind.Updated,
+                    version = notice.version,
+                    username = s.username,
+                )
+            }
+            _consentQuestion.value = if (questions.isEmpty()) null else ConsentQuestion(s.username, questions)
         }
+    }
+
+    /** What the open account hasn't answered yet; asked once the notice above is out of the way (ui/privacy/ConsentSheet.kt). */
+    private val _consentQuestion = MutableStateFlow<ConsentQuestion?>(null)
+    val consentQuestion: StateFlow<ConsentQuestion?> = _consentQuestion.asStateFlow()
+
+    /** The answer, a no included: the statistics' goes to the server, the background's stays here. */
+    suspend fun answerConsents(question: ConsentQuestion, agreed: Set<ConsentPurpose>): Boolean {
+        if (_session.value?.username != question.username) return false
+        if (ConsentPurpose.Statistics in question.purposes) {
+            try {
+                withFreshApiToken { backendClient.setUsageStats(ConsentPurpose.Statistics in agreed, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return false
+            }
+        }
+        if (ConsentPurpose.Background in question.purposes) {
+            prefsStore.answerBackground(listOf(question.username), ConsentPurpose.Background in agreed)
+        }
+        _consentQuestion.compareAndSet(question, null)
+        return true
+    }
+
+    /** Swiped away: a no to everything, as far as it can be told right now. Never a yes. */
+    fun closeConsents(question: ConsentQuestion) {
+        _consentQuestion.compareAndSet(question, null)
+        scope.launch { answerConsents(question, emptySet()) }
     }
 
     /** "Verstanden": recorded by the backend, then the notice closes. */
@@ -652,25 +799,44 @@ class AppState @Inject constructor(
         // a failure there skips that step, never the others, never the app.
         if (s.hasUntis) {
             runCatching { untisClient.messages(s, MessageFolder.Inbox) }.getOrNull()
-                ?.let { list -> runCatching { notifications.checkNewMessages(list) }.onSuccess { _unreadMessages.value = it }.onFailure { syncFailed("messages", it) } }
+                ?.let { list ->
+                    runCatching { notifications.checkInbox(list, s.username) }.onSuccess { _unreadMessages.value = it }.onFailure { syncFailed("messages", it) }
+                    runCatching { widgetDataBridge.publishMessages(list, s.username) }.onFailure { syncFailed("messages widget", it) }
+                }
         }
         val token = s.apiToken
         val classId = s.classId
         if (token != null && classId != null) {
             runCatching { backendClient.reminders(classId, token) }.getOrNull()
-                ?.let { runCatching { notifications.scheduleReminders(it) }.onFailure { e -> syncFailed("reminders", e) } }
+                ?.let { runCatching { notifications.scheduleReminders(it, s.username) }.onFailure { e -> syncFailed("reminders", e) } }
+        }
+        if (token != null) {
+            runCatching { backendClient.todos(s.username, token) }.getOrNull()
+                ?.let {
+                    runCatching { notifications.scheduleTodos(it, s.username) }.onFailure { e -> syncFailed("todos", e) }
+                    runCatching { widgetDataBridge.publishTodos(it, s.username) }.onFailure { e -> syncFailed("to-dos widget", e) }
+                }
         }
 
         if (s.hasUntis && now - lastHeavySync > HEAVY_SYNC_INTERVAL_MS) {
             lastHeavySync = now
             if (s.isStudent) {
                 runCatching { untisClient.grades(s, s.studentId, null) }.getOrNull()?.let {
-                    runCatching { notifications.checkNewGrades(it) }.onFailure { e -> syncFailed("grades", e) }
-                    if (isDefaultAccountActive()) runCatching { widgetDataBridge.publishGrades(it) }.onFailure { e -> syncFailed("grades widget", e) }
+                    runCatching { notifications.checkGrades(it, s.username) }.onFailure { e -> syncFailed("grades", e) }
+                    runCatching { widgetDataBridge.publishGrades(it, s.username) }.onFailure { e -> syncFailed("grades widget", e) }
                 }
             }
             runCatching { untisClient.timetable(s, s.studentId, SchoolDates.mondayIso()) }.getOrNull()
-                ?.let { runCatching { notifications.checkTimetableChanges(it) }.onFailure { e -> syncFailed("timetable", e) } }
+                ?.let {
+                    runCatching { notifications.checkTimetable(it, s.username) }.onFailure { e -> syncFailed("timetable", e) }
+                    runCatching { widgetDataBridge.publishTimetable(it, s.username) }.onFailure { e -> syncFailed("timetable widget", e) }
+                }
+            if (!s.isRegister) runCatching { untisClient.classregEvents(s, s.studentId) }.getOrNull()
+                ?.let { runCatching { notifications.checkClassreg(it, s.username) }.onFailure { e -> syncFailed("class register", e) } }
+            if (token != null) runCatching { backendClient.social(token) }.getOrNull()
+                ?.let { runCatching { notifications.checkSocial(it, s.username) }.onFailure { e -> syncFailed("comments", e) } }
+            runCatching { backendClient.dishes() }.getOrNull()
+                ?.let { runCatching { widgetDataBridge.publishMenu(it, s.username) }.onFailure { e -> syncFailed("Mensa widget", e) } }
         }
     }
 
@@ -858,6 +1024,7 @@ class AppState @Inject constructor(
         _statusText.value = ""
         if (viaSheet) _showAddAccount.value = false
         _session.value = snap
+        dev.plattnericus.pokyh.core.notifications.NotificationRoute.opened(snap.username)
         _phase.value = Phase.Authed
         _isOffline.value = true
         // The snapshot carries no backend token, so without this every POKYH feature fell through
@@ -921,6 +1088,7 @@ class AppState @Inject constructor(
                 .onFailure {
                     // Needs the authenticator app's code: ask once instead of retrying forever.
                     if (askForCode(it, login.username, login.password, login.save)) offlineLogin = null
+                    else refusedBehind(it, login.username, login.password)
                 }
                 .getOrNull()
                 ?.let { upgradeFromBackground(it, login.save, login.password) }
@@ -934,7 +1102,7 @@ class AppState @Inject constructor(
         offlineLogin = null
         if (save) {
             credentialStore.saveCredentials(s.username, password)
-            upsertAccount(SavedAccount(username = s.username, displayName = s.klasseName.ifEmpty { s.username }, nickname = null, imageUrl = s.imageUrl, school = s.school))
+            upsertAccount(SavedAccount(username = s.username, displayName = s.klasseName.ifEmpty { s.username }, nickname = null, imageUrl = s.imageUrl, school = s.school, isParent = s.isParent))
         }
         if (s.hasUntis) diskCache.write(sessionKey(s.username), offlineSnapshot(s), UserSession.serializer())
         _session.value = s
@@ -995,6 +1163,32 @@ class AppState @Inject constructor(
      * signing in offline: the fallback to the stored session never fired, and the screen showed
      * the words “Keine Verbindung” while refusing to act on it.
      */
+    /** The sign-in behind a stored copy was refused: the copy goes behind the lock, where the password is asked for. */
+    private suspend fun refusedBehind(e: Throwable, username: String, password: String): Boolean {
+        if (promptReason(e, password) == null) return false
+        return withContext(Dispatchers.Main) {
+            // Signed out or switched away meanwhile: the password still goes, nobody is asked.
+            val open = _session.value?.username == username || _phase.value == Phase.Lock
+            logout(username)
+            if (open) {
+                // The lock screen comes in first; a sheet opened over a screen being swapped is lost.
+                delay(450)
+                if (_phase.value == Phase.Lock && !_showAddAccount.value && !_busy.value) {
+                    promptReason(e, password)?.let { askForPassword(username, it) }
+                }
+            }
+            true
+        }
+    }
+
+    /** Why a typed password failed: with the account given, only the password can be wrong. */
+    private fun signInError(e: Throwable, username: String, password: String): String {
+        val asked = _passwordPrompt.value?.username.equals(username, ignoreCase = true)
+        val wrong = (e as? AppError)?.refusal == AppError.Refusal.WrongCredentials
+        if (asked && wrong && !dev.plattnericus.pokyh.data.untis.AppKey.isKey(password)) return I18n.s.login.promptAgain
+        return errorMessage(e)
+    }
+
     /** WebUntis didn't answer, or answered with an error of its own: not the person's doing. */
     private fun Throwable.isUntisFault(): Boolean = isNetworkError() || (this is AppError && untisFault)
 
@@ -1026,6 +1220,18 @@ class AppState @Inject constructor(
             val updated = _accounts.value.map { if (it.username == username) it.copy(imageUrl = imageUrl) else it }
             prefsStore.setAccounts(updated)
         }
+    }
+
+    /**
+     * Accounts saved before the list kept the role: their stored copy says whether they are a
+     * guardian's, so the lock screen and the profile show it before anyone signs in again.
+     */
+    private suspend fun learnRoles(saved: List<SavedAccount>) {
+        val known = saved.filter { it.isParent == null }.mapNotNull { a ->
+            diskCache.read(sessionKey(a.username), UserSession.serializer())?.let { a.username to it.isParent }
+        }.toMap()
+        if (known.isEmpty()) return
+        prefsStore.setAccounts(_accounts.value.map { a -> if (a.isParent == null) a.copy(isParent = known[a.username]) else a })
     }
 
     /** Usernames a profile-image lookup has already been attempted for this process, so a screen
@@ -1069,9 +1275,7 @@ class AppState @Inject constructor(
         if (username == _session.value?.username) return
         if (!accountHasPassword(username)) {
             // No saved password → straight to password re-entry (no biometrics needed for that).
-            _prefillUsername.value = username
-            _error.value = null
-            _showAddAccount.value = true
+            askForPassword(username, PromptReason.Missing)
             return
         }
         _busy.value = true
@@ -1081,24 +1285,37 @@ class AppState @Inject constructor(
 
     fun accountHasPassword(username: String): Boolean = credentialStore.hasCredentialsSync(username)
 
-    /** Widgets show the **default account**'s data — with none set, the single-user case falls
-     * back to whichever account is currently active. Store.swift `isDefaultAccountActive`. */
-    fun isDefaultAccountActive(): Boolean {
-        val active = _session.value?.username ?: return false
-        return _defaultUsername.value == null || _defaultUsername.value == active
-    }
-
     /** Opens the "add account" flow — a screens-phase LoginScreen reacts to [showAddAccount]. */
     fun addAccount(prefillUsername: String? = null) {
+        _passwordPrompt.value = null
         _prefillUsername.value = prefillUsername
         // A failed unlock behind it no longer applies: the sheet opens without its error.
         _error.value = null
         _showAddAccount.value = true
     }
 
+    /** The last saved account was removed on the lock screen: there is nothing left to unlock. */
+    fun leaveEmptyLock() {
+        if (_phase.value == Phase.Lock) _phase.value = Phase.Login
+    }
+
+    /** The sheet was closed without signing in: the next one opens afresh. */
+    fun closeAddAccount() {
+        _showAddAccount.value = false
+        _passwordPrompt.value = null
+        _prefillUsername.value = null
+        _error.value = null
+    }
+
     /** Signs an account out (drops only its saved password) — the account stays listed. */
     fun logout(username: String) {
-        scope.launch { credentialStore.deleteCredentials(username) }
+        scope.launch {
+            credentialStore.deleteCredentials(username)
+            chatKeys.forget(username)
+            notifications.forget(username)
+            // Without a password nothing is checked, and the next sign-in asks again.
+            prefsStore.withdrawBackground(username)
+        }
         _accountsWithPassword.value = _accountsWithPassword.value - username
         if (_session.value?.username == username) {
             offlineLogin = null
@@ -1116,6 +1333,13 @@ class AppState @Inject constructor(
         scope.launch {
             credentialStore.deleteCredentials(username)
             credentialStore.deleteOfflineVerifier(username)
+            chatKeys.forget(username)
+            notifications.forget(username)
+            // Nothing of the account stays: its timetable, grades and messages either.
+            val studentId = diskCache.read(sessionKey(username), UserSession.serializer())?.studentId?.takeIf { it > 0 }
+            diskCache.forget(listOfNotNull(username, studentId?.toString()))
+            widgetDataBridge.forget(username)
+            prefsStore.forgetAccount(username)
             prefsStore.setAccounts(_accounts.value.filterNot { it.username == username })
         }
         if (_session.value?.username == username) {
@@ -1247,6 +1471,13 @@ class AppState @Inject constructor(
     // ── Auto-lock after time spent backgrounded ───────────────────────────────
 
     private var backgroundedAt: Long? = null
+
+    /** A tapped notification is about another account of this phone: it is unlocked first. False when it isn't here. */
+    fun lockFor(username: String): Boolean {
+        if (_accounts.value.none { it.username.equals(username, ignoreCase = true) }) return false
+        _phase.value = Phase.Lock
+        return true
+    }
 
     /** Bumped on every "was backgrounded, now foregrounded" transition that DIDN'T hard-lock —
      * [HomeViewModel] reloads on each bump so a WebUntis session that quietly expired while the

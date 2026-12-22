@@ -159,6 +159,9 @@ class LoginViewModel @Inject constructor(
      * needs a fresh password (Konto-Wechsel/Lock-Fallback ohne gespeichertes Passwort). */
     val prefillUsername: StateFlow<String?> = appState.prefillUsername
 
+    /** The saved account asked for its password again, and why. */
+    val passwordPrompt: StateFlow<AppState.PasswordPrompt?> = appState.passwordPrompt
+
     /** LoginView.swift `submit()`. Never called with blank fields — the submit button is
      * disabled in that case, matching iOS's `.disabled(... || username.isEmpty || password.isEmpty)`. */
     fun submit(username: String, password: String, saveCredentials: Boolean, school: dev.plattnericus.pokyh.data.model.School? = null) {

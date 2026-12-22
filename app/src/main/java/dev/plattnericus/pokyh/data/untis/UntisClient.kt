@@ -1,6 +1,5 @@
 package dev.plattnericus.pokyh.data.untis
 
-import android.util.Base64
 import dev.plattnericus.pokyh.data.json.JsonDyn
 import dev.plattnericus.pokyh.data.model.AbsenceEntry
 import dev.plattnericus.pokyh.data.model.AbsenceMeta
@@ -92,8 +91,7 @@ class UntisClient @Inject constructor(
 
     /** Never sends/accepts cookies automatically — cookies are set by hand on every call. */
     private val noCookieClient: OkHttpClient by lazy {
-        okHttpClient.newBuilder()
-            .cookieJar(CookieJar.NO_COOKIES)
+        BearerRenewal.client(okHttpClient.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()).newBuilder()
             .callTimeout(20, TimeUnit.SECONDS)
             .build()
     }
@@ -119,8 +117,12 @@ class UntisClient @Inject constructor(
             body to response
         }
 
+    /**
+     * Signed out: a 401 or the login page. A 403 is a right the school switched off (grades,
+     * messages, …), not the end of the session.
+     */
     private fun isHtmlOrAuthError(body: String, response: Response): Boolean {
-        if (response.code == 401 || response.code == 403) return true
+        if (response.code == 401) return true
         return body.firstOrNull() == '<'
     }
 
@@ -158,6 +160,12 @@ class UntisClient @Inject constructor(
         }
 
     private suspend fun rpc(method: String, s: UserSession, id: String): JsonDyn = rpcFull(method, s, id)["result"]
+
+    /** Ends a session made for one look in the background, at WebUntis or the register. */
+    suspend fun signOut(s: UserSession) {
+        if (s.sessionId.isBlank()) return
+        if (s.isRegister) register.json(s, "/digitalesregister/logout", method = "POST") else rpcFull("logout", s, id = "pokyh-app")
+    }
 
     // ── Login ────────────────────────────────────────────────────────────────
 
@@ -221,6 +229,9 @@ class UntisClient @Inject constructor(
                     else -> Unit
                 }
             }
+            if (json["error"]["code"].int == -8504) {
+                throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.badCredentials, refusal = AppError.Refusal.WrongCredentials)
+            }
             throw AppError(json["error"]["message"].string ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.loginFailed)
         }
         // An error page instead of an answer: WebUntis is down, whatever the password.
@@ -254,7 +265,7 @@ class UntisClient @Inject constructor(
         val sessionId = response.headers("Set-Cookie").firstNotNullOfOrNull { Regex("JSESSIONID=([^;]+)").find(it)?.groupValues?.get(1) }.orEmpty()
         val json = JsonDyn.parse(text)
         if (json["error"].exists || !json["result"].exists) {
-            if (json["error"]["code"].int == -8504) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.login.badKey)
+            if (json["error"]["code"].int == -8504) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.login.badKey, refusal = AppError.Refusal.WrongCredentials)
             throw AppError(json["error"]["message"].string ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.loginFailed)
         }
         if (sessionId.isEmpty()) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.loginFailed)
@@ -340,7 +351,7 @@ class UntisClient @Inject constructor(
         when (val form = formLogin(user, password, token, school)) {
             is FormLogin.Ok -> completeFormLogin(user, form.sessionId, school)
             FormLogin.CodeRequired, FormLogin.CodeWrong -> throw TwoFactorRequiredException(wrongCode = true)
-            FormLogin.BadCredentials -> throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.badCredentials)
+            FormLogin.BadCredentials -> throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.badCredentials, refusal = AppError.Refusal.WrongCredentials)
             FormLogin.Refused -> throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.refused)
             FormLogin.Unavailable -> throw AppError.noConnection()
         }
@@ -868,7 +879,7 @@ class UntisClient @Inject constructor(
         val monday = java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         val url = "${session.schoolRef.base}/api/rest/view/v1/timetable/filter?resourceType=$type&timetableType=STANDARD&start=$monday&end=${monday.plusDays(5)}"
         val (body, resp) = get(url, session, timeoutMs = 12_000)
-        if (isHtmlOrAuthError(body, resp) && resp.code != 403) throw turnedAway(resp.code)
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code == 403) return emptyList()
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.timetable.otherFailed)
         val found = LinkedHashMap<Int, dev.plattnericus.pokyh.data.model.TimetableResource>()
@@ -1643,13 +1654,8 @@ class UntisClient @Inject constructor(
             register.json(session, "/messages?id=$id", "POST")
             return
         }
-        val url = "${session.schoolRef.base}${Config.Routes.messageMarkRead(id)}"
-        runCatching {
-            withContext(Dispatchers.IO) {
-                val request = Request.Builder().url(url).withAuth(session).post("".toRequestBody()).build()
-                noCookieClient.newCall(request).execute().close()
-            }
-        }
+        // WebUntis has no "mark read" call: its own client marks a message read by opening it.
+        runCatching { get("${session.schoolRef.base}${Config.Routes.messageDetail(id)}", session, timeoutMs = 12_000) }
     }
 
     // ── Message attachments ──────────────────────────────────────────────────
@@ -1815,25 +1821,11 @@ class UntisClient @Inject constructor(
     suspend fun messageRecipients(session: UserSession): List<MessageRecipient> {
         if (session.isRegister) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messageRecipients}", session)
-        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
-        if (resp.code != 200) return emptyList()
-        val seen = mutableSetOf<String>()
-        return JsonDyn.parse(body).array.flatMap { group ->
-            val type = (group["type"].string ?: "TEACHERS").uppercase()
-            group["persons"].array.mapNotNull { person ->
-                val id = person["userId"].int ?: person["id"].int ?: return@mapNotNull null
-                val name = (person["displayName"].string ?: person["name"].string ?: "").trim()
-                if (name.isEmpty() || !seen.add("$type:$id")) return@mapNotNull null
-                val tags = person["tags"].array.mapNotNull { it.string }.filter { it.isNotEmpty() }
-                MessageRecipient(
-                    id = id,
-                    type = type,
-                    name = name,
-                    role = tags.joinToString(", ").ifEmpty { null },
-                    isClassTeacher = type == "CLASS_TEACHERS",
-                )
-            }
-        }
+        val t = dev.plattnericus.pokyh.core.i18n.I18n.s.messages
+        if (MessageCenter.refusedAsSignedOut(resp.code, body)) throw turnedAway(resp.code)
+        if (resp.code == 403) throw AppError(t.notAllowed, httpCode = 403)
+        if (resp.code != 200) throw AppError(t.recipientsFailedLater, httpCode = resp.code)
+        return MessageCenter.people(body)
     }
 
     /**
@@ -1860,8 +1852,8 @@ class UntisClient @Inject constructor(
             // The register: text only, no drafts; people and groups its search found.
             if (asDraft || attachments.isNotEmpty()) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
             register.json(session, "/messages/send", "POST", kotlinx.serialization.json.buildJsonObject {
-                put("subject", kotlinx.serialization.json.JsonPrimitive(subject.take(255)))
-                put("content", kotlinx.serialization.json.JsonPrimitive(content.take(10_000)))
+                put("subject", kotlinx.serialization.json.JsonPrimitive(subject.take(MessageCenter.SUBJECT_LIMIT)))
+                put("content", kotlinx.serialization.json.JsonPrimitive(content.take(MessageCenter.TEXT_LIMIT)))
                 put("recipients", kotlinx.serialization.json.buildJsonArray {
                     recipients.forEach { r ->
                         add(kotlinx.serialization.json.buildJsonObject {
@@ -1874,91 +1866,76 @@ class UntisClient @Inject constructor(
             })
             return
         }
-        val token = freshMessageToken(session)
-        val schoolYearId = runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull()
-        val permissions = messagePermissions(session, token, schoolYearId)
-
-        if (attachments.size > permissions.maxFileCount) {
-            throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.maxFiles(permissions.maxFileCount))
-        }
-        attachments.firstOrNull { it.bytes.size > permissions.maxFileSize }?.let {
-            throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.fileTooBig(it.name, (permissions.maxFileSize / (1024 * 1024)).toInt()))
-        }
-
-        val meta = JSONObject().apply {
-            put("subject", subject)
-            put("content", content)
-            put("recipientOption", permissions.recipientOption)
-            put("recipientPersons", JSONArray().apply { recipients.forEach { put(JSONObject().put("id", it.id)) } })
-            put("recipientGroups", JSONArray())
-            if (draftId != null && !asDraft) put("draftMessageId", draftId)
-            if (draftId != null && asDraft) put("attachmentIdsToDelete", JSONArray())
-        }
-        val paths = if (asDraft) {
-            if (draftId != null) listOf("${Config.Routes.messagesV2Drafts}/$draftId", "${Config.Routes.messagesDrafts}/$draftId")
-            else listOf(Config.Routes.messagesV2Drafts, Config.Routes.messagesDrafts)
+        val t = dev.plattnericus.pokyh.core.i18n.I18n.s
+        val headers = messageHeaders(session)
+        val rules = messagePermissions(session, headers)
+        check(attachments, rules)
+        val write = if (asDraft) {
+            MessageCenter.draft(rules, subject, content, draftId)
         } else {
-            listOf(Config.Routes.messagesV2, Config.Routes.messages)
+            val ids = recipients.map { it.id }
+            if (ids.isEmpty()) throw AppError(t.messages.pickTeacher)
+            if (rules.singleRecipient && ids.size != 1) throw AppError(t.messages.oneTeacher)
+            MessageCenter.send(rules, subject, content, ids)
         }
-        val failure = if (asDraft) {
-            dev.plattnericus.pokyh.core.i18n.I18n.s.errors.draftFailed
-        } else {
-            dev.plattnericus.pokyh.core.i18n.I18n.s.errors.sendFailed
-        }
-
-        for (path in paths) {
-            val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("request", null, meta.toString().toRequestBody(jsonMediaType))
-                .apply {
-                    attachments.forEach { file ->
-                        addFormDataPart(
-                            "attachments",
-                            file.name,
-                            file.bytes.toRequestBody(file.mimeType.toMediaTypeOrNull()),
-                        )
-                    }
-                }
-                .build()
-            val (text, code) = withContext(Dispatchers.IO) {
-                val request = Request.Builder()
-                    .url("${session.schoolRef.base}$path")
-                    .headers(messageWriteHeaders(session, token, schoolYearId))
-                    // A saved draft is updated in place (PUT), as the web does.
-                    .method(if (asDraft && draftId != null) "PUT" else "POST", form)
-                    .build()
-                val client = noCookieClient.newBuilder().callTimeout(60, TimeUnit.SECONDS).build()
-                client.newCall(request).execute().use { it.body?.string().orEmpty() to it.code }
-            }
-            // 404 only means this path doesn't exist on the instance — try the older one.
-            if (code == 404) continue
-            if (code == 401 || text.firstOrNull() == '<') throw turnedAway(code)
-            if (code in 200..299) return
-            throw AppError(serverMessage(text) ?: failure)
-        }
-        throw AppError(failure)
+        deliver(session, write, attachments, headers, failure = if (asDraft) t.errors.draftFailed else t.errors.sendFailed)
     }
 
-    private class MessagePermissions(val recipientOption: String, val maxFileSize: Long, val maxFileCount: Int)
+    private fun check(attachments: List<OutgoingAttachment>, rules: MessageCenter.Permissions) {
+        val t = dev.plattnericus.pokyh.core.i18n.I18n.s.errors
+        if (attachments.size > rules.maxFileCount) throw AppError(t.maxFiles(rules.maxFileCount))
+        attachments.firstOrNull { it.bytes.size > rules.maxFileSize }?.let {
+            throw AppError(t.fileTooBig(it.name, (rules.maxFileSize / 1_000_000).toInt().coerceAtLeast(1)))
+        }
+    }
 
-    /** The MessageCenter config for this account: allowed recipient option + attachment limits. */
-    private suspend fun messagePermissions(session: UserSession, token: String, schoolYearId: Int?): MessagePermissions {
-        val fallback = MessagePermissions(recipientOption = "TEACHER", maxFileSize = 7_000_000L, maxFileCount = 5)
+    /**
+     * One MessageCenter write, sent once. A 401 or the login page means WebUntis turned it away
+     * before doing anything; a broken connection may mean that it arrived, and says so instead of
+     * offering to send it twice.
+     */
+    private suspend fun deliver(session: UserSession, write: MessageCenter.Write, attachments: List<OutgoingAttachment>, headers: Headers, failure: String) {
+        val t = dev.plattnericus.pokyh.core.i18n.I18n.s.messages
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("request", "blob", write.request.toString().toRequestBody("application/json".toMediaType()))
+            .apply { attachments.forEach { addFormDataPart("attachments", it.name, it.bytes.toRequestBody(it.mimeType.toMediaTypeOrNull())) } }
+            .build()
+        val request = Request.Builder().url("${session.schoolRef.base}${write.path}").headers(headers).method(write.method, form).build()
+        val client = noCookieClient.newBuilder().callTimeout(60, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+        val (text, code) = withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { it.body?.string().orEmpty() to it.code }
+            } catch (e: IOException) {
+                val neverLeft = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException || e is javax.net.ssl.SSLHandshakeException
+                throw AppError(if (neverLeft) t.offlineSend else t.unsureSent, isNetwork = neverLeft)
+            }
+        }
+        if (MessageCenter.refusedAsSignedOut(code, text)) throw turnedAway(code)
+        when (code) {
+            in 200..299 -> return
+            403 -> throw AppError(MessageCenter.reason(text) ?: t.notAllowed, httpCode = code)
+            413 -> throw AppError(t.filesTooBig, httpCode = code)
+            // A gateway gave up waiting: WebUntis may have taken it all the same.
+            502, 504 -> throw AppError(t.unsureSent, httpCode = code)
+            else -> throw AppError(MessageCenter.reason(text) ?: failure, httpCode = code)
+        }
+    }
+
+    /** The MessageCenter's rules for this account; WebUntis' defaults when they can't be read. */
+    private suspend fun messagePermissions(session: UserSession, headers: Headers): MessageCenter.Permissions {
         val (body, code) = runCatching {
             withContext(Dispatchers.IO) {
-                val request = Request.Builder()
-                    .url("${session.schoolRef.base}${Config.Routes.messagePermissions}")
-                    .headers(messageWriteHeaders(session, token, schoolYearId))
-                    .build()
-                noCookieClient.newCall(request).execute().use { it.body?.string().orEmpty() to it.code }
+                noCookieClient.newCall(Request.Builder().url("${session.schoolRef.base}${Config.Routes.messagePermissions}").headers(headers).build())
+                    .execute().use { it.body?.string().orEmpty() to it.code }
             }
-        }.getOrNull() ?: return fallback
-        if (code != 200 || body.firstOrNull() == '<') return fallback
-        val json = JsonDyn.parse(body)
-        return MessagePermissions(
-            recipientOption = json["recipientOptions"].array.firstOrNull()?.string ?: fallback.recipientOption,
-            maxFileSize = json["maxFileSize"].double?.toLong() ?: fallback.maxFileSize,
-            maxFileCount = json["maxFileCount"].int ?: fallback.maxFileCount,
-        )
+        }.getOrNull() ?: return MessageCenter.Permissions.Fallback
+        return if (code != 200 || MessageCenter.refusedAsSignedOut(code, body)) MessageCenter.Permissions.Fallback else MessageCenter.Permissions.read(body)
+    }
+
+    private suspend fun messageHeaders(session: UserSession): Headers = coroutineScope {
+        val token = async { freshMessageToken(session) }
+        val schoolYear = async { runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull() }
+        messageWriteHeaders(session, token.await(), schoolYear.await())
     }
 
     /** Headers for a MessageCenter write — deliberately without `Content-Type`, so OkHttp can
@@ -1977,42 +1954,18 @@ class UntisClient @Inject constructor(
     private suspend fun freshMessageToken(session: UserSession): String {
         val (body, resp) = runCatching { get("${session.schoolRef.base}${Config.Routes.token}", session) }.getOrNull()
             ?: return session.bearerToken
-        if (resp.code != 200 || body.firstOrNull() == '<') return session.bearerToken
-        val trimmed = body.trim()
-        if (trimmed.startsWith("{")) {
-            val json = JsonDyn.parse(trimmed)
-            return json["accessToken"].string ?: json["token"].string ?: json["access_token"].string
-                ?: json["jwt"].string ?: session.bearerToken
-        }
-        return trimmed.trim('"').ifEmpty { session.bearerToken }
+        return (if (resp.code == 200) mintedToken(body) else null) ?: session.bearerToken
     }
 
     /** The `Tenant-Id` a write needs, read from the bearer token's own `tenant_id` claim (no
      * verification — this only reads a claim the session already carries). */
     private fun tenantIdOf(vararg tokens: String): String? {
         for (token in tokens) {
-            val payload = token.split('.').getOrNull(1) ?: continue
-            val decoded = runCatching {
-                val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-                String(Base64.decode(payload, flags), Charsets.UTF_8)
-            }.getOrNull() ?: continue
-            val claim = JsonDyn.parse(decoded)["tenant_id"]
+            val claim = JwtClaims.of(token)?.get("tenant_id") ?: continue
             val value = claim.string ?: claim.int?.toString()
             if (!value.isNullOrBlank()) return value
         }
         return null
-    }
-
-    /** WebUntis' own German error text, so a business rule ("nur an eine einzige Lehrkraft
-     * senden") reaches the user instead of a generic failure. */
-    private fun serverMessage(body: String): String? {
-        val json = JsonDyn.parse(body)
-        json["errorMessage"].string?.takeIf { it.isNotBlank() }?.let { return it.trim() }
-        return json["validationErrors"].array
-            .mapNotNull { it["errorMessage"].string }
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-            .takeIf { it.isNotBlank() }
     }
 
     // ── Klassenbuch / Classreg events ────────────────────────────────────────
@@ -2483,9 +2436,8 @@ class UntisClient @Inject constructor(
             childName = childName,
             signature = if (session.isParent) null else session.personName,
         )
-        val html = ExcuseMessage.plainTextToHtml(text)
         try {
-            sendMessage(session, subject, html, listOf(teacher))
+            sendMessage(session, subject, text, listOf(teacher))
         } catch (e: AppError) {
             if (e.isSessionExpired) throw e
             throw AppError(t.exSendFailed)
@@ -2675,18 +2627,17 @@ class UntisClient @Inject constructor(
                 recipientName = m["sender"]["displayName"].string.orEmpty(),
             )
         }
-        val token = freshMessageToken(session)
-        val schoolYearId = runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull()
+        val headers = messageHeaders(session)
         val (body, code) = withContext(Dispatchers.IO) {
             val request = Request.Builder()
                 .url("${session.schoolRef.base}${Config.Routes.messageReplyForm(messageId)}")
-                .headers(messageWriteHeaders(session, token, schoolYearId))
+                .headers(headers)
                 .build()
             noCookieClient.newCall(request).execute().use { it.body?.string().orEmpty() to it.code }
         }
-        if (code == 401 || body.firstOrNull() == '<') throw turnedAway(code)
+        if (MessageCenter.refusedAsSignedOut(code, body)) throw turnedAway(code)
         val json = JsonDyn.parse(body)
-        if (code !in 200..299) throw AppError(untisError(json) ?: dev.plattnericus.pokyh.core.i18n.I18n.s.messages.noReply)
+        if (code !in 200..299) throw AppError(MessageCenter.reason(body) ?: dev.plattnericus.pokyh.core.i18n.I18n.s.messages.noReply)
         return ReplyForm(
             subject = json["subject"].string.orEmpty(),
             recipientName = json["recipient"]["displayName"].string.orEmpty(),
@@ -2708,46 +2659,15 @@ class UntisClient @Inject constructor(
             register.json(
                 session, "/messages/reply?id=$messageId", "POST",
                 kotlinx.serialization.json.buildJsonObject {
-                    put("subject", kotlinx.serialization.json.JsonPrimitive(subject.take(255)))
-                    put("content", kotlinx.serialization.json.JsonPrimitive(content.take(10_000)))
+                    put("subject", kotlinx.serialization.json.JsonPrimitive(subject.take(MessageCenter.SUBJECT_LIMIT)))
+                    put("content", kotlinx.serialization.json.JsonPrimitive(content.take(MessageCenter.TEXT_LIMIT)))
                 },
             )
             return
         }
-        val token = freshMessageToken(session)
-        val schoolYearId = runCatching { rpc("getCurrentSchoolyear", session, "sy")["id"].int }.getOrNull()
-        val permissions = messagePermissions(session, token, schoolYearId)
-        if (attachments.size > permissions.maxFileCount) {
-            throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.maxFiles(permissions.maxFileCount))
-        }
-        attachments.firstOrNull { it.bytes.size > permissions.maxFileSize }?.let {
-            throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.fileTooBig(it.name, (permissions.maxFileSize / (1024 * 1024)).toInt()))
-        }
-        val meta = JSONObject().apply {
-            put("subject", subject.take(255))
-            put("content", plainTextToHtml(content.take(10_000)))
-            put("oneDriveAttachments", JSONArray())
-        }
-        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("request", null, meta.toString().toRequestBody(jsonMediaType))
-            .apply {
-                attachments.forEach { file ->
-                    addFormDataPart("attachments", file.name, file.bytes.toRequestBody(file.mimeType.toMediaTypeOrNull()))
-                }
-            }
-            .build()
-        val (text, code) = withContext(Dispatchers.IO) {
-            val request = Request.Builder()
-                .url("${session.schoolRef.base}${Config.Routes.messageReply(messageId)}")
-                .headers(messageWriteHeaders(session, token, schoolYearId))
-                .post(form)
-                .build()
-            val client = noCookieClient.newBuilder().callTimeout(60, TimeUnit.SECONDS).build()
-            client.newCall(request).execute().use { it.body?.string().orEmpty() to it.code }
-        }
-        if (code == 401 || text.firstOrNull() == '<') throw turnedAway(code)
-        if (code in 200..299) return
-        throw AppError(serverMessage(text) ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.replyFailed)
+        val headers = messageHeaders(session)
+        check(attachments, messagePermissions(session, headers))
+        deliver(session, MessageCenter.reply(messageId, subject, content), attachments, headers, failure = dev.plattnericus.pokyh.core.i18n.I18n.s.errors.replyFailed)
     }
 
     // ── The WebUntis account: settings and two-factor sign-in ─────────────────
@@ -2963,17 +2883,6 @@ class UntisClient @Inject constructor(
             .replace("&amp;", "&")
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()
-    }
-
-    /** Plain text → the HTML paragraphs WebUntis stores message bodies as (the web's plainTextToHtml). */
-    private fun plainTextToHtml(text: String): String {
-        val escaped = text.replace("\r\n", "\n").replace('\r', '\n')
-            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            .replace("\"", "&quot;").replace("'", "&#39;")
-        return escaped.split(Regex("\n{2,}"))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .joinToString("") { "<p>${it.replace("\n", "<br>")}</p>" }
     }
 
     private companion object {

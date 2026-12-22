@@ -111,7 +111,7 @@ class MainActivity : FragmentActivity() {
             val requestNotifPermission by appState.requestNotifPermission.collectAsStateWithLifecycle()
             val notifPermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission(),
-            ) { /* granted or not — iOS doesn't branch on the outcome either, just asks once */ }
+            ) { granted -> if (granted) appState.offerNotificationChoices() }
             LaunchedEffect(requestNotifPermission) {
                 if (requestNotifPermission) {
                     if (Build.VERSION.SDK_INT >= 33) {

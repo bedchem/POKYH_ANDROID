@@ -14,15 +14,21 @@ This repository is the native Android app, written in Kotlin with Jetpack Compos
 - **Grades:** averages, trends and what you still need, per subject.
 - **Absences:** a calculator for how many hours you can still miss.
 - **Messages:** read WebUntis messages and write to teachers.
-- **Mensa:** the menu of the day, with ratings and comments.
+- **Mensa:** the menu of the day, with ratings and comments. Without a menu at the school: a form
+  to suggest one, and an end-to-end encrypted chat with the team (`core/mensa`, `core/chat`).
 - **To-dos and class reminders:** shared with your class.
-- **Notifications:** for new grades, messages, cancelled lessons and reminders. Tapping one
-  opens it in the app.
+- **Notifications:** for messages, grades, cancelled lessons, class register entries, to-dos,
+  reminders, comments and announcements, each with its own switch. Tapping one opens it in the app.
+  The app looks for news itself, also while it is closed, in every account whose owner
+  agreed to it (`core/consent/Consents.kt`, `core/checks/AccountChecks.kt`); there is no push from
+  the server.
 - **Offline:** the app keeps working with the last loaded data and shows how old it is.
 - **Accounts and sign-in:** several accounts, fingerprint unlock, and signing in on a computer
   by scanning a QR code.
-- **Widgets and languages:** home screen widgets for the next lesson and the latest grades;
-  German, Italian and English.
+- **Outside the app:** widgets for the next lesson, today, grades, messages, to-dos (ticked off
+  right there), the Mensa and an overview; quick settings tiles, shortcuts on the app icon, and
+  the running lesson as a silent notification (off until switched on).
+- **Languages:** German, Italian and English.
 
 ## Screenshots
 
@@ -39,6 +45,10 @@ POKYH needs Android 8.0 or newer. Once installed, the app finds new versions on 
 
 1. Copy `local.properties.example` to `local.properties` and fill in the POKYH API keys.
 2. Run `./gradlew installDebug`, or open the project in Android Studio.
+
+Addresses are settings, not code: `POKYH_BACKEND_URL`, `POKYH_SITE_URL` (legal pages, shared links,
+and which links open the app), `POKYH_SUPPORT_EMAIL` and `POKYH_UPDATE_REPO`, in `local.properties`
+or as environment variables; the defaults are in `app/build.gradle.kts`.
 
 Gradle runs on JDK 21 (`gradle/gradle-daemon-jvm.properties`). Any installed JDK 21 is found on
 its own, and if there is none, Gradle downloads one, so there is no JDK path to set.

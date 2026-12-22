@@ -242,8 +242,8 @@ class MessagesViewModel @Inject constructor(
 
     fun loadDetail(id: Int, outgoing: Boolean = false) {
         // Opened: its notification in the shade goes.
-        notifications.dismissMessage(id)
         val session = appState.session.value ?: return
+        notifications.dismissMessage(id, session.username)
         _detail.value = DetailUiState(loading = true)
         viewModelScope.launch {
             try {
@@ -515,7 +515,7 @@ class MessagesViewModel @Inject constructor(
                 _compose.update { it.copy(recipients = list, recipientsFailed = false) }
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
-                _compose.update { it.copy(recipientsFailed = true) }
+                _compose.update { it.copy(recipientsFailed = true, error = e.message.takeIf { _ -> e.httpCode != null }) }
             } catch (_: Exception) {
                 _compose.update { it.copy(recipientsFailed = true) }
             }

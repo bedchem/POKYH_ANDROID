@@ -92,14 +92,16 @@ import dev.plattnericus.pokyh.core.i18n.strings
  * foreground (throttled in the ViewModel) and shows everything due as one stack — but only
  * once the app has been signed in and on screen for [SETTLE_MS], so a popup never flashes past
  * while the sign-in check or a redirect is still settling.
+ *
+ * [asks]: false before the sign-in, where only what a failed one brings is shown (`AppState.outages`).
  */
 @Composable
-fun AnnouncementPopupHost(viewModel: AnnouncementPopupViewModel = hiltViewModel()) {
+fun AnnouncementPopupHost(asks: Boolean = true, viewModel: AnnouncementPopupViewModel = hiltViewModel()) {
     val stack by viewModel.stack.collectAsStateWithLifecycle()
     var settled by remember { mutableStateOf(false) }
 
-    LifecycleStartEffect(Unit) {
-        viewModel.check()
+    LifecycleStartEffect(asks) {
+        if (asks) viewModel.check()
         onStopOrDispose { }
     }
     LaunchedEffect(Unit) {

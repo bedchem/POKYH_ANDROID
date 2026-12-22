@@ -7,6 +7,7 @@ import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.model.ApiPopup
 import dev.plattnericus.pokyh.data.storage.PopupSeenEntry
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
+import dev.plattnericus.pokyh.state.AppState
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,12 +59,23 @@ internal fun popupKey(p: ApiPopup) = "${p.id}:${p.revision}"
 class AnnouncementPopupViewModel @Inject constructor(
     private val backendClient: BackendClient,
     private val prefsStore: PreferencesStore,
+    private val appState: AppState,
 ) : ViewModel() {
 
     private val _stack = MutableStateFlow(PopupStack())
     val stack: StateFlow<PopupStack> = _stack.asStateFlow()
 
     private var lastCheck = 0L
+
+    init {
+        // A sign-in failed because of WebUntis: what is wrong there, as the backend finds it out.
+        // Without an answer the screen's own message stays.
+        viewModelScope.launch {
+            appState.outages.collect { school ->
+                runCatching { backendClient.outagePopup(school) }.getOrNull()?.let { show(listOf(it)) }
+            }
+        }
+    }
 
     /** Called whenever the app comes to the foreground; throttled so tab hopping is free. */
     fun check() {
@@ -73,13 +85,18 @@ class AnnouncementPopupViewModel @Inject constructor(
         viewModelScope.launch {
             // Popups are optional — a network or parse failure never surfaces.
             val live = runCatching { backendClient.activePopups() }.getOrNull() ?: return@launch
-            val seen = prefsStore.popupsSeen.first()
-            val due = live.filter { isDue(it, seen, System.currentTimeMillis()) }
-            if (due.isEmpty()) return@launch
-            _stack.update { s ->
-                val known = s.popups.map { keyOf(it) }.toSet()
-                s.copy(popups = s.popups + due.filter { keyOf(it) !in known })
-            }
+            show(live)
+        }
+    }
+
+    /** Adds those of [live] that are due on this device to the stack. */
+    private suspend fun show(live: List<ApiPopup>) {
+        val seen = prefsStore.popupsSeen.first()
+        val due = live.filter { isDue(it, seen, System.currentTimeMillis()) }
+        if (due.isEmpty()) return
+        _stack.update { s ->
+            val known = s.popups.map { keyOf(it) }.toSet()
+            s.copy(popups = s.popups + due.filter { keyOf(it) !in known })
         }
     }
 

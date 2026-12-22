@@ -276,6 +276,10 @@ data class ApiPopup(
 @Serializable
 data class ApiPopupsResponse(val popups: List<ApiPopup> = emptyList())
 
+/** `GET /webuntis/outage`: what is wrong with WebUntis, or no popup when nothing is. */
+@Serializable
+data class ApiOutage(val popup: ApiPopup? = null)
+
 // ── Aktivität / Statistiken (GET /users/me/activity) ────────────────────
 
 /** One day of the account's activity: online at all, sign-ins and, with consent, time in POKYH. */

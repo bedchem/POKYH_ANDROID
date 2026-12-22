@@ -156,6 +156,16 @@ class AppState @Inject constructor(
     val statusText: StateFlow<String> = _statusText.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)
+
+    /**
+     * Schools whose sign-in failed because of WebUntis. The popup host (ui/popups) lets the
+     * backend find out what is wrong there and says it.
+     */
+    private val _outages = kotlinx.coroutines.flow.MutableSharedFlow<dev.plattnericus.pokyh.data.model.School>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
+    val outages: kotlinx.coroutines.flow.SharedFlow<dev.plattnericus.pokyh.data.model.School> = _outages
     val error: StateFlow<String?> = _error.asStateFlow()
 
     /** LoginView.swift `.onAppear { app.error = nil }` — called when [dev.plattnericus.pokyh.ui.
@@ -365,12 +375,16 @@ class AppState @Inject constructor(
             try {
                 finalize(loginDeferred.await(), save, password, viaSheet, fresh)
             } catch (e: Throwable) {
+                explainOutage(e, username)
                 // Say which of the two it was. “Keine Verbindung” on an account that simply
                 // has no stored copy yet reads as a bug in the app; the real answer is that
                 // there is nothing to open offline until it has been opened online once.
                 if (askForCode(e, username, password, save)) {
                     // The code dialog takes over.
-                } else _error.value = if (e.isNetworkError() && !allowOffline) {
+                } else _error.value = if (e.isNetworkError() && networkMonitor.usableNow()) {
+                    // The internet works: it is WebUntis that doesn't answer.
+                    dev.plattnericus.pokyh.core.i18n.I18n.s.errors.untisDown
+                } else if (e.isNetworkError() && !allowOffline) {
                     dev.plattnericus.pokyh.core.i18n.I18n.s.errors.offlineNever
                 } else {
                     errorMessage(e)
@@ -397,7 +411,7 @@ class AppState @Inject constructor(
             offlineLogin = OfflineLogin(snap.username, password, save)
             reconnectJob = backgroundScope.launch {
                 runCatching { loginDeferred.await() }
-                    .onFailure { askForCode(it, username, password, save) }
+                    .onFailure { if (!askForCode(it, username, password, save)) explainOutage(it, username) }
                     .getOrNull()?.let { upgradeFromBackground(it, save, password) }
             }
             return
@@ -405,10 +419,11 @@ class AppState @Inject constructor(
         raced.fold(
             onSuccess = { s -> finalize(s, save, password, viaSheet, fresh) },
             onFailure = { e ->
-                // Fast network failure (e.g. airplane mode) + cache → also go offline.
+                explainOutage(e, username)
+                // Fast network failure (e.g. airplane mode), or WebUntis down, + cache → also go offline.
                 if (askForCode(e, username, password, save)) {
                     // The code dialog takes over.
-                } else if (e.isNetworkError()) {
+                } else if (e.isUntisFault()) {
                     enterOffline(snap, viaSheet, startedAt)
                     offlineLogin = OfflineLogin(snap.username, password, save)
                 } else {
@@ -450,8 +465,11 @@ class AppState @Inject constructor(
             } catch (backendError: Throwable) {
                 // Both failed. The backend message is more informative for a POKYH account
                 // (e.g. "invalid credentials"); on a pure network failure, pass the original
-                // WebUntis error through instead.
-                throw if (backendError.isNetworkError()) untisError else backendError
+                // WebUntis error through instead. The same when WebUntis is down and POKYH doesn't
+                // know the name as one of its own: its "wrong password" says nothing about the
+                // WebUntis password.
+                val unknownHere = (backendError as? AppError)?.httpCode == 401 && untisError.isUntisFault()
+                throw if (backendError.isNetworkError() || unknownHere) untisError else backendError
             }
         }
 
@@ -977,6 +995,15 @@ class AppState @Inject constructor(
      * signing in offline: the fallback to the stored session never fired, and the screen showed
      * the words “Keine Verbindung” while refusing to act on it.
      */
+    /** WebUntis didn't answer, or answered with an error of its own: not the person's doing. */
+    private fun Throwable.isUntisFault(): Boolean = isNetworkError() || (this is AppError && untisFault)
+
+    /** Has the popup host say what is wrong with WebUntis; without internet it is not WebUntis. */
+    private fun explainOutage(e: Throwable, username: String) {
+        val school = schoolFor(username)
+        if (e.isUntisFault() && !school.isRegister && networkMonitor.usableNow()) _outages.tryEmit(school)
+    }
+
     private fun Throwable.isNetworkError(): Boolean = this is IOException || (this is AppError && isNetwork)
 
     // ── Account list bookkeeping (PreferencesStore-backed) ───────────────────

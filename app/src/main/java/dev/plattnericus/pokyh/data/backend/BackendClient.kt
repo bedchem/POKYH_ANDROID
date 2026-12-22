@@ -7,6 +7,8 @@ import dev.plattnericus.pokyh.data.model.ApiClass
 import dev.plattnericus.pokyh.data.model.ApiComment
 import dev.plattnericus.pokyh.data.model.ApiErrorBody
 import dev.plattnericus.pokyh.data.model.ApiStanding
+import dev.plattnericus.pokyh.data.model.ApiOutage
+
 import dev.plattnericus.pokyh.data.model.ApiPopup
 import dev.plattnericus.pokyh.data.model.ApiPopupsResponse
 import dev.plattnericus.pokyh.data.model.ApiReminder
@@ -873,6 +875,13 @@ class BackendClient @Inject constructor(
 
     suspend fun activePopups(): List<ApiPopup> =
         decode<ApiPopupsResponse>(request(Config.Routes.popupsActive)).popups
+
+    /**
+     * After a sign-in WebUntis failed: the backend asks WebUntis itself and reads Untis' status
+     * page; the popup says what is wrong. Null when it finds nothing wrong.
+     */
+    suspend fun outagePopup(school: dev.plattnericus.pokyh.data.model.School): ApiPopup? =
+        decode<ApiOutage>(request("${Config.Routes.untisOutage}?school=${school.loginName.urlEncoded()}&server=${school.server.urlEncoded()}")).popup
 
     // ── Aktivität (Profil, Statistiken) ─────────────────────────────────────
 

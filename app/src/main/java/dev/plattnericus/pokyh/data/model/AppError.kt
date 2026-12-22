@@ -23,6 +23,8 @@ class AppError(
     /** The HTTP status when the server answered with an error, so a caller can tell "try again
      * later" (5xx, 401, 429) from "this request is wrong". */
     val httpCode: Int? = null,
+    /** WebUntis itself failed: it answered with an error of its own, or with nothing readable. */
+    val untisFault: Boolean = false,
 ) : Exception(message) {
     companion object {
         val sessionExpired = AppError("session_expired", isSessionExpired = true)

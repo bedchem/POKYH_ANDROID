@@ -117,6 +117,7 @@ object Config {
         /** Admin announcement popups live right now. The app is always signed in, hence
          * `audience=user`; which ones are actually due is decided on-device. */
         const val popupsActive = "/popups/active?platform=android&audience=user"
+        const val untisOutage = "/webuntis/outage"
 
         fun todos(username: String): String = "/users/$username/todos"
         fun reminders(classId: String): String = "/classes/$classId/reminders"

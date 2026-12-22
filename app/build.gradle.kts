@@ -196,4 +196,6 @@ dependencies {
     implementation(libs.glance.material3)
 
     testImplementation(libs.junit)
+    // On the JVM android.jar's org.json is only stubs that throw.
+    testImplementation(libs.org.json)
 }

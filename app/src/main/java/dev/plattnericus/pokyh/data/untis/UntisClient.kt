@@ -74,6 +74,13 @@ import dev.plattnericus.pokyh.data.model.ReadStatusRecipient
  */
 class TwoFactorRequiredException(val wrongCode: Boolean) : Exception("two_factor_required")
 
+/**
+ * What an answer that wasn't data means. An error page (5xx) is WebUntis being down: the
+ * session stays and the stored copy with it. Otherwise it is the end of the session.
+ */
+internal fun turnedAway(code: Int): AppError =
+    if (code >= 500) AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.untisDown, httpCode = code, untisFault = true) else AppError.sessionExpired
+
 @Singleton
 class UntisClient @Inject constructor(
     private val okHttpClient: OkHttpClient,
@@ -216,6 +223,8 @@ class UntisClient @Inject constructor(
             }
             throw AppError(json["error"]["message"].string ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.loginFailed)
         }
+        // An error page instead of an answer: WebUntis is down, whatever the password.
+        if (!json["result"].exists) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.untisDown, untisFault = true)
         val studentId = json["result"]["personId"].int ?: throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.loginFailed)
         val klasseId0 = json["result"]["klasseId"].int ?: 0
         val personType = json["result"]["personType"].int
@@ -241,7 +250,7 @@ class UntisClient @Inject constructor(
             .build()
         val response = withContext(Dispatchers.IO) { noCookieClient.newCall(request).execute() }
         val text = response.use { it.body?.string().orEmpty() }
-        if (!response.isSuccessful) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.untisDown)
+        if (!response.isSuccessful) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.untisDown, untisFault = true)
         val sessionId = response.headers("Set-Cookie").firstNotNullOfOrNull { Regex("JSESSIONID=([^;]+)").find(it)?.groupValues?.get(1) }.orEmpty()
         val json = JsonDyn.parse(text)
         if (json["error"].exists || !json["result"].exists) {
@@ -845,7 +854,7 @@ class UntisClient @Inject constructor(
         }
         val url = "${session.schoolRef.base}${Config.Routes.timetable}?start=$weekStartYyyyMMdd&end=$end&format=1&$resource&layout=START_TIME"
         val (body, resp) = get(url, session)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.timetable(resp.code))
         return parseTimetable(JsonDyn.parse(body))
     }
@@ -859,7 +868,7 @@ class UntisClient @Inject constructor(
         val monday = java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         val url = "${session.schoolRef.base}/api/rest/view/v1/timetable/filter?resourceType=$type&timetableType=STANDARD&start=$monday&end=${monday.plusDays(5)}"
         val (body, resp) = get(url, session, timeoutMs = 12_000)
-        if (isHtmlOrAuthError(body, resp) && resp.code != 403) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp) && resp.code != 403) throw turnedAway(resp.code)
         if (resp.code == 403) return emptyList()
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.timetable.otherFailed)
         val found = LinkedHashMap<Int, dev.plattnericus.pokyh.data.model.TimetableResource>()
@@ -1009,7 +1018,7 @@ class UntisClient @Inject constructor(
 
         val listUrl = "${session.schoolRef.base}${Config.Routes.gradeList}?studentId=$studentId&schoolyearId=$syId"
         val (body, resp) = get(listUrl, session)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.grades(resp.code))
 
         val listJson = JsonDyn.parse(body)
@@ -1193,7 +1202,7 @@ class UntisClient @Inject constructor(
         val url = "${session.schoolRef.base}/api/classreg/absencetimes/student?startDate=$startDateYyyyMMdd&endDate=$endDateYyyyMMdd" +
             "&studentId=$studentId&excuseStatusId=-1&excludeAbsences=false&excludeLateness=false"
         val (body, resp) = get(url, session, timeoutMs = 15_000)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.absenceTimes(resp.code))
         val root = JsonDyn.parse(body)
         val list = if (root["data"]["absenceTimes"].exists) root["data"]["absenceTimes"] else root["absenceTimes"]
@@ -1224,7 +1233,7 @@ class UntisClient @Inject constructor(
             val url = if (page == 0) baseUrl else "$baseUrl&page=$page"
             val (body, resp) = get(url, session)
             if (isHtmlOrAuthError(body, resp)) {
-                if (page == 0) throw AppError.sessionExpired
+                if (page == 0) throw turnedAway(resp.code)
                 break
             }
             if (resp.code != 200) {
@@ -1305,7 +1314,7 @@ class UntisClient @Inject constructor(
             ?.let { "&searchText=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
         val url = "${session.schoolRef.base}$path?pageSize=100&start=0$search"
         val (body, resp) = get(url, session)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.messages(resp.code))
         return parseMessages(JsonDyn.parse(body))
     }
@@ -1384,7 +1393,7 @@ class UntisClient @Inject constructor(
             } else {
                 get(url, session)
             }
-            if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+            if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
             if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.message(resp.code))
             JsonDyn.parse(body)
         }
@@ -1565,7 +1574,7 @@ class UntisClient @Inject constructor(
     suspend fun messageReadStatus(session: UserSession, id: Int): List<ReadStatusRecipient> {
         if (session.isRegister) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messagesSent}/$id/request-confirmation-status", session, timeoutMs = 12_000)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.messages.readStatusFailed)
         val root = JsonDyn.parse(body)
         val list = if (root.isArray) root.array else root["data"].array
@@ -1611,7 +1620,7 @@ class UntisClient @Inject constructor(
     suspend fun draft(session: UserSession, id: Int): Draft {
         if (session.isRegister) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messagesDrafts}/$id", session, timeoutMs = 12_000)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.message(resp.code))
         val root = JsonDyn.parse(body)
         val d = if (root["data"].exists) root["data"] else root
@@ -1806,7 +1815,7 @@ class UntisClient @Inject constructor(
     suspend fun messageRecipients(session: UserSession): List<MessageRecipient> {
         if (session.isRegister) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messageRecipients}", session)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) return emptyList()
         val seen = mutableSetOf<String>()
         return JsonDyn.parse(body).array.flatMap { group ->
@@ -1922,7 +1931,7 @@ class UntisClient @Inject constructor(
             }
             // 404 only means this path doesn't exist on the instance — try the older one.
             if (code == 404) continue
-            if (code == 401 || text.firstOrNull() == '<') throw AppError.sessionExpired
+            if (code == 401 || text.firstOrNull() == '<') throw turnedAway(code)
             if (code in 200..299) return
             throw AppError(serverMessage(text) ?: failure)
         }
@@ -2015,7 +2024,7 @@ class UntisClient @Inject constructor(
         val y = year ?: currentSchoolYear()
         val url = "${session.schoolRef.base}${Config.Routes.classregEvents}?startDate=${y}0908&endDate=${y + 1}0612&studentId=$studentId"
         val (body, resp) = get(url, session)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.classreg(resp.code))
         val json = JsonDyn.parse(body)
         return json["data"]["rows"].array.map { r ->
@@ -2042,7 +2051,7 @@ class UntisClient @Inject constructor(
         val y = currentSchoolYear()
         val url = "${session.schoolRef.base}${Config.Routes.classServices}?startDate=${y}0901&endDate=${y + 1}0630"
         val (body, resp) = get(url, session, timeoutMs = 15_000)
-        if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+        if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.services)
         val root = JsonDyn.parse(body)
         val data = if (root["data"].exists) root["data"] else root
@@ -2069,7 +2078,7 @@ class UntisClient @Inject constructor(
             if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
             val url = "${session.schoolRef.base}/api/exams?studentId=${session.studentId}&klasseId=-1&startDate=$startDate&endDate=$endDate"
             val (body, resp) = get(url, session, timeoutMs = 12_000)
-            if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+            if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
             if (resp.code != 200) return emptyList()
             JsonDyn.parse(body)
         }
@@ -2096,7 +2105,7 @@ class UntisClient @Inject constructor(
             if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
             val url = "${session.schoolRef.base}${Config.Routes.homeworks}?startDate=$startDate&endDate=$endDate"
             val (body, resp) = get(url, session, timeoutMs = 15_000)
-            if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+            if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
             if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.homework(resp.code))
             JsonDyn.parse(body)
         }
@@ -2137,7 +2146,7 @@ class UntisClient @Inject constructor(
                 "&startDateTime=${URLEncoder.encode(iso(entry.startTime), "UTF-8")}" +
                 "&endDateTime=${URLEncoder.encode(iso(entry.endTime), "UTF-8")}&homeworkOption=DUE"
             val (body, resp) = get(url, session, timeoutMs = 10_000)
-            if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+            if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
             if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.details)
             JsonDyn.parse(body)
         }
@@ -2204,7 +2213,7 @@ class UntisClient @Inject constructor(
             )
         }
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.absenceMeta}", session, timeoutMs = 12_000)
-        if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+        if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.reasons)
         val root = JsonDyn.parse(body)
         val data = if (root["data"].exists) root["data"] else root
@@ -2302,7 +2311,7 @@ class UntisClient @Inject constructor(
         var failure: String? = null
         for (id in absenceIds.take(20)) {
             val (body, resp) = get("${session.schoolRef.base}${Config.Routes.absenceSingle}?absenceId=$id", session, timeoutMs = 12_000)
-            if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+            if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
             val absence = JsonDyn.parse(body)["data"]["absence"]
             if (resp.code != 200 || !absence.exists) {
                 failure = failure ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.absenceNotFound
@@ -2437,7 +2446,7 @@ class UntisClient @Inject constructor(
         if (open.isEmpty()) throw AppError(t.exAlready)
 
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messageRecipients}", session, timeoutMs = 12_000)
-        if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+        if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
         if (resp.code == 403) {
             // WebUntis lets this account write to no teacher. Its own excuse is left: reason and
             // note on the absence, where the school allows it.
@@ -2504,7 +2513,7 @@ class UntisClient @Inject constructor(
         if (session.isRegister) return emptyList()
         if (session.bearerToken.isEmpty()) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messagesSent}?pageSize=100&start=0", session, timeoutMs = 12_000)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) return emptyList()
         val root = JsonDyn.parse(body)
         val list = root["sentMessages"].array.ifEmpty { root["data"]["sentMessages"].array }.ifEmpty { root["messages"].array }
@@ -2542,7 +2551,7 @@ class UntisClient @Inject constructor(
             absenceIds.take(100).forEach { append("&id=$it") }
         }
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.reports}?$params", session, timeoutMs = 20_000)
-        if (resp.code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+        if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
         val data = JsonDyn.parse(body)["data"]
         if (resp.code != 200 || !data.exists) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.letterFailed)
         if (data["finished"].bool != true) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.letterBusy)
@@ -2675,7 +2684,7 @@ class UntisClient @Inject constructor(
                 .build()
             noCookieClient.newCall(request).execute().use { it.body?.string().orEmpty() to it.code }
         }
-        if (code == 401 || body.firstOrNull() == '<') throw AppError.sessionExpired
+        if (code == 401 || body.firstOrNull() == '<') throw turnedAway(code)
         val json = JsonDyn.parse(body)
         if (code !in 200..299) throw AppError(untisError(json) ?: dev.plattnericus.pokyh.core.i18n.I18n.s.messages.noReply)
         return ReplyForm(
@@ -2736,7 +2745,7 @@ class UntisClient @Inject constructor(
             val client = noCookieClient.newBuilder().callTimeout(60, TimeUnit.SECONDS).build()
             client.newCall(request).execute().use { it.body?.string().orEmpty() to it.code }
         }
-        if (code == 401 || text.firstOrNull() == '<') throw AppError.sessionExpired
+        if (code == 401 || text.firstOrNull() == '<') throw turnedAway(code)
         if (code in 200..299) return
         throw AppError(serverMessage(text) ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.replyFailed)
     }
@@ -2760,7 +2769,7 @@ class UntisClient @Inject constructor(
         val access = async { runCatching { get("${s.schoolRef.base}/api/profile/access", s, timeoutMs = 12_000) }.getOrNull() }
         val languages = async { runCatching { get("${s.schoolRef.base}/api/profile/languages", s, timeoutMs = 12_000) }.getOrNull() }
         val (gBody, gResp) = general.await()
-        if (isHtmlOrAuthError(gBody, gResp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(gBody, gResp)) throw turnedAway(gResp.code)
         val d = JsonDyn.parse(gBody)["data"]
         val p = d["profile"]
         if (!p.exists) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.settings.devicesFailed)
@@ -2812,7 +2821,7 @@ class UntisClient @Inject constructor(
             return
         }
         val (body, resp) = get("${s.schoolRef.base}/api/profile/general", s, timeoutMs = 12_000)
-        if (isHtmlOrAuthError(body, resp)) throw AppError.sessionExpired
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         val p = JsonDyn.parse(body)["data"]["profile"]
         val raw = JSONObject(body).optJSONObject("data")?.optJSONObject("profile") ?: throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.settings.saveError)
         val next = JSONObject()

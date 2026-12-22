@@ -209,6 +209,9 @@ fun PokyhApp(appState: AppState) {
         // check, the privacy notice or the update prompt is on screen so they never stack.
         if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && updateState == AppUpdater.State.Idle) {
             dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost()
+        } else if (phase == AppState.Phase.Login || phase == AppState.Phase.Lock) {
+            // A sign-in that failed because WebUntis is down gets its explanation here.
+            dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost(asks = false)
         }
 
         // A recap ("Dein Schuljahr") as a story over everything; it opens by itself once, when no

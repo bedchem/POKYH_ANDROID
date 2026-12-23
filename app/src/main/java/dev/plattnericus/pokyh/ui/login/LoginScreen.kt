@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.login
 
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.imePadding
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
@@ -213,9 +216,10 @@ private fun LoginForm(
                 keys = keys,
                 event = mascotEvent,
             )
-            Row(Modifier.fillMaxSize().padding(innerPadding)) {
+            // The form ends above the keyboard, so every field can be scrolled into view.
+            Row(Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
             if (wideLogin) {
-                Box(
+                androidx.compose.foundation.layout.BoxWithConstraints(
                     Modifier
                         .weight(0.55f)
                         .fillMaxHeight()
@@ -223,9 +227,12 @@ private fun LoginForm(
                         .background(PokyhTheme.colors.card, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // In the middle of its panel, as large as the panel allows.
+                    val height = minOf(maxHeight * 0.7f, maxWidth * 0.8f / CENTERED_MASCOT_ASPECT, 420.dp)
                     LoginMascotBadge(
                         state = mascotState,
-                        modifier = Modifier.padding(32.dp).fillMaxWidth(),
+                        centered = true,
+                        modifier = Modifier.requiredHeight(height).requiredWidth(height * CENTERED_MASCOT_ASPECT),
                         onTap = { taps++; mascotEvent = MascotEvent(MascotEventKind.Tap, taps) },
                         maxWidth = 560.dp,
                     )
@@ -239,6 +246,7 @@ private fun LoginForm(
                     .centeredForm(maxWidth = if (wideLogin) 420.dp else 480.dp)
                     .padding(horizontal = PokyhSpacing.screenH),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (wideLogin) Arrangement.Center else Arrangement.Top,
             ) {
                 Spacer(Modifier.height(if (isAdditional) PokyhSpacing.lg else 40.dp))
 
@@ -346,6 +354,7 @@ private fun LoginForm(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
+                                modifier = Modifier.weight(1f).padding(end = PokyhSpacing.md),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
                             ) {

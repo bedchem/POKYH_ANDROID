@@ -1,9 +1,17 @@
 package dev.plattnericus.pokyh.core.util
 
+import dev.plattnericus.pokyh.data.model.GradeEntry
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.round
+
+/** A mark and how much it counts in an average: 1 in full, 0.5 half. */
+data class WeightedMark(val value: Double, val weight: Double = 1.0)
+
+/** The grades with a mark, as the averages take them. */
+fun Iterable<GradeEntry>.weighted(): List<WeightedMark> =
+    filter { it.markDisplayValue > 0 }.map { WeightedMark(it.markDisplayValue, it.weight) }
 
 /**
  * Noten-Mathematik — 1:1 portiert aus `GradeMath.swift` (dort wiederum aus `lib/grades.ts`).
@@ -18,8 +26,14 @@ object GradeMath {
 
     fun round2(v: Double): Double = round(v * 100) / 100
 
-    fun averageOf(values: List<Double>): Double =
-        if (values.isEmpty()) 0.0 else round2(values.sum() / values.size)
+    /** The average, every grade by its weight; 0 without any. */
+    fun mean(grades: List<WeightedMark>): Double {
+        val total = grades.sumOf { it.weight }
+        return if (total > 0) grades.sumOf { it.value * it.weight } / total else 0.0
+    }
+
+    /** The average as it is shown, to two decimals. */
+    fun averageOf(grades: List<WeightedMark>): Double = round2(mean(grades))
 
     /** "8,5" / "8.5" -> 8.5, nur gültig im Bereich 1…10. */
     fun parseGradeInput(raw: String): Double? {
@@ -30,14 +44,17 @@ object GradeMath {
         return round2(parsed)
     }
 
-    const val gradeStep: Double = 0.5
+    /** Marks come in halves; the German upper school's points are whole. */
+    private val gradeStep get() = if (scale.kind == GradeScale.Kind.De15) 1.0 else 0.5
 
-    fun roundToGradeStep(value: Double, up: Boolean): Double {
-        val factor = 1 / gradeStep
-        val scaled = value * factor
+    private fun roundToGradeStep(value: Double, up: Boolean): Double {
+        val scaled = value / gradeStep
         val rounded = if (up) ceil(scaled - 1e-9) else floor(scaled + 1e-9)
-        return round2(minOf(highest, maxOf(lowest, rounded / factor)))
+        return round2(minOf(highest, maxOf(lowest, rounded * gradeStep)))
     }
+
+    /** The whole marks of the scale, for the quick test: 4 to 10 in Italy, else all of them. */
+    val wholeMarks: List<Int> get() = (ceil(lowest).toInt()..floor(highest).toInt()).toList()
 
     enum class TargetStatus { REACHED, REACHABLE, IMPOSSIBLE }
 
@@ -48,12 +65,15 @@ object GradeMath {
         val needed: Double,
     )
 
-    /** Zielnote-Rechner: wie viele Noten welchen Werts werden gebraucht? */
-    fun target(targetInput: String, values: List<Double>): TargetResult? {
+    /**
+     * The target calculator: how many more grades (each counting in full) of which value it takes.
+     * The web's lib/grade-target.ts; both run the cases of grade-math.json.
+     */
+    fun target(targetInput: String, grades: List<WeightedMark>): TargetResult? {
         val target = parseGradeInput(targetInput) ?: return null
-        if (values.isEmpty()) return null
-        val sum = values.sum()
-        val n = values.size.toDouble()
+        val n = grades.sumOf { it.weight }
+        if (n <= 0) return null
+        val sum = grades.sumOf { it.value * it.weight }
         val currentAvg = sum / n
 
         if (abs(currentAvg - target) < 1e-6) {
@@ -63,12 +83,12 @@ object GradeMath {
             for (k in 1..50) {
                 val kk = k.toDouble()
                 val perGrade = (target * (n + kk) - sum) / kk
-                if (perGrade <= highest) {
+                if (perGrade <= highest + 1e-9) {
                     return TargetResult(
                         target = target,
                         status = TargetStatus.REACHABLE,
                         count = k,
-                        needed = roundToGradeStep(maxOf(lowest, perGrade), up = true),
+                        needed = roundToGradeStep(perGrade, up = true),
                     )
                 }
             }
@@ -83,7 +103,7 @@ object GradeMath {
                 target = target,
                 status = TargetStatus.REACHABLE,
                 count = kMin,
-                needed = roundToGradeStep(maxOf(lowest, perGrade), up = false),
+                needed = roundToGradeStep(perGrade, up = false),
             )
         }
     }

@@ -111,8 +111,8 @@ fun SettingsRule(modifier: Modifier = Modifier) {
 
 /**
  * A setting: its title (red for signing out), a hint under it, and its control — below the text
- * on phones, beside it on wide screens; [inline] keeps a short value beside the title on phones
- * too (an ID). [alert] is a line in red under the hint (a save that failed).
+ * on phones, beside it on wide screens; [inline] keeps it beside the title on phones too: a switch,
+ * or with [value] a text (an ID), which then takes all the room the title leaves. [alert] is a line in red under the hint (a save that failed).
  */
 @Composable
 fun SettingsItem(
@@ -121,6 +121,7 @@ fun SettingsItem(
     hint: String? = null,
     danger: Boolean = false,
     inline: Boolean = false,
+    value: Boolean = false,
     alert: String? = null,
     control: (@Composable () -> Unit)? = null,
 ) {
@@ -148,8 +149,10 @@ fun SettingsItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (inline && !wide()) 16.dp else 32.dp),
             ) {
-                text(if (inline) Modifier else Modifier.weight(1f))
-                Box(if (inline) Modifier.weight(1f, fill = false).fillMaxWidth().wrapEnd() else Modifier) { control() }
+                // A switch keeps its size and the text wraps beside it: measured first, a hint longer
+                // than a line used to take the whole row and leave the switch no width at all.
+                text(if (value) Modifier else Modifier.weight(1f))
+                Box(if (value) Modifier.weight(1f, fill = false).fillMaxWidth().wrapEnd() else Modifier) { control() }
             }
         } else {
             Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -318,7 +321,7 @@ fun SecurityRow(
             val buttons: @Composable () -> Unit = {
                 if (actions != null) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+                        actions()
                     }
                 }
             }

@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.login
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -338,8 +340,7 @@ internal fun IntroFlow(viewModel: LoginViewModel, onClassic: () -> Unit) {
                 else -> ReactWords(t.reactUser(username.trim()), t.reactUserSub)
             }
         } else when (s) {
-            IntroStep.Welcome -> Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.weight(1f))
+            IntroStep.Welcome -> WelcomeWords {
                 RiseHeadline(t.introChooseTitle, big = true, delayMs = 120)
                 Spacer(Modifier.height(14.dp))
                 RiseLine(t.introWelcomeSub, delayMs = 380)
@@ -499,10 +500,28 @@ private fun <T> IntroScaffold(
     content: @Composable (T) -> Unit,
 ) {
     val t = strings().login
-    Box(Modifier.fillMaxSize().background(PokyhTheme.colors.bg)) {
+    val wanted = mascotHeight
+    BoxWithConstraints(Modifier.fillMaxSize().background(PokyhTheme.colors.bg)) {
+        // On a small screen the mascot gives way: the words under it were cut off otherwise.
+        val mascotHeight = wanted.coerceAtMost(maxHeight * (if (maxHeight < 640.dp) 0.26f else 0.38f))
+        // A phone on its side has no height for both: the mascot stands beside the words there.
+        val beside = maxHeight < 480.dp && maxWidth >= 600.dp
+        if (beside) {
+            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.4f), contentAlignment = Alignment.Center) {
+                MascotPop {
+                    LoginMascotBadge(
+                        state = mascot,
+                        centered = true,
+                        maxWidth = 420.dp,
+                        modifier = Modifier.requiredHeight(200.dp).requiredWidth(200.dp * CENTERED_MASCOT_ASPECT),
+                        onTap = onMascotTap,
+                    )
+                }
+            }
+        }
         Column(
             Modifier
-                .fillMaxSize()
+                .then(if (beside) Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.6f).fillMaxHeight() else Modifier.fillMaxSize())
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
@@ -546,7 +565,7 @@ private fun <T> IntroScaffold(
                 if (typing) tween(140) else tween(360, delayMillis = 200),
                 label = "mascotAlpha",
             )
-            Box(
+            if (!beside) Box(
                 Modifier
                     .fillMaxWidth()
                     .clipToBounds()
@@ -627,6 +646,18 @@ private fun <T> IntroScaffold(
     }
 }
 
+/** The welcome's words at the bottom, above the key; they scroll where the screen is too small for them. */
+@Composable
+private fun WelcomeWords(content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+            verticalArrangement = Arrangement.Bottom,
+            content = content,
+        )
+    }
+}
+
 /** How long the mascot's answer stays before the next question. */
 private const val REACT_MS = 1600L
 
@@ -685,7 +716,8 @@ private fun MascotPop(content: @Composable () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RiseHeadline(text: String, big: Boolean = false, centered: Boolean = false, size: TextUnit? = null, delayMs: Int = 0) {
-    val fontSize = size ?: if (big) 46.sp else 36.sp
+    val tight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 640
+    val fontSize = size ?: if (big) (if (tight) 36.sp else 46.sp) else (if (tight) 30.sp else 36.sp)
     val style = PokyhType.display.copy(
         fontSize = fontSize,
         lineHeight = fontSize * 1.06f,
@@ -1088,8 +1120,7 @@ fun UpdateWelcome(school: School, onDone: () -> Unit) {
             onDone()
         },
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.weight(1f))
+        WelcomeWords {
             RiseHeadline(t.introWelcomeTitle, big = true, delayMs = 120)
             Spacer(Modifier.height(14.dp))
             RiseLine(t.updateWelcomeSub, delayMs = 380)

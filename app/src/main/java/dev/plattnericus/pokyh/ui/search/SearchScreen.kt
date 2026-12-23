@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -263,11 +262,13 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
     val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
     val pageRows = if (words.isEmpty()) pages else pages.map { it to score(it.title, it.keywords, words) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(6).map { it.first }
     val contentRows = if (words.isEmpty()) emptyList() else content.values.flatten()
+        // The rows are keyed by it, and a list with the same key twice crashes.
+        .distinctBy { it.id }
         .map { it to score(it.title, "${it.subtitle} ${it.keywords} ${sourceLabel(it.source)}", words) }
         .filter { it.second > 0 }.sortedByDescending { it.second }.take(40).map { it.first }
 
     Scaffold(modifier = Modifier.appBackground(), containerColor = PokyhTheme.colors.bg) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH, vertical = PokyhSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,

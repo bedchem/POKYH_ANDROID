@@ -43,7 +43,8 @@ import dev.plattnericus.pokyh.ui.theme.gradeColor
 import kotlin.math.floor
 
 /** One grade on the trend: a teacher's (with its date) or one of the student's own to try out. */
-data class TrendPoint(val value: Double, val date: Int?, val label: String, val own: Boolean)
+/** [weight]: how much it counts in the running average, 1 in full. */
+data class TrendPoint(val value: Double, val date: Int?, val label: String, val own: Boolean, val weight: Double = 1.0)
 
 /**
  * The grades over the school year, as the web's TrendChart: each grade a dot (below 6 red, the
@@ -57,7 +58,8 @@ fun TrendChart(points: List<TrendPoint>, modifier: Modifier = Modifier) {
     var selected by remember(points) { mutableStateOf<Int?>(null) }
     val running = remember(points) {
         var sum = 0.0
-        points.mapIndexed { i, p -> sum += p.value; sum / (i + 1) }
+        var total = 0.0
+        points.map { p -> sum += p.value * p.weight; total += p.weight; sum / total }
     }
     // The school's scale (core/util/GradeScale.kt): from its best mark to the critical fails (or the worst given), better up.
     val scale = dev.plattnericus.pokyh.core.util.GradeScales.current

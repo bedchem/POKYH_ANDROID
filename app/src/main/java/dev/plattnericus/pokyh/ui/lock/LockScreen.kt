@@ -1,5 +1,10 @@
 package dev.plattnericus.pokyh.ui.lock
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -26,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -208,10 +212,13 @@ fun LockScreen(viewModel: LockViewModel = hiltViewModel()) {
     }
 
     // See LoginScreen — these two screens are outside the tab shell's Scaffold and own their insets.
-    Box(Modifier.fillMaxSize().background(PokyhTheme.colors.bg).statusBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(PokyhTheme.colors.bg).systemBarsPadding()) {
+        // At least the screen's height, so the weights centre it; taller (many accounts, a small or
+        // turned phone) it scrolls instead of losing its ends.
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
                 .centeredForm()
                 .padding(horizontal = PokyhSpacing.screenH),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -475,12 +482,13 @@ private fun AccountChooser(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
     ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            PokyhLabel(strings().login.lockSaved)
+        // Side by side, not one laid over the other: together they are wider than a small phone in
+        // some languages, and then the label wraps instead of running into the button.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PokyhLabel(strings().login.lockSaved, modifier = Modifier.weight(1f).padding(start = PokyhSpacing.lg))
             PokyhTextButton(
                 text = if (editing) strings().common.done else strings().common.edit,
                 onClick = onEdit,
-                modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
         PokyhListCard(items = accounts) { acc ->

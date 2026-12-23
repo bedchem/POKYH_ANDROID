@@ -248,6 +248,8 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                         )
                     }
                 } else null,
+                otherYear = shownYear.takeIf { phone && it != dev.plattnericus.pokyh.core.util.SchoolDates.currentSchoolYear }
+                    ?.let { "%02d/%02d".format(it % 100, (it + 1) % 100) },
             )
             if (!phone) {
                 shownPage?.let { WeekFigures(it.entries, viewModel.todayDateNum()) }
@@ -346,7 +348,16 @@ private fun WeekHeader(
     onToday: () -> Unit,
     /** On a phone: the school year beside this week (where "Zu heute" goes for another week). */
     yearMenu: (@Composable () -> Unit)? = null,
+    /** "25/26" for a week of another school year, where the year menu gives way to "Zu heute". */
+    otherYear: String? = null,
 ) {
+    val t = strings().timetable
+    // "Diese Woche" only under this week, as on the web.
+    val note = when {
+        offset != 0 -> otherYear
+        dev.plattnericus.pokyh.core.util.weekRolledOver() -> t.nextWeek
+        else -> t.thisWeek
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -371,7 +382,7 @@ private fun WeekHeader(
                 PokyhTextButton(text = strings().timetable.toToday, onClick = onToday)
             } else {
                 Text(
-                    text = "${strings().timetable.cw(weekNumber)} · ${if (dev.plattnericus.pokyh.core.util.weekRolledOver()) strings().timetable.nextWeek else strings().timetable.thisWeek}",
+                    text = listOfNotNull(t.cw(weekNumber), note).joinToString(" · "),
                     style = PokyhType.caption,
                     color = PokyhTheme.colors.textSecondary,
                 )

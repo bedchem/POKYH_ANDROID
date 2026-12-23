@@ -33,6 +33,7 @@ import dev.plattnericus.pokyh.core.i18n.GradesStrings
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.util.GradeMath
+import dev.plattnericus.pokyh.core.util.WeightedMark
 import dev.plattnericus.pokyh.data.storage.GradeDraftEntry
 import dev.plattnericus.pokyh.data.model.SubjectGrades
 import dev.plattnericus.pokyh.ui.components.EmptyStateView
@@ -145,6 +146,7 @@ private data class TeacherRow(
     val label: String,
     val date: Int,
     val value: Double,
+    val weight: Double,
     val removed: Boolean,
 )
 
@@ -167,6 +169,8 @@ private fun relativeDay(date: Int): String {
     val diff = java.time.temporal.ChronoUnit.DAYS.between(d, java.time.LocalDate.now()).toInt()
     val t = dev.plattnericus.pokyh.core.i18n.I18n.s.grades
     return when {
+        // Dated ahead: the date alone says it.
+        diff < 0 -> ""
         diff == 0 -> t.relToday
         diff == 1 -> t.relYesterday
         diff < 7 -> t.daysAgo(diff)
@@ -202,22 +206,25 @@ private fun GradeSubjectContent(
                 label = gradeDisplay(g),
                 date = g.date,
                 value = GradeMath.round2(g.markDisplayValue),
+                weight = g.weight,
                 removed = g.id in removedIds,
             )
         }
     }
-    val liveValues = remember(teacherRows, draft.customGrades) {
-        teacherRows.filter { !it.removed }.map { it.value } + draft.customGrades
+    // What counts now: the teacher's grades by their weight, the own ones in full.
+    val liveGrades = remember(teacherRows, draft.customGrades) {
+        teacherRows.filter { !it.removed }.map { WeightedMark(it.value, it.weight) } + draft.customGrades.map { WeightedMark(it) }
     }
-    val liveAvg = remember(liveValues) { GradeMath.averageOf(liveValues) }
-    val teacherAvg = remember(teacherRows) { GradeMath.averageOf(teacherRows.map { it.value }) }
+    val liveValues = remember(liveGrades) { liveGrades.map { it.value } }
+    val liveAvg = remember(liveGrades) { GradeMath.averageOf(liveGrades) }
+    val teacherAvg = remember(teacherRows) { GradeMath.averageOf(teacherRows.map { WeightedMark(it.value, it.weight) }) }
     val positive = remember(liveValues) { liveValues.count { dev.plattnericus.pokyh.core.util.GradeScales.current.passes(it) } }
     val negative = remember(liveValues) { liveValues.size - positive }
     val hasDraft = !draft.isEmpty
 
     // Chronologically: the teacher's grades by date, the own ones after them.
     val chronological = remember(teacherRows, draft.customGrades) {
-        teacherRows.filter { !it.removed }.sortedBy { it.date }.map { TrendPoint(it.value, it.date, it.label, own = false) } +
+        teacherRows.filter { !it.removed }.sortedBy { it.date }.map { TrendPoint(it.value, it.date, it.label, own = false, weight = it.weight) } +
             draft.customGrades.map { TrendPoint(it, null, dev.plattnericus.pokyh.core.i18n.I18n.s.grades.ownGrade, own = true) }
     }
     val trend = remember(chronological) {
@@ -225,7 +232,7 @@ private fun GradeSubjectContent(
         val sign = if (dev.plattnericus.pokyh.core.util.GradeScales.current.higherIsBetter) 1 else -1
         if (chronological.size < 2) 0 else ((chronological.last().value - chronological.first().value) * sign).let { if (kotlin.math.abs(it) < 0.3) 0 else if (it > 0) 1 else -1 }
     }
-    val targetResult = remember(targetInput, liveValues) { GradeMath.target(targetInput, liveValues) }
+    val targetResult = remember(targetInput, liveGrades) { GradeMath.target(targetInput, liveGrades) }
     val wide = dev.plattnericus.pokyh.ui.theme.widthClass() != dev.plattnericus.pokyh.ui.theme.WidthClass.Compact
 
     Column(
@@ -336,7 +343,7 @@ private fun AverageCard(avg: Double, hasDraft: Boolean, values: List<Double>, te
                     Text(g.teacherAvg + " " + Fmt.num(teacherAvg), style = PokyhType.caption.copy(fontWeight = FontWeight.SemiBold), color = tone.ink.copy(alpha = 0.8f))
                     Text((if (delta >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(delta)), style = PokyhType.callout.copy(fontWeight = FontWeight.ExtraBold), color = tone.ink)
                 }
-                values.isNotEmpty() -> Text(g.best(Fmt.num(values.max())), style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = tone.ink.copy(alpha = 0.8f))
+                values.isNotEmpty() -> Text(g.best(Fmt.num(values.reduce(dev.plattnericus.pokyh.core.util.GradeScales.current::better))), style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = tone.ink.copy(alpha = 0.8f))
             }
         }
     }
@@ -468,7 +475,7 @@ private fun TeacherGradeRow(row: TeacherRow, onToggle: () -> Unit) {
         )
         Column(Modifier.weight(1f)) {
             Text(row.label, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(Fmt.dateShort(row.date) + " · " + relativeDay(row.date), style = PokyhType.footnote, color = colors.textSecondary)
+            Text(listOf(Fmt.dateShort(row.date), relativeDay(row.date)).filter { it.isNotEmpty() }.joinToString(" · "), style = PokyhType.footnote, color = colors.textSecondary)
         }
         PokyhIconButton(
             icon = if (row.removed) PokyhIcons.undo else PokyhIcons.hidePassword,
@@ -516,8 +523,9 @@ private fun CalcSection(
                 )
             }
             // Quick test: a tap adds the grade (in its tone).
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (v in 4..10) {
+            // The school's own marks: 4 to 10 in Italy, else the whole scale (15 points in two rows).
+            GradeMath.wholeMarks.chunked(8).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (v in line) {
                     val tone = gradeTone(v.toDouble())
                     Box(
                         Modifier.weight(1f).height(40.dp).clip(PokyhShapes.md).background(tone.fill).clickable { onAddValue(v.toDouble()) },
@@ -526,7 +534,7 @@ private fun CalcSection(
                         Text("$v", style = PokyhType.callout.copy(fontWeight = FontWeight.ExtraBold), color = tone.ink)
                     }
                 }
-            }
+            } }
             if (customGrades.isEmpty()) {
                 Text(g.noOwnGrades, style = PokyhType.footnote, color = colors.textTertiary)
             } else {

@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.components.LoadingFade
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -112,6 +114,7 @@ fun AbsencesScreen(
     val minutesMap = figures.perAbsence
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val canReport by viewModel.canReport.collectAsStateWithLifecycle()
     val letter by viewModel.letter.collectAsStateWithLifecycle()
     val excuses by viewModel.excuses.collectAsStateWithLifecycle()
@@ -179,10 +182,11 @@ fun AbsencesScreen(
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        PokyhPullRefresh(refreshing, viewModel::refresh, Modifier.padding(innerPadding)) {
+            LoadingFade(loading) { ListSkeleton() }
             when {
-                loading -> ListSkeleton()
-                error != null -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
+                loading -> Unit
+                error != null && absences.isEmpty() -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
                 else -> {
                     val listState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
@@ -426,6 +430,9 @@ private fun MonthBars(
         Triple(key, minutes, future) to months[m - 1].removeSuffix(".")
     }
     val max = maxOf(1, bars.maxOf { it.first.second })
+    // A bar is narrower than "12h 30m": hours and minutes stand on two lines then.
+    val values = bars.map { (bar, _) -> if (bar.second > 0) fmt(bar.second).replace(' ', '\n') else "" }
+    val valueLines = if (values.any { '\n' in it }) 2 else 1
     PokyhCard(modifier = modifier) {
         PokyhLabel(strings().absences.perMonth, color = colors.textSecondary)
         Spacer(Modifier.size(PokyhSpacing.lg))
@@ -451,10 +458,12 @@ private fun MonthBars(
                     verticalArrangement = Arrangement.Bottom,
                 ) {
                     Text(
-                        text = if (has) fmt(minutes) else "",
+                        text = values[i],
                         style = PokyhType.caption2.monospacedDigits(),
                         color = colors.textSecondary,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        minLines = valueLines,
+                        maxLines = valueLines,
                         softWrap = false,
                     )
                     Spacer(Modifier.size(4.dp))

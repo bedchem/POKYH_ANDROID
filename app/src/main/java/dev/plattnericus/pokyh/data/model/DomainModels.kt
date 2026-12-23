@@ -220,6 +220,8 @@ data class GradeEntry(
     var examType: String,
     /** When WebUntis says the grade was entered (epoch ms), when its answer carries it. */
     var enteredAt: Long? = null,
+    /** How much it counts in an average: 1 in full, 0.5 half. Only the Digitales Register weighs its grades. */
+    var weight: Double = 1.0,
 )
 
 @Serializable

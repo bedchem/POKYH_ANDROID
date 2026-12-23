@@ -396,7 +396,16 @@ internal fun AbsenceSheetFrame(
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (onBack != null) onBack() else dismiss() },
+        // From a step inside, back leads to the form. The sheet has slid away by now, so it comes up
+        // again; without that it stayed open but invisible, over a screen nothing could be tapped on.
+        onDismissRequest = {
+            if (onBack != null) {
+                onBack()
+                scope.launch { sheetState.show() }
+            } else {
+                dismiss()
+            }
+        },
         modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,

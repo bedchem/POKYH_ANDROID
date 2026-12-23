@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,7 +53,7 @@ fun TwoFactorDialog(appState: AppState) {
         containerColor = PokyhTheme.colors.card,
         title = { Text(s.codeTitle, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
                 Text(s.codeHint, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
                 if (current.wrongCode) {
                     Text(s.codeWrong, style = PokyhType.callout, color = dev.plattnericus.pokyh.ui.theme.Brand.danger)

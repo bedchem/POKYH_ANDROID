@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.PressCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -142,6 +143,7 @@ fun PokyhCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.pressable(interactionSource, PressCard) else Modifier)
             .cardSurface(shape)
             .then(
                 if (onClick != null) {
@@ -174,6 +176,7 @@ fun PokyhBleedCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.pressable(interactionSource, PressCard) else Modifier)
             .cardSurface(shape)
             .clip(shape)
             .then(
@@ -385,6 +388,7 @@ fun PokyhTileRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.pressable(interactionSource, PressCard) else Modifier)
             .cardSurface(shape)
             .then(
                 if (onClick != null) {
@@ -410,7 +414,7 @@ fun PokyhTileRow(
  * a neutral card. Title (and optional subtitle) at the top, then a row holding the big
  * low-opacity glyph and the "open" arrow at the bottom.
  *
- * The glyph is drawn at 20% of the tone's ink, which is the level where it reads as texture
+ * The glyph is drawn at 20% of the tone's ink ([glyphAlpha]), which is the level where it reads as texture
  * rather than as a second piece of content competing with the title.
  *
  * Laid out as a real [Column] with [Arrangement.SpaceBetween] rather than as glyph/text/arrow
@@ -430,6 +434,10 @@ fun PokyhFeatureTile(
     /** A fixed height instead of [minHeight] — for a grid whose tiles must line up regardless of
      * how long each label is. The title is held to one (fitted) line so it always fits. */
     height: Dp? = null,
+    glyphSize: Dp = 52.dp,
+    glyphAlpha: Float = 0.20f,
+    /** How much is waiting there, small in the top corner; 0 shows nothing. */
+    count: Int = 0,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Column(
@@ -448,12 +456,24 @@ fun PokyhFeatureTile(
             // "Fehlstunden & Entschuldigungen". Fitted text shrinks those to fit instead of
             // letting the line breaker cut one in half, and it holds up at large system font
             // scales, where every one of them overflows.
-            PokyhFittedText(
-                text = title,
-                style = PokyhType.title3,
-                color = tone.ink,
-                maxLines = if (height != null) 1 else 2,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+                PokyhFittedText(
+                    text = title,
+                    style = PokyhType.title3,
+                    color = tone.ink,
+                    maxLines = if (height != null) 1 else 2,
+                    modifier = Modifier.weight(1f),
+                )
+                if (count > 0) {
+                    Text(
+                        text = if (count > 99) "99+" else count.toString(),
+                        style = PokyhType.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        color = tone.ink,
+                        maxLines = 1,
+                        modifier = Modifier.background(tone.ink.copy(alpha = 0.14f), PokyhShapes.pill).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
             if (subtitle != null) {
                 PokyhFittedText(
                     text = subtitle,
@@ -472,8 +492,8 @@ fun PokyhFeatureTile(
             Icon(
                 imageVector = glyph,
                 contentDescription = null,
-                tint = tone.ink.copy(alpha = 0.20f),
-                modifier = Modifier.size(52.dp),
+                tint = tone.ink.copy(alpha = glyphAlpha),
+                modifier = Modifier.size(glyphSize),
             )
             Spacer(Modifier.weight(1f))
             Box(

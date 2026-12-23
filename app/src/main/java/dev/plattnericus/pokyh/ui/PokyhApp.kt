@@ -1,5 +1,11 @@
 package dev.plattnericus.pokyh.ui
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -97,7 +103,8 @@ fun PokyhApp(appState: AppState) {
         previousPhase = phase
     }
 
-    Box(Modifier.fillMaxSize().background(PokyhTheme.colors.bg)) {
+    // Held sideways, everything keeps clear of the camera and the navigation buttons at the sides.
+    Box(Modifier.fillMaxSize().background(PokyhTheme.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         // An account saved from before this version: first a one-time greeting and its school to
         // confirm, *then* whatever comes next (the lock screen, the app, or the sign-in form if a
         // password is due anyway). Shown instead of that screen, so the lock screen's fingerprint
@@ -393,7 +400,7 @@ private fun AuthedShell(appState: AppState) {
                 // Consumed, not just applied: the tab screens are Scaffolds of their own, and an
                 // inner Scaffold still sees the raw navigation-bar inset and pads for it a second
                 // time — a bare strip of canvas between the content and the nav bar.
-                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).fillMaxSize(),
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding().fillMaxSize(),
             )
         }
     }

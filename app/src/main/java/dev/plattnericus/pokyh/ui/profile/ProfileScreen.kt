@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -348,7 +350,7 @@ private fun AccountGroup(
 
     SettingsGroup(title = t.account, modifier = modifier) {
         details.forEach { d ->
-            SettingsItem(title = d.label, inline = true) {
+            SettingsItem(title = d.label, inline = true, value = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         d.value,
@@ -632,7 +634,7 @@ fun PokyhDialog(
         shape = PokyhShapes.xl,
         containerColor = PokyhTheme.colors.card,
         title = { Text(title, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
-        text = { Text(body, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary) },
+        text = { Text(body, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary, modifier = Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { PokyhTextButton(text = confirmLabel, color = confirmColor, onClick = onConfirm) },
         dismissButton = {
             Row {

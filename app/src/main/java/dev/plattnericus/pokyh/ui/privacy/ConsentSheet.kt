@@ -2,6 +2,12 @@
 
 package dev.plattnericus.pokyh.ui.privacy
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +55,9 @@ import kotlinx.coroutines.launch
 /**
  * The question after the first start with an account: the personal statistics and the checks in the
  * background, each with a switch of its own and none on beforehand. No and yes are the same size,
- * the same colour and equally close; closing the sheet is a no.
+ * the same colour and equally close. The sheet can't be swiped away by accident: it stays until one
+ * of them is tapped. Only when the answer could not be saved it closes without one, and asks again
+ * after the next sign-in.
  */
 @Composable
 fun ConsentHost(appState: AppState, question: ConsentQuestion, recaps: RecapViewModel = hiltViewModel()) {
@@ -79,6 +87,7 @@ fun ConsentHost(appState: AppState, question: ConsentQuestion, recaps: RecapView
         lead = if (several) t.lead else t.leadOne,
         failed = if (failed) t.failed else null,
         saving = saving,
+        mustAnswer = !failed,
         no = if (!several) t.decline else if (chosen.isEmpty()) t.declineAll else t.save,
         yes = if (several) t.acceptAll else t.accept,
         onNo = { answer(chosen) },
@@ -141,14 +150,20 @@ private fun QuestionSheet(
     onYes: () -> Unit,
     onDismiss: () -> Unit,
     yesEnabled: Boolean = true,
+    /** Only an answer closes it: no swipe, no tap beside it, no back. */
+    mustAnswer: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val t = strings().consent
     val colors = PokyhTheme.colors
     val links = LocalUriHandler.current
+    val held by rememberUpdatedState(mustAnswer)
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (!mustAnswer) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !held || it != SheetValue.Hidden }),
+        sheetGesturesEnabled = !mustAnswer,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !mustAnswer),
+        dragHandle = if (mustAnswer) ({ Spacer(Modifier.height(PokyhSpacing.xxl)) }) else ({ BottomSheetDefaults.DragHandle() }),
         containerColor = colors.bg,
         shape = PokyhShapes.topXxl,
     ) {

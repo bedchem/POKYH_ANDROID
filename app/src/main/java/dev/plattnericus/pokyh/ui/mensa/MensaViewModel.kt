@@ -249,10 +249,26 @@ class MensaViewModel @Inject constructor(
         }
     }
 
-    fun load() {
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pulled down: read again, with what is on screen left there meanwhile. */
+    fun pull() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                load(force = true).join()
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    fun load(force: Boolean = false): Job =
         viewModelScope.launch {
             _ui.update { it.copy(loading = it.groups.isEmpty(), error = null) }
-            runCatching { backendClient.dishes() }
+            runCatching { backendClient.dishes(force) }
                 .onSuccess { dishes ->
                     _ui.update { it.copy(loading = false, error = null, groups = counted(MensaSchedule.days(dishes))) }
                     appState.session.value?.let { widgets.publishMenu(dishes, it.username) }
@@ -275,7 +291,6 @@ class MensaViewModel @Inject constructor(
                     if (ids.isNotEmpty()) loadRatings(ids)
                 }
         }
-    }
 
     /**
      * Called when the Mensa tab comes back into view.
@@ -322,7 +337,7 @@ class MensaViewModel @Inject constructor(
     }
 
     /** Retry button / pull-to-refresh. */
-    fun refresh() = load()
+    fun refresh() { load() }
 }
 
 /** DishDetailView.swift, ported — one dish (fetched from the same cached [BackendClient.dishes]

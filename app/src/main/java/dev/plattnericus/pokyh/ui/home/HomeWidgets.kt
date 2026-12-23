@@ -242,12 +242,19 @@ private fun ChangeRow(entry: TimetableEntry, isToday: Boolean) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
             Text(kind, style = PokyhType.caption, color = color)
             Text(
-                text = "${if (isToday) strings().home.today else strings().home.tomorrow} · ${Fmt.time(entry.startTime)}",
+                text = "${if (isToday) strings().home.today else dayName(entry.date)} · ${Fmt.time(entry.startTime)}",
                 style = PokyhType.caption2.monospacedDigits(),
                 color = colors.textTertiary,
             )
         }
     }
+}
+
+/** The next school day is not always tomorrow: after a Friday it is Monday, by its name. */
+private fun dayName(date: Int): String {
+    val day = runCatching { java.time.LocalDate.of(date / 10000, date / 100 % 100, date % 100) }.getOrNull() ?: return ""
+    if (day == java.time.LocalDate.now(SchoolZone.toZoneId()).plusDays(1)) return I18n.s.home.tomorrow
+    return I18n.s.common.weekdaysShort[day.dayOfWeek.value - 1]
 }
 
 private fun todayNum(): Int = schoolCalendar().let {

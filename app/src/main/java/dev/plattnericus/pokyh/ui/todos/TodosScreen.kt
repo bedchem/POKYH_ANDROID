@@ -2,6 +2,13 @@
 
 package dev.plattnericus.pokyh.ui.todos
 
+import dev.plattnericus.pokyh.ui.theme.PokyhMotion
+import dev.plattnericus.pokyh.ui.components.strikeThrough
+import dev.plattnericus.pokyh.ui.components.CheckCircle
+import dev.plattnericus.pokyh.ui.components.LoadingFade
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +92,7 @@ fun TodosScreen(onNavigateBack: () -> Unit = {}, viewModel: TodosViewModel = hil
     val session by viewModel.session.collectAsStateWithLifecycle()
     val backendStatus by viewModel.backendStatus.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val hasBackend = session?.apiToken != null
     var showAdd by remember { mutableStateOf(false) }
     var editingTodo by remember { mutableStateOf<ApiTodo?>(null) }
@@ -106,10 +114,12 @@ fun TodosScreen(onNavigateBack: () -> Unit = {}, viewModel: TodosViewModel = hil
             }
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        PokyhPullRefresh(refreshing, viewModel::pull, Modifier.padding(innerPadding)) {
+            val waiting = (hasBackend || ui.offline || ui.offlineCopy) && ui.loading && ui.todos.isEmpty()
+            LoadingFade(waiting) { ListSkeleton() }
             when {
                 !hasBackend && !ui.offline && !ui.offlineCopy -> BackendUnavailableView(feature = strings().tasks.todos, status = backendStatus)
-                ui.loading && ui.todos.isEmpty() -> ListSkeleton()
+                waiting -> Unit
                 ui.error != null && ui.todos.isEmpty() && ui.pending.isEmpty() ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)
                 ui.todos.isEmpty() && ui.pending.isEmpty() -> EmptyStateView(
@@ -143,6 +153,7 @@ fun TodosScreen(onNavigateBack: () -> Unit = {}, viewModel: TodosViewModel = hil
                 ) {
                     items(ui.pending, key = { "pending-" + it.id }) { item ->
                         PendingSyncRow(
+                            modifier = Modifier.animateItem(),
                             title = item.title,
                             text = item.text,
                             dateLabel = item.date?.let { parseDueDate(it) }?.format(DueDateFormatter),
@@ -152,22 +163,27 @@ fun TodosScreen(onNavigateBack: () -> Unit = {}, viewModel: TodosViewModel = hil
                     // Open first, then what was done (in the last day), each under its heading.
                     val open = ui.todos.filter { !it.done }
                     val done = ui.todos.filter { it.done }
-                    if (open.isNotEmpty() && done.isNotEmpty()) {
-                        item(key = "h-open") { PokyhLabel(strings().tasks.open + " · " + open.size, Modifier.padding(top = PokyhSpacing.sm)) }
+                    // One list for all of it: a to-do ticked off keeps its row, which glides down to
+                    // the others while its tick is still drawing.
+                    val rows: List<Any> = buildList {
+                        if (open.isNotEmpty() && done.isNotEmpty()) add("h-open")
+                        addAll(open)
+                        if (done.isNotEmpty()) add("h-done")
+                        addAll(done)
                     }
-                    items(open, key = { it.id }) { todo ->
+                    items(rows, key = { if (it is ApiTodo) it.id else it }) { row ->
+                        if (row !is ApiTodo) {
+                            val t = strings().tasks
+                            val first = row == "h-open"
+                            PokyhLabel(
+                                if (first) t.open + " · " + open.size else t.done + " · " + done.size,
+                                Modifier.animateItem().padding(top = if (first) PokyhSpacing.sm else PokyhSpacing.md),
+                            )
+                            return@items
+                        }
+                        val todo = row
                         TodoSwipeRow(
-                            todo = todo,
-                            onToggle = { viewModel.toggle(todo) },
-                            onDelete = { viewModel.delete(todo) },
-                            onEdit = { editingTodo = todo },
-                        )
-                    }
-                    if (done.isNotEmpty()) {
-                        item(key = "h-done") { PokyhLabel(strings().tasks.done + " · " + done.size, Modifier.padding(top = PokyhSpacing.md)) }
-                    }
-                    items(done, key = { it.id }) { todo ->
-                        TodoSwipeRow(
+                            modifier = Modifier.animateItem(),
                             todo = todo,
                             onToggle = { viewModel.toggle(todo) },
                             onDelete = { viewModel.delete(todo) },
@@ -199,7 +215,7 @@ fun TodosScreen(onNavigateBack: () -> Unit = {}, viewModel: TodosViewModel = hil
 }
 
 @Composable
-private fun TodoSwipeRow(todo: ApiTodo, onToggle: () -> Unit, onDelete: () -> Unit, onEdit: () -> Unit = {}) {
+private fun TodoSwipeRow(todo: ApiTodo, onToggle: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier, onEdit: () -> Unit = {}) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.StartToEnd || value == SwipeToDismissBoxValue.EndToStart) {
@@ -212,7 +228,7 @@ private fun TodoSwipeRow(todo: ApiTodo, onToggle: () -> Unit, onDelete: () -> Un
     )
     SwipeToDismissBox(
         state = dismissState,
-        modifier = Modifier.fadeIn(),
+        modifier = modifier.fadeIn(),
         backgroundContent = { SwipeToDeleteBackground(dismissState.dismissDirection) },
     ) {
         TodoRow(todo = todo, onToggle = onToggle, onEdit = onEdit)
@@ -224,14 +240,18 @@ private fun TodoRow(todo: ApiTodo, onToggle: () -> Unit, onEdit: () -> Unit) {
     val colors = PokyhTheme.colors
     // Tapping the to-do opens it to change it.
     PokyhTileRow(verticalAlignment = Alignment.Top, onClick = onEdit) {
-        PokyhIconButton(
-            icon = if (todo.done) PokyhIcons.radioOn else PokyhIcons.radioOff,
-            contentDescription = if (todo.done) strings().tasks.markOpen else strings().tasks.markDone,
-            onClick = onToggle,
-            tint = if (todo.done) Brand.success else colors.textTertiary,
-            size = 32.dp,
-            iconSize = 24.dp,
+        CheckCircle(checked = todo.done, label = if (todo.done) strings().tasks.markOpen else strings().tasks.markDone, onClick = onToggle)
+        val struck = androidx.compose.animation.core.animateFloatAsState(
+            if (todo.done) 1f else 0f,
+            androidx.compose.animation.core.tween(PokyhMotion.durationStandard),
+            label = "todoStruck",
         )
+        val ink by androidx.compose.animation.animateColorAsState(
+            if (todo.done) colors.textTertiary else colors.textPrimary,
+            androidx.compose.animation.core.tween(PokyhMotion.durationStandard),
+            label = "todoInk",
+        )
+        var titleLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
         Column(
             modifier = Modifier.weight(1f).padding(top = PokyhSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs),
@@ -239,8 +259,9 @@ private fun TodoRow(todo: ApiTodo, onToggle: () -> Unit, onEdit: () -> Unit) {
             Text(
                 text = todo.title,
                 style = PokyhType.body,
-                color = if (todo.done) colors.textTertiary else colors.textPrimary,
-                textDecoration = if (todo.done) TextDecoration.LineThrough else TextDecoration.None,
+                color = ink,
+                onTextLayout = { titleLayout = it },
+                modifier = Modifier.strikeThrough({ titleLayout }, ink) { struck.value },
             )
             // A done item shows its title only, as on the web.
             if (todo.details.isNotEmpty() && !todo.done) {
@@ -289,13 +310,13 @@ private fun AddTodoSheet(
     var details by remember { mutableStateOf(editing?.details.orEmpty()) }
     var hasDue by remember { mutableStateOf(initialDue != null) }
     // The day (picker, UTC midnight) and the time of day (local), as the web's date-time field.
-    var dueMillis by remember { mutableStateOf(initialDue?.toLocalDate()?.atStartOfDay(ZoneId.of("UTC"))?.toInstant()?.toEpochMilli() ?: Instant.now().toEpochMilli()) }
+    var dueMillis by remember { mutableStateOf((initialDue?.toLocalDate() ?: LocalDate.now()).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()) }
     var dueMinute by remember { mutableStateOf(initialDue?.let { it.hour * 60 + it.minute } ?: (18 * 60)) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     fun dueInstant(): Instant = Instant.ofEpochMilli(dueMillis).atZone(ZoneId.of("UTC")).toLocalDate()
         .atTime(dueMinute / 60, dueMinute % 60).atZone(ZoneId.systemDefault()).toInstant()
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
     fun dismiss() {
@@ -312,6 +333,7 @@ private fun AddTodoSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = PokyhSpacing.screenH)
                 .padding(bottom = PokyhSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
@@ -338,7 +360,7 @@ private fun AddTodoSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
                     Text(strings().tasks.dueDate, style = PokyhType.body, color = PokyhTheme.colors.textPrimary)
                     if (hasDue) {
                         Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {

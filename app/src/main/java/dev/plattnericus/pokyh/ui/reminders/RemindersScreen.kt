@@ -2,6 +2,10 @@
 
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.ui.components.LoadingFade
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +96,7 @@ fun RemindersScreen(
     val session by viewModel.session.collectAsStateWithLifecycle()
     val backendStatus by viewModel.backendStatus.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val hasBackend = session?.apiToken != null
     val hasClass = session?.classId != null
     var showAdd by remember { mutableStateOf(false) }
@@ -115,10 +120,12 @@ fun RemindersScreen(
             }
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        PokyhPullRefresh(refreshing, viewModel::pull, Modifier.padding(innerPadding)) {
+            val waiting = (hasBackend || ui.offline || ui.offlineCopy) && ui.loading && ui.reminders.isEmpty()
+            LoadingFade(waiting) { ListSkeleton() }
             when {
                 !hasBackend && !ui.offline && !ui.offlineCopy -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus)
-                ui.loading && ui.reminders.isEmpty() -> ListSkeleton()
+                waiting -> Unit
                 ui.error != null && ui.reminders.isEmpty() && ui.pending.isEmpty() ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)
                 !hasClass && !ui.offline && !ui.offlineCopy -> EmptyStateView(
@@ -149,6 +156,7 @@ fun RemindersScreen(
                 ) {
                     items(ui.pending, key = { "pending-" + it.id }) { item ->
                         PendingSyncRow(
+                            modifier = Modifier.animateItem(),
                             title = item.title,
                             text = item.text,
                             dateLabel = item.date?.let { parseRemindAt(it) }?.let { dueText(it) },
@@ -161,10 +169,11 @@ fun RemindersScreen(
                     val days = visible.filter { (parseRemindAt(it.remindAt) ?: Instant.MAX) >= now }
                         .groupBy { parseRemindAt(it.remindAt)?.atZone(ZoneId.systemDefault())?.toLocalDate() }
                     fun section(key: String, title: String, list: List<ApiReminder>, overdue: Boolean) {
-                        item(key = "h-$key") { PokyhLabel(title, Modifier.padding(top = PokyhSpacing.sm)) }
+                        item(key = "h-$key") { PokyhLabel(title, Modifier.animateItem().padding(top = PokyhSpacing.sm)) }
                         items(list, key = { it.id }) { reminder ->
                             val mine = (ui.stableUid != null && reminder.createdBy == ui.stableUid) || reminder.createdByUsername.equals(session?.username, ignoreCase = true)
                             ReminderSwipeRow(
+                                modifier = Modifier.animateItem(),
                                 reminder = reminder,
                                 mine = mine,
                                 overdue = overdue,
@@ -193,9 +202,9 @@ fun RemindersScreen(
 }
 
 @Composable
-private fun ReminderSwipeRow(reminder: ApiReminder, mine: Boolean, overdue: Boolean, canDelete: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun ReminderSwipeRow(reminder: ApiReminder, mine: Boolean, overdue: Boolean, canDelete: Boolean, onClick: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     if (!canDelete) {
-        ReminderRow(reminder = reminder, mine = mine, overdue = overdue, onClick = onClick)
+        Box(modifier.fadeIn()) { ReminderRow(reminder = reminder, mine = mine, overdue = overdue, onClick = onClick) }
         return
     }
     val dismissState = rememberSwipeToDismissBoxState(
@@ -210,7 +219,7 @@ private fun ReminderSwipeRow(reminder: ApiReminder, mine: Boolean, overdue: Bool
     )
     SwipeToDismissBox(
         state = dismissState,
-        modifier = Modifier.fadeIn(),
+        modifier = modifier.fadeIn(),
         backgroundContent = { SwipeToDeleteBackground(dismissState.dismissDirection) },
     ) {
         ReminderRow(reminder = reminder, mine = mine, overdue = overdue, onClick = onClick)
@@ -310,7 +319,7 @@ internal fun AddReminderSheet(
     var time by remember { mutableStateOf(LocalTime.of(now.hour, now.minute)) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
     fun dismiss() {
@@ -329,6 +338,7 @@ internal fun AddReminderSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = PokyhSpacing.screenH)
                 .padding(bottom = PokyhSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),

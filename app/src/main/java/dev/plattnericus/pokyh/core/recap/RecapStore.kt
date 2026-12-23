@@ -395,7 +395,7 @@ class RecapStore @Inject constructor(
                 weeks = mondays.mapNotNull { m -> stored[m]?.let { m to it } }.toMap(),
                 absences = absencesList?.map { RecapFigures.AbsenceIn(it.id, it.startDate, it.endDate, it.startTime, it.endTime, it.isExcused, it.hours, it.subjectName) },
                 times = timesList?.map { RecapFigures.TimeIn(it.absenceId, it.minutes, it.subject, it.excused, it.date) },
-                grades = gradesList?.map { s -> RecapFigures.GradeSubjectIn(s.subjectName, s.grades.map { it.date to it.markDisplayValue }) },
+                grades = gradesList?.map { s -> RecapFigures.GradeSubjectIn(s.subjectName, s.grades.map { RecapFigures.GradeIn(it.date, it.markDisplayValue, it.weight) }) },
                 homework = homeworkList?.map { it.id to it.dueDate },
                 classreg = classregList?.map { RecapFigures.ClassregIn(it.createDate, it.categoryName, it.eventReasonName) },
             ),

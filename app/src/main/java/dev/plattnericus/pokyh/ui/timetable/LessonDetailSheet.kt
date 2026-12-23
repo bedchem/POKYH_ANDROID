@@ -262,7 +262,19 @@ private fun LessonDetailContent(
         addNote(t.note, d.note)
         addNote(t.lessonText, d.lessonText)
         addNote(t.substitutionText, d.substitutionText)
-        detail?.texts?.forEach { (label, text) -> addNote(label, text) }
+        // UntisClient names these in German; shown in the app's language.
+        detail?.texts?.forEach { (label, text) ->
+            addNote(
+                when (label) {
+                    "Lehrstoff" -> t.teachingContent
+                    "Notiz der Lehrkraft" -> t.teacherNote
+                    "Notiz" -> t.note
+                    "Vertretungstext" -> t.substitutionText
+                    else -> label
+                },
+                text,
+            )
+        }
         d.texts.forEach { x ->
             val label = when (x.type) {
                 "SUBSTITUTION" -> t.substitutionText
@@ -288,7 +300,7 @@ private fun LessonDetailContent(
             slot.replacement?.let { InsteadSection(it) }
             if (exam.isNotEmpty()) TextSection(PokyhIcons.lessonExam, t.examContent) { BodyText(exam) }
             notes.forEach { (label, text) ->
-                TextSection(if (label == "Lehrstoff") PokyhIcons.lessonContent else PokyhIcons.document, label) { BodyText(text) }
+                TextSection(if (label == t.teachingContent) PokyhIcons.lessonContent else PokyhIcons.document, label) { BodyText(text) }
             }
             if (homeworks.isNotEmpty()) {
                 TextSection(PokyhIcons.markHomework, t.homework) {

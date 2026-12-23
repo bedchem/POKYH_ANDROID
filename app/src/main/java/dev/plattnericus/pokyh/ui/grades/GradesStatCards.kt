@@ -1,8 +1,8 @@
 package dev.plattnericus.pokyh.ui.grades
 
-import androidx.compose.foundation.layout.widthIn
+import dev.plattnericus.pokyh.ui.theme.revealFromStart
+import dev.plattnericus.pokyh.ui.theme.rememberEntrance
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -47,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.Fmt
@@ -61,8 +57,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
-import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
-import dev.plattnericus.pokyh.ui.theme.bandColor
 import dev.plattnericus.pokyh.ui.theme.distributionColor
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.defaultMinSize
@@ -77,8 +71,7 @@ import androidx.compose.foundation.layout.width
  *
  * The *diagrams* are 1:1: the sparkline and the donut are drawn from the same geometry the web
  * SVG uses ([SparkGeometry], [DonutLayout] for the ring), scaled to the card. What changes is the styling —
- * the app's own [PokyhCard] surface, type scale, and the softer [distributionColor] palette
- * instead of the web's saturated iOS system colors — and the layout, which stacks into a single
+ * the app's own [PokyhCard] surface and type scale — and the layout, which stacks into a single
  * column plus a 2-up row instead of the web's four-across grid.
  *
  * Every card renders with zeroed values when there are no grades yet, rather than being replaced
@@ -267,8 +260,9 @@ internal fun AverageStatCard(dashboard: GradesDashboard, modifier: Modifier = Mo
             },
         )
         val value: @Composable () -> Unit = {
+            val counted by rememberEntrance()
             Text(
-                text = if (dashboard.hasGrades) Fmt.num(dashboard.overallAvg) else "-",
+                text = if (dashboard.hasGrades) Fmt.num(dashboard.overallAvg * counted) else "-",
                 style = KpiValue.monospacedDigits(),
                 color = colors.textPrimary,
             )
@@ -315,7 +309,7 @@ private fun Sparkline(
     val boxW = with(androidx.compose.ui.platform.LocalDensity.current) { boxPx.toDp() }
     Box(modifier.onSizeChanged { boxPx = it.width }) {
     Canvas(
-        modifier = Modifier.matchParentSize().pointerInput(dashboard) {
+        modifier = Modifier.matchParentSize().revealFromStart().pointerInput(dashboard) {
             detectTapGestures { tap ->
                 val sx = size.width / SparkGeometry.WIDTH
                 val hit = dashboard.sparkPoints.minByOrNull { kotlin.math.abs(it.x * sx - tap.x) }
@@ -397,10 +391,11 @@ internal fun RatioStatCard(dashboard: GradesDashboard, modifier: Modifier = Modi
         CardHeader(title = g.ratioTitle, subtitle = g.ratioSub, pill = { StatPill("${dashboard.passRate.roundToInt()} %") })
         val tile = LocalStatCompact.current
         val numbers: @Composable () -> Unit = {
+            val counted by rememberEntrance()
             Row(horizontalArrangement = Arrangement.spacedBy(if (tile) 6.dp else 10.dp)) {
-                Text("${dashboard.pos}", style = KpiValue.monospacedDigits(), color = goodInk(), modifier = Modifier.alignByBaseline())
+                Text("${(dashboard.pos * counted).roundToInt()}", style = KpiValue.monospacedDigits(), color = goodInk(), modifier = Modifier.alignByBaseline())
                 Text("/", style = KpiValue.copy(fontSize = kpiSize(26), lineHeight = kpiSize(26), fontWeight = FontWeight.Normal, letterSpacing = 0.sp), color = colors.textTertiary, modifier = Modifier.alignByBaseline())
-                Text("${dashboard.neg}", style = KpiValue.copy(fontSize = kpiSize(34), lineHeight = kpiSize(34)).monospacedDigits(), color = colors.dangerText, modifier = Modifier.alignByBaseline())
+                Text("${(dashboard.neg * counted).roundToInt()}", style = KpiValue.copy(fontSize = kpiSize(34), lineHeight = kpiSize(34)).monospacedDigits(), color = colors.dangerText, modifier = Modifier.alignByBaseline())
             }
         }
         if (tile) {
@@ -425,7 +420,7 @@ internal fun RatioStatCard(dashboard: GradesDashboard, modifier: Modifier = Modi
 private fun RatioBar(passRate: Double, hasGrades: Boolean, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
     Row(
-        modifier = modifier.fillMaxWidth().height(8.dp).clip(PokyhShapes.pill),
+        modifier = modifier.fillMaxWidth().height(8.dp).clip(PokyhShapes.pill).revealFromStart(),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (!hasGrades) {
@@ -446,11 +441,11 @@ internal fun DistributionStatCard(dashboard: GradesDashboard, modifier: Modifier
     val g = strings().grades
     GradeCard(modifier) {
         CardHeader(title = g.distTitle, subtitle = g.distSub, pill = { StatPill("σ ${Fmt.num(dashboard.sigma)}") })
-        // The ring takes the room between header and foot, its numbers the width beside it.
+        // At least as large as on the web; the tile grows for it (StatCardGrid).
         val tile = LocalStatCompact.current
         DistributionDonut(
             dashboard = dashboard,
-            modifier = if (tile) Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp) else Modifier.fillMaxWidth().height(150.dp).padding(top = 4.dp),
+            modifier = if (tile) Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp).heightIn(min = DonutLayout.VIEW.dp) else Modifier.fillMaxWidth().padding(top = 4.dp).height(DonutLayout.VIEW.dp),
         )
         KpiFoot(
             left = { FootFact(g.mode, if (dashboard.hasGrades) "${dashboard.mode}" else "-") },
@@ -460,193 +455,93 @@ internal fun DistributionStatCard(dashboard: GradesDashboard, modifier: Modifier
 }
 
 /**
- * The web's donut, every mark named around it ([DonutLayout]), drawn the app's way: a slim ring of
- * rounded segments with clear gaps that sweeps in once, the number of marks in the hole. A tap on
- * a segment or its number lifts it out of the ring, fades the others and puts its count and mark
- * in the hole; tapping it again (or beside the ring) lets go. iOS draws the same.
+ * The web's donut, drawn from the same numbers ([DonutLayout]). What hovering an arc does there, a
+ * tap does here: the others fade and the hole says how often the mark was given ("5×"). Tapping it
+ * again, or beside the ring, lets go.
  */
 @Composable
 private fun DistributionDonut(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
-    val colors = PokyhTheme.colors
     val g = strings().grades
+    val emptyRing = PokyhTheme.colors.cardAlt
     val measurer = rememberTextMeasurer()
-    val density = androidx.compose.ui.platform.LocalDensity.current
     val segments = dashboard.donutSegments
     val arcs = remember(segments) { segments.map { DonutLayout.Arc(it.grade, it.count, it.startAngle.toDouble(), it.sweep.toDouble()) } }
     var selected by remember(segments) { mutableStateOf<Int?>(null) }
-    // The segment drawn lifted; it stays set while letting go animates.
-    var lifted by remember(segments) { mutableStateOf<Int?>(null) }
-    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val reduced = dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion()
-    val lift = remember(segments) { androidx.compose.animation.core.Animatable(0f) }
-    val sweep = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (sweep.value < 1f) sweep.animateTo(1f, androidx.compose.animation.core.tween(750, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-    }
-    val spring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.78f, stiffness = 420f)
-    androidx.compose.runtime.LaunchedEffect(selected) {
-        if (selected == null) {
-            if (reduced) lift.snapTo(0f) else lift.animateTo(0f, spring)
-        } else {
-            // Another segment starts from the ring, so its lift is seen again.
-            lift.snapTo(0f)
-            if (reduced) lift.snapTo(1f) else lift.animateTo(1f, spring)
+    val alphas = arcs.map { arc ->
+        androidx.compose.runtime.key(arc.grade) {
+            androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (selected == null || selected == arc.grade) 1f else 0.35f,
+                animationSpec = androidx.compose.animation.core.tween(150),
+                label = "donutArc",
+            )
         }
     }
-
-    val labelStyle = TextStyle(fontFamily = PokyhFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-    val spacing = with(density) {
-        DonutLayout.Spacing(
-            tickGap = 1.5.dp.toPx().toDouble(),
-            tickLength = 4.5.dp.toPx().toDouble(),
-            labelGap = 2.dp.toPx().toDouble(),
-            between = 3.dp.toPx().toDouble(),
-            edge = 1.dp.toPx().toDouble(),
-        )
-    }
-    // The figures' own box: as wide as they are, as tall as a capital (figures are), plus a dp
-    // either way. The line's ascent and descent would only push the ring smaller.
-    val capHeight = with(density) { labelStyle.fontSize.toPx() * CAP_HEIGHT }
-    val pad = with(density) { 1.dp.toPx() }
-    val layout = remember(box, arcs, selected, density, labelStyle) {
-        DonutLayout.make(box.width.toDouble(), box.height.toDouble(), arcs, spacing, selected) { grade ->
-            val m = measurer.measure(grade.toString(), labelStyle)
-            m.size.width.toDouble() to (capHeight + 2 * pad).toDouble()
-        }
-    }
-    val slop = with(density) { 8.dp.toPx().toDouble() }
+    // The ring draws itself once round, clockwise, and its numbers come up with it.
+    val drawn = rememberEntrance()
     val description = segments.joinToString(", ") { g.distCount(it.grade.toString(), it.count) }
-
-    // The segment's colour as text: a shade darker on the light card, where the yellow and the
-    // green would hardly read.
-    fun ink(grade: Int): Color {
-        val base = distributionColor(grade)
-        return if (colors.isDark) base else androidx.compose.ui.graphics.lerp(base, Color.Black, 0.32f)
-    }
-    val total = arcs.sumOf { it.count }
-    val holeValue = selected?.let { s -> arcs.firstOrNull { it.grade == s }?.let { g.distTimes(it.count) } } ?: "$total"
-    val holeCaption = selected?.let { g.distGrade(it.toString()) } ?: g.distTotal(total)
-    val holeColor = selected?.let { ink(it) } ?: colors.textPrimary
 
     Canvas(
         modifier = modifier
-            .onSizeChanged { box = it }
             .semantics {
                 contentDescription = if (segments.isEmpty()) g.distTitle else "${g.distTitle}: $description"
             }
-            .pointerInput(layout, arcs) {
+            .pointerInput(arcs) {
                 detectTapGestures { pos ->
-                    val hit = DonutLayout.hit(pos.x.toDouble(), pos.y.toDouble(), layout, arcs, spacing, slop)
-                    val next = if (hit == null || hit == selected) null else hit
-                    if (next != null) lifted = next
-                    selected = next
+                    val hit = DonutLayout.hit(pos.x.toDouble(), pos.y.toDouble(), size.width.toDouble(), size.height.toDouble(), arcs)
+                    selected = if (hit == selected) null else hit
                 }
             },
     ) {
-        val center = Offset(layout.centerX.toFloat(), layout.centerY.toFloat())
-        val outer = layout.outer.toFloat()
-        val inner = layout.inner.toFloat()
-        if (segments.isEmpty()) {
+        val unit = DonutLayout.scale(size.width.toDouble(), size.height.toDouble())
+        fun px(units: Double) = (units * unit).toFloat()
+        fun at(radius: Double, angle: Double) = Offset(
+            center.x + px(DonutLayout.x(radius, angle) - DonutLayout.CENTER),
+            center.y + px(DonutLayout.y(radius, angle) - DonutLayout.CENTER),
+        )
+        val ring = Stroke(width = px(DonutLayout.STROKE), cap = StrokeCap.Butt)
+        if (arcs.isEmpty()) {
             // No grades yet: the full ring in the inset tone, so the card keeps its silhouette.
-            drawCircle(color = colors.cardAlt, radius = (outer + inner) / 2, center = center, style = Stroke(width = outer - inner))
+            drawCircle(color = emptyRing, radius = px(DonutLayout.RADIUS), center = center, style = ring)
             return@Canvas
         }
-        val liftPx = 3.dp.toPx()
-        val l = lift.value
-        // The ring runs in clockwise from the top: each segment shows the part the sweep reached.
-        val reach = -Math.PI / 2 + sweep.value * 2 * Math.PI
-        for (arc in arcs) {
-            val end = minOf(arc.start + arc.sweep, reach)
-            if (end <= arc.start) continue
-            val up = if (arc.grade == lifted) liftPx * l else 0f
-            val dim = if (lifted != null && arc.grade != lifted) 0.65f * l else 0f
-            drawPath(
-                donutSector(center, inner, outer + up, arc.start, end, gap = 2.5.dp.toPx(), corner = 3.dp.toPx()),
-                color = distributionColor(arc.grade).copy(alpha = 1f - dim),
+        // Part of the drawing, so it scales with the ring and not with the system font size.
+        fun centered(text: String, units: Double, color: Color, middle: Offset) {
+            val style = TextStyle(fontFamily = PokyhFontFamily, fontWeight = FontWeight.Bold, fontSize = px(units).toSp(), color = color)
+            val measured = measurer.measure(text, style, maxLines = 1, softWrap = false)
+            // The figures' own middle, not the line's: half a capital above the baseline.
+            val baseline = middle.y + px(units) * CAP_HEIGHT / 2
+            drawText(measured, topLeft = Offset(middle.x - measured.size.width / 2f, baseline - measured.firstBaseline))
+        }
+        val bounds = androidx.compose.ui.geometry.Rect(center, px(DonutLayout.RADIUS))
+        val end = arcs.first().start + 2 * Math.PI * drawn.value
+        arcs.forEachIndexed { i, arc ->
+            val sweep = if (drawn.value >= 1f) arc.sweep else minOf(arc.sweep, end - arc.start)
+            if (sweep <= 0) return@forEachIndexed
+            val color = distributionColor(arc.grade)
+            val alpha = alphas[i].value
+            drawArc(
+                color = color.copy(alpha = alpha),
+                startAngle = Math.toDegrees(arc.start).toFloat(),
+                sweepAngle = Math.toDegrees(sweep).toFloat(),
+                useCenter = false,
+                topLeft = bounds.topLeft,
+                size = bounds.size,
+                style = ring,
             )
+            if (arc.labelled) {
+                val labelAlpha = alpha * drawn.value
+                drawLine(
+                    color = color.copy(alpha = 0.8f * labelAlpha),
+                    start = at(DonutLayout.TICK_FROM, arc.mid),
+                    end = at(DonutLayout.TICK_TO, arc.mid),
+                    strokeWidth = px(DonutLayout.TICK_WIDTH),
+                )
+                centered(arc.grade.toString(), DonutLayout.LABEL_SIZE, color.copy(alpha = labelAlpha), at(DonutLayout.LABEL_RADIUS, arc.mid))
+            }
         }
-        // The marks come in as the ring closes.
-        val shown = ((sweep.value - 0.75f) / 0.25f).coerceIn(0f, 1f)
-        if (shown <= 0f) return@Canvas
-        for (label in layout.labels) {
-            val dim = if (lifted != null && label.grade != lifted) 0.65f * l else 0f
-            val alpha = shown * (1f - dim)
-            // The lifted segment's leader line starts where the segment now ends.
-            val up = if (label.grade == lifted) liftPx * l else 0f
-            val dx = (label.tickToX - label.tickFromX).toFloat()
-            val dy = (label.tickToY - label.tickFromY).toFloat()
-            val length = maxOf(0.001f, kotlin.math.hypot(dx, dy))
-            drawLine(
-                color = distributionColor(label.grade).copy(alpha = 0.85f * alpha),
-                start = Offset(label.tickFromX.toFloat() + dx / length * up, label.tickFromY.toFloat() + dy / length * up),
-                end = Offset(label.tickToX.toFloat(), label.tickToY.toFloat()),
-                strokeWidth = 1.2.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            val text = measurer.measure(label.grade.toString(), labelStyle.copy(color = ink(label.grade).copy(alpha = alpha)))
-            // Set on its baseline, so the figures sit in the middle of their box.
-            val baseline = label.box.centerY.toFloat() + capHeight / 2
-            drawText(text, topLeft = Offset(label.box.centerX.toFloat() - text.size.width / 2f, baseline - text.firstBaseline))
+        arcs.firstOrNull { it.grade == selected }?.let {
+            centered(g.distTimes(it.count), DonutLayout.COUNT_SIZE, distributionColor(it.grade), center)
         }
-        // The hole: the number large, what it counts small under it, both inside the ring.
-        val room = (inner * 2 - 6.dp.toPx()).toInt().coerceAtLeast(1)
-        val big = minOf(22.sp.toPx(), inner * 0.62f)
-        val small = minOf(10.5.sp.toPx(), inner * 0.3f)
-        val value = measurer.measure(
-            holeValue,
-            TextStyle(fontFamily = PokyhFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = big.toSp(), color = holeColor.copy(alpha = shown)),
-            constraints = androidx.compose.ui.unit.Constraints(maxWidth = room),
-            maxLines = 1,
-        )
-        val caption = measurer.measure(
-            holeCaption,
-            TextStyle(fontFamily = PokyhFontFamily, fontWeight = FontWeight.SemiBold, fontSize = small.toSp(), color = colors.textSecondary.copy(alpha = shown)),
-            constraints = androidx.compose.ui.unit.Constraints(maxWidth = room),
-            maxLines = 1,
-        )
-        val withCaption = inner >= 17.dp.toPx() && !caption.hasVisualOverflow
-        val height = value.size.height + if (withCaption) caption.size.height - 1.dp.toPx() else 0f
-        val top = center.y - height / 2
-        drawText(value, topLeft = Offset(center.x - value.size.width / 2f, top))
-        if (withCaption) {
-            drawText(caption, topLeft = Offset(center.x - caption.size.width / 2f, top + value.size.height - 1.dp.toPx()))
-        }
-    }
-}
-
-/**
- * One segment of the ring between two angles (radians, clockwise from three o'clock), its corners
- * rounded and a little shorter at both ends, so neighbours keep a clear gap.
- */
-private fun donutSector(c: Offset, inner: Float, outer: Float, from: Double, to: Double, gap: Float, corner: Float): Path {
-    fun p(r: Float, a: Double) = Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat())
-    fun deg(a: Double) = Math.toDegrees(a).toFloat()
-    val mid = (inner + outer) / 2
-    val trim = (gap / 2 / mid).toDouble()
-    val start = from + trim
-    val end = maxOf(from + trim + 0.002, to - trim)
-    // Corners never larger than half the ring's width or half the segment's inner length.
-    val cr = maxOf(0f, minOf(corner, (outer - inner) / 2, ((end - start) * inner / 2).toFloat()))
-    val co = (cr / outer).toDouble()
-    val ci = (cr / maxOf(inner, 1f)).toDouble()
-    return Path().apply {
-        val s0 = p(outer, start + co)
-        moveTo(s0.x, s0.y)
-        arcTo(androidx.compose.ui.geometry.Rect(c, outer), deg(start + co), deg(end - start - 2 * co), false)
-        val a1 = p(outer, end); val b1 = p(outer - cr, end)
-        quadraticTo(a1.x, a1.y, b1.x, b1.y)
-        val c1 = p(inner + cr, end)
-        lineTo(c1.x, c1.y)
-        val a2 = p(inner, end); val b2 = p(inner, end - ci)
-        quadraticTo(a2.x, a2.y, b2.x, b2.y)
-        arcTo(androidx.compose.ui.geometry.Rect(c, inner), deg(end - ci), -deg(end - start - 2 * ci), false)
-        val a3 = p(inner, start); val b3 = p(inner + cr, start)
-        quadraticTo(a3.x, a3.y, b3.x, b3.y)
-        val c3 = p(outer - cr, start)
-        lineTo(c3.x, c3.y)
-        val a4 = p(outer, start)
-        quadraticTo(a4.x, a4.y, s0.x, s0.y)
-        close()
     }
 }
 

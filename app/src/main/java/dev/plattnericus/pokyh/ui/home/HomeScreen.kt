@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.home
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,14 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.util.toLocalDate
 import dev.plattnericus.pokyh.core.util.todayLocalDate
@@ -144,15 +143,18 @@ fun HomeScreen(
             return@Box
         }
 
-        HomeContent(
-            state = state,
-            layout = layout,
-            arranging = arranging,
-            onNavigate = onNavigate,
-            onSetArranging = viewModel::setEditing,
-            onOrderChanged = viewModel::setOrder,
-            viewModel = viewModel,
-        )
+        val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+        PokyhPullRefresh(refreshing, viewModel::refresh, enabled = !arranging) {
+            HomeContent(
+                state = state,
+                layout = layout,
+                arranging = arranging,
+                onNavigate = onNavigate,
+                onSetArranging = viewModel::setEditing,
+                onOrderChanged = viewModel::setOrder,
+                viewModel = viewModel,
+            )
+        }
     }
 }
 
@@ -1069,29 +1071,7 @@ private fun MensaDayDish(dish: Dish, rating: DishRatingsData?, ratingsPending: B
         horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
         verticalAlignment = Alignment.Top,
     ) {
-        // The photo is a plate on a transparent ground: shown whole, no tile behind it.
-        if (!dish.imageUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = dev.plattnericus.pokyh.core.images.DishImages.url(dish.imageUrl, dev.plattnericus.pokyh.core.images.DishImages.PLATE),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(46.dp),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(PokyhShapes.sm)
-                    .insetSurface(PokyhShapes.sm),
-            ) {
-                Icon(
-                    PokyhIcons.dish,
-                    contentDescription = null,
-                    tint = colors.textTertiary,
-                    modifier = Modifier.align(Alignment.Center).size(20.dp),
-                )
-            }
-        }
+        dev.plattnericus.pokyh.ui.mensa.DishPhoto(dish.imageUrl, Modifier.width(46.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
             Text(
                 text = dish.name,

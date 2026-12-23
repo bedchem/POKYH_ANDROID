@@ -33,6 +33,22 @@ class ClassregViewModel @Inject constructor(
     private val _events = MutableStateFlow<List<ClassregEvent>>(emptyList())
     val events: StateFlow<List<ClassregEvent>> = _events.asStateFlow()
 
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pulled down: read again, with what is on screen left there meanwhile. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                load()?.join()
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
@@ -52,28 +68,31 @@ class ClassregViewModel @Inject constructor(
 
     fun retry() = load()
 
-    private fun load() {
-        val session = appState.session.value ?: return
-        viewModelScope.launch {
-            _loading.value = true
+    private fun load(): kotlinx.coroutines.Job? {
+        val session = appState.session.value ?: return null
+        return viewModelScope.launch {
+            // An answer for a year no longer picked is dropped.
+            val y = _year.value
+            if (!_refreshing.value) _loading.value = true
             _error.value = null
             try {
-                _events.value = offlineStore.load(
-                    key = "classreg-${session.studentId}-${_year.value}",
+                val list = offlineStore.load(
+                    key = "classreg-${session.studentId}-$y",
                     serializer = ListSerializer(ClassregEvent.serializer()),
-                ) { untisClient.classregEvents(session, session.studentId, _year.value) }.value
+                ) { untisClient.classregEvents(session, session.studentId, y) }.value
+                if (y == _year.value) _events.value = list
             } catch (e: AppError) {
                 if (e.isSessionExpired) {
                     // Same handling as ClassregEventsView.swift's `app.handleSessionExpired()`.
                     appState.handleSessionExpired()
-                    _error.value = dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired
+                    if (y == _year.value) _error.value = dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired
                 } else {
-                    _error.value = e.message
+                    if (y == _year.value) _error.value = e.message
                 }
             } catch (e: Exception) {
-                _error.value = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError
+                if (y == _year.value) _error.value = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError
             } finally {
-                _loading.value = false
+                if (y == _year.value) _loading.value = false
             }
         }
     }

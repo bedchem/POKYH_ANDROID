@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.navigation
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -202,18 +204,23 @@ fun PokyhSideNav(
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // On a phone's side the places alone fill the height: no mark there, and closer together.
+    val short = dev.plattnericus.pokyh.ui.theme.isShortWindow()
     Column(
         modifier = modifier
             .fillMaxHeight()
             .width(96.dp)
             .background(PokyhTheme.colors.nav)
             .systemBarsPadding()
-            .padding(vertical = PokyhSpacing.lg, horizontal = PokyhSpacing.sm),
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = if (short) PokyhSpacing.sm else PokyhSpacing.lg, horizontal = PokyhSpacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(if (short) PokyhSpacing.xs else PokyhSpacing.md),
     ) {
-        dev.plattnericus.pokyh.ui.components.PokyhMark(size = 40.dp, modifier = Modifier.clip(PokyhShapes.md))
-        Spacer(Modifier.height(PokyhSpacing.md))
+        if (!short) {
+            dev.plattnericus.pokyh.ui.components.PokyhMark(size = 40.dp, modifier = Modifier.clip(PokyhShapes.md))
+            Spacer(Modifier.height(PokyhSpacing.md))
+        }
         items.forEach { item ->
             PokyhBottomNavItem(item = item, isSelected = item.tab == selected, onClick = { onSelect(item.tab) }, modifier = Modifier.fillMaxWidth())
         }

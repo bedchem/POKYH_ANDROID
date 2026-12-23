@@ -63,6 +63,12 @@ class BellStore @Inject constructor(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    /** Open to-dos and the reminders still to come, as the School tab counts them. */
+    data class Waiting(val todos: Int = 0, val reminders: Int = 0)
+
+    private val _waiting = MutableStateFlow(Waiting())
+    val waiting: StateFlow<Waiting> = _waiting.asStateFlow()
+
     private var owner = ""
     private var input = BellFeed.Input()
     private var seen = BellFeed.SeenState()
@@ -117,6 +123,15 @@ class BellStore @Inject constructor(
         if (session.username.lowercase() != owner) adopt(session.username.lowercase())
         load(session, force = true)
         pull(session)
+    }
+
+    /** To-dos and reminders again, however recent: something was perhaps just ticked off or added. */
+    fun recount() {
+        val session = appState.session.value ?: return
+        if (session.username.lowercase() != owner) return start()
+        asked.remove(BellFeed.Source.Todos)
+        asked.remove(BellFeed.Source.Reminders)
+        load(session, force = false)
     }
 
     /** Everything shown counts as seen. */
@@ -250,6 +265,10 @@ class BellStore @Inject constructor(
     /** Builds the feed from what is read; a source read for the first time settles what is old. */
     private fun publish() {
         val now = System.currentTimeMillis()
+        _waiting.value = Waiting(
+            todos = input.todos?.count { !it.done } ?: 0,
+            reminders = input.reminders?.count { it.remindAt >= now } ?: 0,
+        )
         val feed = BellFeed.withoutCleared(BellFeed.build(input, now), seen.cleared)
         val settled = BellFeed.settleSeen(seen, feed, loaded(), now)
         if (settled != seen) saveSeen(settled, republish = false)

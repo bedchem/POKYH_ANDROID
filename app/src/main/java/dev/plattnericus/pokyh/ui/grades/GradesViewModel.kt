@@ -46,6 +46,22 @@ class GradesViewModel @Inject constructor(
     private val _subjects = MutableStateFlow<List<SubjectGrades>>(emptyList())
     val subjects: StateFlow<List<SubjectGrades>> = _subjects.asStateFlow()
 
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pulled down: read again, with what is on screen left there meanwhile. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                load()?.join()
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
@@ -86,12 +102,15 @@ class GradesViewModel @Inject constructor(
 
     fun retry() = load()
 
-    private fun load() {
-        val session = appState.session.value ?: return
-        viewModelScope.launch {
+    private fun load(): kotlinx.coroutines.Job? {
+        val session = appState.session.value ?: return null
+        // An answer for a year no longer picked is dropped.
+        val y = _year.value
+        return viewModelScope.launch {
             _error.value = null
-            val key = "grades-${session.studentId}-${_year.value}"
+            val key = "grades-${session.studentId}-$y"
             val stored = runCatching { offlineStore.peek(key, ListSerializer(SubjectGrades.serializer())) }.getOrNull()
+            if (y != _year.value) return@launch
             if (stored != null && stored.value.isNotEmpty()) {
                 _subjects.value = stored.value
                 _freshness.value = Freshness(stored.savedAt, false)
@@ -102,14 +121,16 @@ class GradesViewModel @Inject constructor(
             try {
                 // `year == currentSchoolYear ? nil : year` — the client resolves `null` to the
                 // WebUntis "current" schoolyear itself, exactly like the iOS call site.
-                val requestedYear = if (_year.value == SchoolDates.currentSchoolYear) null else _year.value
+                val requestedYear = if (y == SchoolDates.currentSchoolYear) null else y
                 val result = offlineStore.load(
-                    key = "grades-${session.studentId}-${_year.value}",
+                    key = key,
                     serializer = ListSerializer(SubjectGrades.serializer()),
                 ) { untisClient.grades(session, session.studentId, requestedYear) }
+                if (y != _year.value) return@launch
                 dev.plattnericus.pokyh.core.util.GradeEntryOrder.observe(result.value)
                 // The school's grading scale, from these marks (core/util/GradeScale.kt).
-                untisClient.updateGradeScale(session, result.value, _year.value, requestedYear == null, offlineStore)
+                untisClient.updateGradeScale(session, result.value, y, requestedYear == null, offlineStore)
+                if (y != _year.value) return@launch
                 _subjects.value = result.value
                 _freshness.value = Freshness(result.savedAt, result.stale)
                 // A restored copy must not overwrite the widget: its snapshot may well be newer
@@ -117,11 +138,11 @@ class GradesViewModel @Inject constructor(
                 if (!result.stale) widgetDataBridge.publishGrades(result.value, session.username)
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
-                _error.value = if (e.isSessionExpired) dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired else e.message
+                if (y == _year.value) _error.value = if (e.isSessionExpired) dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired else e.message
             } catch (e: Exception) {
-                _error.value = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError
+                if (y == _year.value) _error.value = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError
             } finally {
-                _loading.value = false
+                if (y == _year.value) _loading.value = false
             }
         }
     }

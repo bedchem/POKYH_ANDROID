@@ -355,28 +355,19 @@ fun bandColor(band: dev.plattnericus.pokyh.ui.grades.GradeBand): Color = when (b
 }
 
 /**
- * Per-grade color for the Notenverteilung donut.
- *
- * **Only 4-10 are real marks here.** That's the LBS Brixen scheme, and it's exactly the range
- * the web frontend's `DONUT_GRADE_COLORS` defines — anything outside it is a data oddity, not a
- * grade, so it gets the same neutral gray the web falls back to rather than a color that would
- * make it look like a legitimate band.
- *
- * Same hue *order* as the web's donut so the ring reads identically — green → teal → blue →
- * indigo → yellow → orange → red — but softened off the raw iOS system colors the web uses
- * (#30D158, #00C7BE, #0A84FF, …), which are too saturated next to this app's pastel surfaces.
- * Grade 7 is deliberately [Brand.accent]: it's the most common mark, so the ring's biggest arc
- * is the brand color.
+ * The distribution ring's colour for a mark: the web's `DONUT_GRADE_COLORS` (grades/page.tsx) by the
+ * Italian mark; other scales take the colour of the mark as good.
  */
-fun distributionColor(mark: Int): Color = when (dev.plattnericus.pokyh.core.util.GradeScales.current.let { if (!it.certain) 0 else kotlin.math.round(it.italianEquivalent(mark.toDouble())).toInt() }) {
-    10 -> Color(0xFF34C759)
-    9 -> Color(0xFF30C0A8)
-    8 -> Color(0xFF4B9BF5)
-    7 -> Brand.accent
-    6 -> Color(0xFFF2C744)
-    5 -> Color(0xFFF59E4B)
-    4 -> Color(0xFFEF6B5E)
-    else -> Color(0xFF8A8A8F)
+fun distributionColor(mark: Int): Color = when (dev.plattnericus.pokyh.core.util.GradeScales.current.let { if (!it.certain) 0 else kotlin.math.floor(it.italianEquivalent(mark.toDouble()) + 0.5).toInt() }) {
+    10 -> Color(0xFF30D158)
+    9 -> Color(0xFF00C7BE)
+    8 -> Color(0xFF0A84FF)
+    7 -> Color(0xFF5E5CE6)
+    6 -> Color(0xFFFFD60A)
+    5 -> Color(0xFFFF9F0A)
+    4 -> Color(0xFFFF453A)
+    0 -> Color(0xFF8D8D93) // the scale is not known for sure
+    else -> Color(0xFF636366)
 }
 
 /**

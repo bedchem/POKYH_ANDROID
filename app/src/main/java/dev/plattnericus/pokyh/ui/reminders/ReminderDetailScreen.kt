@@ -132,7 +132,9 @@ fun ReminderDetailScreen(
                         )
                     }
                     if (mine || ui.isAdmin) {
-                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+                        // Under each other when both don't fit ("delete as admin", a small phone).
+                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                             dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton(
                                 text = strings().tasks.edit,
                                 icon = PokyhIcons.edit,

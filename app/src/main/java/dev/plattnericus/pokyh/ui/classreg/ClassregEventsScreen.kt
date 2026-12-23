@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.classreg
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,7 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
     val events by viewModel.events.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     var yearMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -72,10 +74,9 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
         containerColor = PokyhTheme.colors.bg,
         topBar = { PokyhTopBar(title = null, nav = TopBarNav.Back(onNavigateBack)) },
     ) { innerPadding ->
-        Column(
+        PokyhPullRefresh(refreshing, viewModel::refresh, Modifier.padding(innerPadding)) { Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = PokyhSpacing.screenH)
                 .padding(bottom = 80.dp),
@@ -106,7 +107,7 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
                     ClassregList(events)
                 }
             }
-        }
+        } }
     }
 }
 

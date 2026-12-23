@@ -753,10 +753,9 @@ class AppState @Inject constructor(
         return true
     }
 
-    /** Swiped away: a no to everything, as far as it can be told right now. Never a yes. */
+    /** Closed without an answer (it could not be saved): nothing is stored, so nothing runs, and it is asked again after the next sign-in. */
     fun closeConsents(question: ConsentQuestion) {
         _consentQuestion.compareAndSet(question, null)
-        scope.launch { answerConsents(question, emptySet()) }
     }
 
     /** "Verstanden": recorded by the backend, then the notice closes. */

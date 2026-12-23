@@ -6,6 +6,9 @@ import dev.plattnericus.pokyh.data.model.UserSession
 import dev.plattnericus.pokyh.data.storage.OfflineStore
 import kotlinx.serialization.builtins.serializer
 
+/** The school whose marks settled [GradeScales.current]. */
+private var settledFor: String? = null
+
 /**
  * Works out the account's grading scale from the grades just loaded and makes it the one every
  * screen colours by ([GradeScales.current]): the marks, the school's postcode (its address from
@@ -22,14 +25,21 @@ suspend fun UntisClient.updateGradeScale(
     // The register marks 1 to 10 everywhere, with 6 to pass.
     if (session.isRegister) {
         GradeScales.current = GradeScales.Italian
+        settledFor = null
         return
     }
+    val marks = subjects.flatMap { s -> s.grades.map { it.markDisplayValue to it.markName } }
+    val school = session.schoolRef.loginName
+    // No marks say nothing about the scale (another year, an empty answer): what this school's marks
+    // settled before stays, or every grade on screen would lose its colour.
+    if (marks.none { it.first > 0 } && settledFor == school) return
     val yearEnd = runCatching {
         offlineStore.load(
             key = "schoolyear-end-${session.schoolRef.loginName.lowercase()}-$schoolYear",
             serializer = Int.serializer(),
         ) { schoolYearEnd(session, if (current) null else schoolYear) ?: error("no school year end") }.value
     }.getOrNull()
-    val marks = subjects.flatMap { s -> s.grades.map { it.markDisplayValue to it.markName } }
-    GradeScales.current = GradeScales.infer(marks, GradeScales.postcodeDigits(session.school?.address), yearEnd)
+    val scale = GradeScales.infer(marks, GradeScales.postcodeDigits(session.school?.address), yearEnd)
+    GradeScales.current = scale
+    settledFor = school.takeIf { scale.certain }
 }

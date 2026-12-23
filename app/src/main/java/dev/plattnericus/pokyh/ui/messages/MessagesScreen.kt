@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.components.LoadingFade
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -79,7 +81,11 @@ fun MessagesScreen(
     openCompose: Boolean = false,
 ) {
     val ui by viewModel.list.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(Unit) { if (openCompose) viewModel.openCompose() }
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.onShown()
+        if (openCompose) viewModel.openCompose()
+    }
     val composeState by viewModel.compose.collectAsStateWithLifecycle()
     val isLoading = ui.loadingFolders.contains(ui.folder)
     var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -159,9 +165,10 @@ fun MessagesScreen(
                         .padding(bottom = PokyhSpacing.md),
                 )
             }
-            Box(Modifier.fillMaxSize()) {
+            PokyhPullRefresh(refreshing, viewModel::refresh, enabled = !ui.selecting) {
+                LoadingFade(ui.firstLoad) { ListSkeleton() }
                 when {
-                    ui.firstLoad -> ListSkeleton()
+                    ui.firstLoad -> Unit
                     ui.error != null && ui.messages.isEmpty() ->
                         ErrorStateView(message = ui.error!!, onRetry = viewModel::retry)
                     ui.messages.isEmpty() && ui.query.isNotBlank() -> EmptyStateView(
@@ -181,6 +188,10 @@ fun MessagesScreen(
                             bottom = PokyhSpacing.xxxl,
                         ),
                     ) {
+                        // The messages stay; what went wrong (deleting, reloading) is said above them.
+                        ui.error?.let { message ->
+                            item(key = "error") { Text(message, style = PokyhType.footnote, color = Brand.danger, modifier = Modifier.padding(bottom = PokyhSpacing.md)) }
+                        }
                         val groups = ui.messages.groupBy { MessageFormat.group(it.sentDate) }.toSortedMap()
                         groups.forEach { (group, list) ->
                             item(key = "g$group") {
@@ -216,7 +227,7 @@ fun MessagesScreen(
                         }
                     }
                 }
-                if (isLoading && !ui.firstLoad) {
+                if (isLoading && !ui.firstLoad && !refreshing) {
                     CircularProgressIndicator(
                         modifier = Modifier
                             .align(Alignment.TopCenter)

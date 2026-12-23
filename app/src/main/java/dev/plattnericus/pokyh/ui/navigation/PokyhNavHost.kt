@@ -19,10 +19,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 
-/** The 5 bottom-nav tab roots — a transition between two of these is a tab switch (crossfade),
- * not a stack push (slide), even though tab switching does go through a real `navigate()` call
+/** The 5 bottom-nav tab roots, in the bar's order — a transition between two of these is a tab
+ * switch (a crossfade with a short drift towards the tab picked), not a stack push (slide), even though tab switching does go through a real `navigate()` call
  * (see [dev.plattnericus.pokyh.ui.PokyhApp]'s `AuthedShell`). */
-private val TAB_ROUTES = setOf(
+private val TAB_ROUTES = listOf(
     PokyhDestinations.HOME,
     PokyhDestinations.TIMETABLE,
     PokyhDestinations.SCHOOL_HUB,
@@ -36,10 +36,17 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boo
     return from in TAB_ROUTES && to in TAB_ROUTES
 }
 
+/** 1 for a tab further right in the bar, -1 for one further left: the way its pill glides. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabWay(): Int =
+    if (TAB_ROUTES.indexOf(targetState.destination.route) >= TAB_ROUTES.indexOf(initialState.destination.route)) 1 else -1
+
+/** How much of the width a tab drifts: felt more than seen. */
+private const val TAB_DRIFT = 24
+
 /**
  * Push/pop timing.
  *
- * Every half of every transition runs for [PokyhMotion.durationStandard] on the same easing, and
+ * Every half of every transition runs for [NAV_MS] on the same easing, and
  * that symmetry is the whole point: the outgoing screen used to fade in
  * [PokyhMotion.durationFast] while still sliding for the full standard duration, so on a back
  * gesture the screen you were leaving vanished a third of the way through the movement and left
@@ -49,33 +56,38 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boo
  * at a full screen width the movement reads as a shove, which is exactly the kind of oversized
  * motion this app avoids.
  */
-private val NavEasing = androidx.compose.animation.core.FastOutSlowInEasing
-private fun <T> navTween() = tween<T>(PokyhMotion.durationStandard, easing = NavEasing)
+private val NavEasing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private const val NAV_MS = 320
+private fun <T> navTween() = tween<T>(NAV_MS, easing = NavEasing)
 
 private val NavEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     if (isTabSwitch()) {
-        fadeIn(navTween())
+        val way = tabWay()
+        slideInHorizontally(navTween()) { way * it / TAB_DRIFT } + fadeIn(navTween())
     } else {
         slideInHorizontally(navTween()) { it / 4 } + fadeIn(navTween())
     }
 }
 private val NavExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     if (isTabSwitch()) {
-        fadeOut(navTween())
+        val way = tabWay()
+        slideOutHorizontally(navTween()) { -way * it / TAB_DRIFT } + fadeOut(navTween())
     } else {
         slideOutHorizontally(navTween()) { -it / 4 } + fadeOut(navTween())
     }
 }
 private val NavPopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     if (isTabSwitch()) {
-        fadeIn(navTween())
+        val way = tabWay()
+        slideInHorizontally(navTween()) { way * it / TAB_DRIFT } + fadeIn(navTween())
     } else {
         slideInHorizontally(navTween()) { -it / 4 } + fadeIn(navTween())
     }
 }
 private val NavPopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     if (isTabSwitch()) {
-        fadeOut(navTween())
+        val way = tabWay()
+        slideOutHorizontally(navTween()) { -way * it / TAB_DRIFT } + fadeOut(navTween())
     } else {
         slideOutHorizontally(navTween()) { it / 4 } + fadeOut(navTween())
     }

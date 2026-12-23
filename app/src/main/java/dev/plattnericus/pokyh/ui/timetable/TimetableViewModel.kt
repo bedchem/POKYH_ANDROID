@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import kotlinx.coroutines.isActive
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -517,7 +518,7 @@ class TimetableViewModel @Inject constructor(
             _lessonDetail.value = LessonDetailState()
             return
         }
-        val key = "${entry.date}-${entry.startTime}-${entry.endTime}"
+        val key = "${session.username}-${entry.id}-${entry.lessonId}-${entry.date}-${entry.startTime}-${entry.endTime}"
         lessonDetails[key]?.let {
             _lessonDetail.value = LessonDetailState(detail = it)
             return
@@ -526,6 +527,7 @@ class TimetableViewModel @Inject constructor(
         lessonDetailJob = viewModelScope.launch {
             // A failed detail only means the popup shows what the timetable knows.
             val detail = runCatching { untisClient.lessonDetail(session, entry) }.getOrNull()
+            if (!isActive) return@launch
             if (detail != null) lessonDetails[key] = detail
             _lessonDetail.value = LessonDetailState(detail = detail)
         }
@@ -602,7 +604,7 @@ private fun buildIcs(entries: List<TimetableEntry>, calendarName: String): Strin
             e.examDescription?.takeIf { it.isNotEmpty() },
             e.note?.takeIf { it.isNotEmpty() },
         )
-        if (descParts.isNotEmpty()) sb.append("DESCRIPTION:${icsEscape(descParts.joinToString("\\n"))}\r\n")
+        if (descParts.isNotEmpty()) sb.append("DESCRIPTION:${icsEscape(descParts.joinToString("\n"))}\r\n")
         sb.append("END:VEVENT\r\n")
     }
     sb.append("END:VCALENDAR\r\n")

@@ -39,8 +39,7 @@ import dev.plattnericus.pokyh.ui.home.HomeGreeting
 import dev.plattnericus.pokyh.ui.home.HomeViewModel
 import dev.plattnericus.pokyh.ui.home.MensaBlock
 import dev.plattnericus.pokyh.ui.home.MessagesBlock
-import dev.plattnericus.pokyh.ui.mensa.PixelPlate
-import dev.plattnericus.pokyh.ui.mensa.PlateSize
+import dev.plattnericus.pokyh.ui.mensa.DishPhoto
 import dev.plattnericus.pokyh.ui.profile.AccountMenuButton
 import dev.plattnericus.pokyh.ui.recap.RecapSlidePreview
 import dev.plattnericus.pokyh.ui.theme.PokyhAppTheme
@@ -51,8 +50,8 @@ import dev.plattnericus.pokyh.data.untis.DayKind
 
 /**
  * Debug builds only: the app's new pieces with sample data, to look at them without signing in
- * — the account menu (tap the picture), the bell, the Home blocks, the pixel plates, the special
- * days' scenes and recap pages. Started with
+ * — the account menu (tap the picture), the bell, the Home blocks, the tile of a
+ * dish without a photo, the special days' scenes and recap pages. Started with
  * `adb shell am start -n dev.plattnericus.project.debug/dev.plattnericus.pokyh.debug.DebugGalleryActivity`
  * (`--ez dark true` for the dark theme; `--es recap summary` shows only the recap's last page,
  * full screen, as the story has it).
@@ -145,9 +144,8 @@ private fun Gallery() {
             ratings = mapOf("d1" to DishRatingsData(mapOf("a" to 4.0, "b" to 5.0))),
             ratingsLoading = false, ratingsUnavailable = false, onAll = {}, onOpen = {},
         )
-        PixelPlate(modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PixelPlate(size = PlateSize.Plate, modifier = Modifier.width(72.dp))
+            DishPhoto(null, Modifier.width(72.dp))
         }
         Row(Modifier.fillMaxWidth().height(260.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(DayKind.HOLIDAY to 12, DayKind.HOLIDAY to 4, DayKind.ALL_CANCELLED to 10, DayKind.ALL_REPLACEMENT to 10, DayKind.FULL_DAY_EVENT to 10).forEach { (kind, month) ->

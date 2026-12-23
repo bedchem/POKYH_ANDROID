@@ -276,7 +276,7 @@ fun SettingsScreen(
 
             item(key = "about") {
                 SettingsGroup(title = t.about, modifier = Modifier.padding(top = SettingsGroupGap).fadeIn(100)) {
-                    SettingsItem(title = t.version, inline = true) {
+                    SettingsItem(title = t.version, inline = true, value = true) {
                         Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = PokyhType.body.copy(fontSize = 15.sp, fontFamily = FontFamily.Monospace), color = PokyhTheme.colors.textSecondary)
                     }
                     if (BuildConfig.IN_APP_UPDATES) SettingsItem(

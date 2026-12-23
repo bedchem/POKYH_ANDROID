@@ -2,6 +2,10 @@
 
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.theme.PressCard
+import dev.plattnericus.pokyh.ui.theme.pressable
+import dev.plattnericus.pokyh.ui.components.LoadingFade
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.graphics.Color
@@ -32,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.aspectRatio
@@ -46,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.SubcomposeAsyncImage
+import dev.plattnericus.pokyh.core.images.DishImages
 import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.ui.components.EmptyStateView
@@ -94,6 +98,7 @@ fun MensaScreen(
     viewModel: MensaViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
 
     // Coming back to this tab re-checks that there is something to show. The tab shell keeps
     // this screen's ViewModel alive across switches, so without it an empty state that happened
@@ -123,9 +128,10 @@ fun MensaScreen(
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        PokyhPullRefresh(refreshing, viewModel::pull, Modifier.padding(innerPadding)) {
+            LoadingFade(ui.loading && ui.groups.isEmpty()) { MensaLoading() }
             when {
-                ui.loading && ui.groups.isEmpty() -> MensaLoading()
+                ui.loading && ui.groups.isEmpty() -> Unit
 
                 ui.error != null && ui.groups.isEmpty() ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)
@@ -167,7 +173,7 @@ private fun weekIndex(d: kotlinx.datetime.LocalDate): Long =
 /**
  * The web's Mensa: the next dish served as pixel art between fork and knife, what it is and how
  * the school rated it; the day's other dishes as chips on small plates; then the whole plan by
- * week, each dish on a small pixel plate. Every dish opens its own page.
+ * week, each dish with its small photo. Every dish opens its own page.
  */
 @Composable
 private fun MensaPlan(
@@ -206,7 +212,7 @@ private fun MensaPlan(
             }
         }
         item(key = "served") {
-            // The next dish, served (MensaClient.tsx): the plate, then 32dp to the text column.
+            // The next dish, served (MensaClient.tsx): the photo, then 32dp to the text column.
             Column(Modifier.fadeIn()) {
                 Box(
                     Modifier
@@ -214,7 +220,7 @@ private fun MensaPlan(
                         .clip(PokyhShapes.lg)
                         .clickable { onDishClick(served.id) },
                 ) {
-                    PixelPlate(photo = served.imageUrl, modifier = Modifier.fillMaxWidth())
+                    DishPhoto(served.imageUrl, Modifier.fillMaxWidth(), px = DishImages.TABLE, contentDescription = served.name)
                 }
                 Spacer(Modifier.height(32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -257,7 +263,7 @@ private fun MensaPlan(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    PixelPlate(photo = d.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(36.dp))
+                                    DishPhoto(d.imageUrl, Modifier.width(36.dp))
                                     Text(d.name, style = PokyhType.subheadline.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -334,6 +340,7 @@ private fun PlanRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pressable(interaction, PressCard)
             .clip(shape)
             .background(colors.card)
             .pressHighlight(interaction, shape)
@@ -342,7 +349,7 @@ private fun PlanRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        PixelPlate(photo = dish.imageUrl, size = PlateSize.Plate, modifier = Modifier.width(84.dp))
+        DishPhoto(dish.imageUrl, Modifier.width(84.dp))
         Column(Modifier.weight(1f)) {
             // The pill stays beside the day, never below it.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -449,7 +456,7 @@ private fun RatingLine(rating: DishRatingsData?, loading: Boolean, unknown: Bool
     }
 }
 
-/** While the menu loads: the table laid where the next dish will be served, the rows holding their place. */
+/** While the menu loads: the place of the next dish's photo, the rows holding their place. */
 @Composable
 private fun MensaLoading() {
     Column(
@@ -457,7 +464,8 @@ private fun MensaLoading() {
         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
     ) {
         MensaIntro(Modifier.padding(bottom = 0.dp))
-        PixelPlate(modifier = Modifier.fillMaxWidth())
+        // The photos' places stay empty, so nothing jumps when they arrive.
+        Spacer(Modifier.fillMaxWidth().aspectRatio(1f))
         SkeletonBlock(height = 16.dp, width = 96.dp)
         SkeletonBlock(height = 34.dp, width = 280.dp)
         SkeletonBlock(height = 20.dp, width = 176.dp)
@@ -465,7 +473,7 @@ private fun MensaLoading() {
         repeat(3) { i ->
             PokyhCard(padding = PokyhSpacing.md) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
-                    PixelPlate(size = PlateSize.Plate, modifier = Modifier.width(84.dp))
+                    Spacer(Modifier.size(84.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                         SkeletonBlock(height = 12.dp, width = 96.dp)
                         SkeletonBlock(height = 18.dp, width = 200.dp)
@@ -529,28 +537,6 @@ private fun DishCard(
 }
 
 // ── Bild (geteilt mit DishDetailScreen) ─────────────────────────────────────
-
-/**
- * The dish photo as it is (the web's `Food`): POKYH's own photos are a plate from above on a
- * transparent ground, so it stands bare, whole and square, never cropped or framed. Without a
- * photo, or when it can't be loaded, an empty pixel plate stands there.
- */
-@Composable
-fun DishPhoto(dish: Dish, modifier: Modifier = Modifier) {
-    val url = dish.imageUrl
-    var failed by remember(url) { mutableStateOf(false) }
-    if (url.isNullOrBlank() || failed) {
-        PixelPlate(modifier = modifier.fillMaxWidth())
-        return
-    }
-    coil3.compose.AsyncImage(
-        model = dev.plattnericus.pokyh.core.images.DishImages.url(url, dev.plattnericus.pokyh.core.images.DishImages.TABLE),
-        contentDescription = dish.name,
-        contentScale = ContentScale.Fit,
-        onError = { failed = true },
-        modifier = modifier.fillMaxWidth().aspectRatio(1f),
-    )
-}
 
 /**
  * A fixed-size band the image fills regardless of its native aspect ratio (crop + clip), with a

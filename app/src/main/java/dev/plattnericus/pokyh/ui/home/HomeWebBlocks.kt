@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.data.model.Dish
@@ -323,12 +320,7 @@ internal fun MensaBlock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // The photo is a plate on a transparent ground: shown whole, no tile behind it.
-                if (!lead.imageUrl.isNullOrBlank()) {
-                    AsyncImage(model = dev.plattnericus.pokyh.core.images.DishImages.url(lead.imageUrl, 384), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(96.dp))
-                } else {
-                    dev.plattnericus.pokyh.ui.mensa.PixelPlate(size = dev.plattnericus.pokyh.ui.mensa.PlateSize.Plate, modifier = Modifier.width(96.dp))
-                }
+                dev.plattnericus.pokyh.ui.mensa.DishPhoto(lead.imageUrl, Modifier.width(96.dp), px = 384)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // What comes with it belongs to the name.
                     Column {
@@ -354,11 +346,7 @@ internal fun MensaBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (!d.imageUrl.isNullOrBlank()) {
-                        AsyncImage(model = dev.plattnericus.pokyh.core.images.DishImages.url(d.imageUrl, dev.plattnericus.pokyh.core.images.DishImages.PLATE), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(44.dp))
-                    } else {
-                        dev.plattnericus.pokyh.ui.mensa.PixelPlate(size = dev.plattnericus.pokyh.ui.mensa.PlateSize.Plate, modifier = Modifier.width(44.dp))
-                    }
+                    dev.plattnericus.pokyh.ui.mensa.DishPhoto(d.imageUrl, Modifier.width(44.dp))
                     Column(Modifier.weight(1f)) {
                         Text(d.name, style = PokyhType.callout.semibold(), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (d.extras.isNotEmpty()) {

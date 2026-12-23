@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.messages
 
+import kotlinx.coroutines.isActive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -89,8 +90,8 @@ class MessagesViewModel @Inject constructor(
     private var searchJob: kotlinx.coroutines.Job? = null
 
     fun setQuery(value: String) {
-        _list.update { it.copy(query = value, searchResults = null) }
         searchJob?.cancel()
+        _list.update { it.copy(query = value, searchResults = null, searching = false) }
         val q = value.trim()
         val folder = _list.value.folder
         val session = appState.session.value ?: return
@@ -99,6 +100,8 @@ class MessagesViewModel @Inject constructor(
             kotlinx.coroutines.delay(350)
             _list.update { it.copy(searching = true) }
             val found = runCatching { untisClient.messages(session, folder, q) }.getOrNull()
+            // Typed on meanwhile: the next search owns the list now.
+            if (!isActive) return@launch
             _list.update { if (it.query.trim() == q && it.folder == folder) it.copy(searchResults = found, searching = false) else it.copy(searching = false) }
         }
     }
@@ -144,12 +147,36 @@ class MessagesViewModel @Inject constructor(
         }
     }
 
-    fun retry() = load(_list.value.folder, force = true)
+    fun retry() { load(_list.value.folder, force = true) }
 
-    private fun load(folder: MessageFolder, force: Boolean = false) {
-        val session = appState.session.value ?: return
-        _list.update { it.copy(loadingFolders = it.loadingFolders + folder, error = null) }
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pulled down: read again, with what is on screen left there meanwhile. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
         viewModelScope.launch {
+            try {
+                load(_list.value.folder, force = true)?.join()
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    private var shown = false
+
+    /** The list is on screen: back from a message it is read again, so one deleted there is gone here too. */
+    fun onShown() {
+        if (shown) load(_list.value.folder, force = true)
+        shown = true
+    }
+
+    private fun load(folder: MessageFolder, force: Boolean = false): kotlinx.coroutines.Job? {
+        val session = appState.session.value ?: return null
+        _list.update { it.copy(loadingFolders = it.loadingFolders + folder, error = null) }
+        return viewModelScope.launch {
             // The stored folder at once; the fresh one replaces it.
             if (_list.value.cache[folder] == null) {
                 runCatching {

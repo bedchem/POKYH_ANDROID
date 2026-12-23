@@ -90,7 +90,9 @@ object RecapFigures {
 
     class AbsenceIn(val id: Int, val startDate: Int, val endDate: Int, val startTime: Int, val endTime: Int, val isExcused: Boolean, val hours: Int, val subjectName: String?)
     class TimeIn(val absenceId: Int, val minutes: Int, val subject: String, val excused: Boolean, val date: Int)
-    class GradeSubjectIn(val subjectName: String, val grades: List<Pair<Int, Double>>)
+    /** A grade of the period; [weight] is how much it counts in an average, 1 in full. */
+    class GradeIn(val date: Int, val value: Double, val weight: Double = 1.0)
+    class GradeSubjectIn(val subjectName: String, val grades: List<GradeIn>)
     /** A class register entry: its day and how the school files it. */
     class ClassregIn(val createDate: Int, val categoryName: String = "", val eventReasonName: String = "")
 
@@ -366,26 +368,29 @@ object RecapFigures {
         )
     }
 
+    /** The average of the grades, each by its weight. */
+    private fun average(grades: List<GradeIn>): Double = grades.sumOf { it.value * it.weight } / grades.sumOf { it.weight }
+
     private fun gradeFigures(src: Sources): Grades? {
         val input = src.grades ?: return null
-        val values = ArrayList<Double>()
+        val counted = ArrayList<GradeIn>()
         val subjects = ArrayList<SubjectAverage>()
         var top: Triple<Double, String, Int>? = null
-        val bySubject = LinkedHashMap<String, MutableList<Pair<Int, Double>>>()
+        val bySubject = LinkedHashMap<String, MutableList<GradeIn>>()
         for (s in input) bySubject.getOrPut(s.subjectName) { ArrayList() }.addAll(s.grades)
         for ((name, grades) in bySubject) {
-            val own = grades.filter { it.first >= src.from && it.first <= src.to && it.second > 0 }
+            val own = grades.filter { it.date >= src.from && it.date <= src.to && it.value > 0 }
             if (own.isEmpty()) continue
-            subjects.add(SubjectAverage(name, own.sumOf { it.second } / own.size, own.size))
-            for ((date, v) in own) {
-                values.add(v)
-                if (top == null || v > top.first || (v == top.first && date > top.third)) top = Triple(v, name, date)
+            subjects.add(SubjectAverage(name, average(own), own.size))
+            counted.addAll(own)
+            for (g in own) {
+                if (top == null || g.value > top.first || (g.value == top.first && g.date > top.third)) top = Triple(g.value, name, g.date)
             }
         }
-        if (values.isEmpty()) return Grades(0, 0.0, 0, 0, emptyList(), null, null)
+        if (counted.isEmpty()) return Grades(0, 0.0, 0, 0, emptyList(), null, null)
         subjects.sortWith(compareByDescending<SubjectAverage> { it.average }.thenByDescending { it.count }.thenComparator { a, b -> collate(a.name, b.name) })
         val best = subjects.firstOrNull { it.count >= 2 } ?: subjects.firstOrNull()
-        return Grades(values.size, values.average(), values.count { it >= 6 }, values.count { it < 6 }, subjects, best, top)
+        return Grades(counted.size, average(counted), counted.count { it.value >= 6 }, counted.count { it.value < 6 }, subjects, best, top)
     }
 
     fun untis(src: Sources): Untis {

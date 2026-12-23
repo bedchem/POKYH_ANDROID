@@ -179,8 +179,8 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
     val colors = PokyhTheme.colors
     val t = strings().mensa
     Column(Modifier.fillMaxWidth()) {
-        // The photo large, square and whole; without one the dish on its pixel plate.
-        DishPhoto(dish, Modifier.fadeIn())
+        // The photo large, square and whole.
+        DishPhoto(dish.imageUrl, Modifier.fillMaxWidth().fadeIn(), px = dev.plattnericus.pokyh.core.images.DishImages.TABLE, contentDescription = dish.name)
         Spacer(Modifier.height(40.dp))
 
         val day = dishDayLabel(dish)

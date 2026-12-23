@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.untis
 
+import dev.plattnericus.pokyh.core.util.weighted
 import dev.plattnericus.pokyh.data.json.JsonDyn
 import dev.plattnericus.pokyh.data.model.AbsenceEntry
 import dev.plattnericus.pokyh.data.model.AbsenceMeta
@@ -1043,7 +1044,9 @@ class UntisClient @Inject constructor(
                     val lessonId = lesson["id"].int ?: 0
                     val subjectName = lesson["subjects"].string ?: lesson["subject"].string ?: ""
                     val teacherName = lesson["teachers"].string ?: lesson["teacher"].string ?: ""
-                    runCatching { gradesForLesson(session, studentId, lessonId, subjectName, teacherName) }.getOrNull()
+                    // Turned away or cut off halfway is no answer at all: leaving those subjects out
+                    // stored a year with holes in it over the good copy. One subject refused is left out.
+                    gradesForLesson(session, studentId, lessonId, subjectName, teacherName)
                 }
             }.awaitAll()
         }.filterNotNull()
@@ -1065,7 +1068,7 @@ class UntisClient @Inject constructor(
      */
     private fun registerGrades(json: JsonDyn): List<SubjectGrades> = json["subjects"].array.mapNotNull { subject ->
         val name = subject["subjectName"].string?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-        val weighted = subject["grades"].array.mapNotNull { g ->
+        val entries = subject["grades"].array.mapNotNull { g ->
             val value = g["markDisplayValue"].double ?: g["markValue"].double ?: return@mapNotNull null
             val date = g["date"].int ?: 0
             if (value <= 0 || date <= 0) return@mapNotNull null
@@ -1078,17 +1081,16 @@ class UntisClient @Inject constructor(
                 markDisplayValue = value,
                 examType = g["examType"].string.orEmpty(),
                 enteredAt = g["enteredAt"].long,
-            ) to (g["weight"].double?.takeIf { it > 0 } ?: 100.0)
+                weight = (g["weight"].double?.takeIf { it > 0 } ?: 100.0) / 100,
+            )
         }
-        val entries = weighted.map { it.first }
         val vals = entries.map { it.markDisplayValue }
-        val totalWeight = weighted.sumOf { it.second }
         SubjectGrades(
             lessonId = subject["lessonId"].int ?: 0,
             subjectName = name,
             teacherName = subject["teacherName"].string.orEmpty(),
             grades = entries,
-            average = if (totalWeight > 0) weighted.sumOf { it.first.markDisplayValue * it.second } / totalWeight else 0.0,
+            average = dev.plattnericus.pokyh.core.util.GradeMath.mean(entries.weighted()),
             positiveCount = vals.count { it >= 6 },
             negativeCount = vals.count { it < 6 },
         )
@@ -1103,7 +1105,8 @@ class UntisClient @Inject constructor(
     ): SubjectGrades? {
         val url = "${session.schoolRef.base}${Config.Routes.gradeLesson}?studentId=$studentId&lessonId=$lessonId"
         val (body, resp) = get(url, session)
-        if (isHtmlOrAuthError(body, resp) || resp.code != 200) return null
+        if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
+        if (resp.code != 200) return null
         val json = JsonDyn.parse(body)
         val entries = json["data"]["grades"].array.mapNotNull { g ->
             val markValue = g["mark"]["markValue"].double ?: 0.0

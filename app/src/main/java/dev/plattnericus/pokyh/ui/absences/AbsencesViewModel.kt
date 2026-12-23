@@ -129,6 +129,22 @@ class AbsencesViewModel @Inject constructor(
     private var calendar: AbsenceCalc.LessonCalendar? = null
     private var official: List<AbsenceCalc.OfficialMinute>? = null
 
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pulled down: read again, with what is on screen left there meanwhile. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                load()?.join()
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
@@ -494,7 +510,7 @@ class AbsencesViewModel @Inject constructor(
         viewModelScope.launch {
             _calcBusy.value = true
             try {
-                calendar = AbsenceCalc.refreshCalendar(
+                val fresh = AbsenceCalc.refreshCalendar(
                     context = context,
                     studentId = session.studentId,
                     year = y,
@@ -504,6 +520,7 @@ class AbsencesViewModel @Inject constructor(
                     // ready the moment it is picked.
                     whole = canWhole(),
                 )
+                if (y == _year.value) calendar = fresh
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
             } finally {
@@ -517,7 +534,7 @@ class AbsencesViewModel @Inject constructor(
         val key = "abstimes-${session.studentId}-$y"
         val serializer = ListSerializer(AbsenceCalc.OfficialMinute.serializer())
         viewModelScope.launch {
-            runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { official = it.value; recompute() }
+            runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { if (y == _year.value) { official = it.value; recompute() } }
             runCatching {
                 offlineStore.load(key, serializer) {
                     untisClient.absenceTimes(session, session.studentId, SchoolDates.yearStart(y).toString(), SchoolDates.yearEnd(y).toString())
@@ -526,13 +543,14 @@ class AbsencesViewModel @Inject constructor(
         }
     }
 
-    private fun load() {
-        val session = appState.session.value ?: return
-        viewModelScope.launch {
-            _loading.value = true
+    private fun load(): kotlinx.coroutines.Job? {
+        val session = appState.session.value ?: return null
+        return viewModelScope.launch {
+            // An answer for a year no longer picked is dropped.
+            val y = _year.value
+            if (!_refreshing.value) _loading.value = true
             _error.value = null
             try {
-                val y = _year.value
                 calendar = AbsenceCalc.readCalendar(context, session.studentId, y)
                 official = null
                 loadOfficial(session, y)
@@ -543,7 +561,7 @@ class AbsencesViewModel @Inject constructor(
                         serializer = ListSerializer(AbsenceEntry.serializer()),
                     )
                 }.getOrNull()?.let { cached ->
-                    if (cached.value.isNotEmpty()) {
+                    if (y == _year.value && cached.value.isNotEmpty()) {
                         _absences.value = cached.value
                         recompute()
                         _loading.value = false
@@ -560,6 +578,7 @@ class AbsencesViewModel @Inject constructor(
                         SchoolDates.yearEnd(y).toString(),
                     )
                 }.value
+                if (y != _year.value) return@launch
                 _absences.value = parsed
                 recompute()
                 _loading.value = false
@@ -567,11 +586,11 @@ class AbsencesViewModel @Inject constructor(
                 refreshCalendar()
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
-                _error.value = if (e.isSessionExpired) dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired else e.message
+                if (y == _year.value) _error.value = if (e.isSessionExpired) dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired else e.message
             } catch (e: Exception) {
-                _error.value = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError
+                if (y == _year.value) _error.value = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError
             } finally {
-                _loading.value = false
+                if (y == _year.value) _loading.value = false
             }
         }
     }

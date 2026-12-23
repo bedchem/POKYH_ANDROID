@@ -135,7 +135,25 @@ class TodosViewModel @Inject constructor(
             .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) } }
     }
 
-    /** Retry button / pull-to-refresh — the manual fallback for a dead SSE stream. */
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pulled down: read again, with what is on screen left there meanwhile. */
+    fun pull() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                val s = session.value
+                val token = s?.apiToken
+                if (token != null) load(s.username, token)
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    /** Retry button — the manual fallback for a dead SSE stream. */
     fun refresh() {
         val s = session.value ?: return
         val token = s.apiToken ?: return

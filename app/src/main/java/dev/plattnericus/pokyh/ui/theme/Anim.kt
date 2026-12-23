@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.theme
 
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -57,11 +58,14 @@ object PokyhMotion {
     /** Reserved for a large surface moving a long way (a sheet, a full-screen overlay). */
     const val durationSlow = 400
 
-    /** Quick, slightly bouncy — press feedback, small state flips. */
-    fun springSnappy() = spring<Float>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)
+    /** Things arriving: fast at first, then settling, never past their place. */
+    val easeOut = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+    /** Quick, without a bounce — press feedback, small state flips. */
+    fun springSnappy() = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
 
     /** Slower, more settled — nav transitions, larger surfaces. */
-    fun springSmooth() = spring<Float>(dampingRatio = 0.62f, stiffness = Spring.StiffnessLow)
+    fun springSmooth() = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessLow)
 }
 
 /**
@@ -102,57 +106,86 @@ fun Modifier.pressHighlight(
     }
 }
 
-/** `.buttonStyle(.pressable)` — scale to 0.96 while pressed, `spring(response: 0.3, dampingFraction: 0.6)`. */
-fun Modifier.pressable(interactionSource: MutableInteractionSource): Modifier = composed {
+/** Gives a little under the finger and comes back without a bounce. [to] is nearer 1 for a wide
+ * surface ([PressCard]): the same share of a whole card is a much longer way. */
+fun Modifier.pressable(interactionSource: MutableInteractionSource, to: Float = 0.97f): Modifier = composed {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = springOf(response = 0.3f, dampingFraction = 0.6f),
+        targetValue = if (pressed) to else 1f,
+        animationSpec = springOf(response = 0.26f, dampingFraction = 1f),
         label = "pressable",
     )
     graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
+/** How far a card or a row across the screen gives way when pressed. */
+const val PressCard = 0.985f
+
+/** The longest a block waits its turn: deep in a long list the stagger would leave a hole. */
+private const val MAX_STAGGER = 200
+
 /**
- * `.fadeIn(delay:)` — opacity 0→1, translateY 10dp→0, `easeOut(duration: 0.34)` + delay.
- * List rows stagger this by `index * 30..40ms`, matching iOS's `idx * 0.03...0.04`.
+ * 0→1, once, when something first appears: what [fadeIn], the counting numbers and the charts run
+ * on. Remembered as saved state, so scrolling back up or returning to the page doesn't replay it.
+ */
+@Composable
+fun rememberEntrance(durationMillis: Int = PokyhMotion.durationSlow, delayMillis: Int = 0): androidx.compose.runtime.State<Float> {
+    var shown by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val progress = animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(durationMillis = durationMillis, delayMillis = delayMillis.coerceAtMost(MAX_STAGGER), easing = PokyhMotion.easeOut),
+        label = "entrance",
+    )
+    LaunchedEffect(Unit) { shown = true }
+    return progress
+}
+
+/** Uncovers a chart from left to right, once, when it first appears. */
+@Composable
+fun Modifier.revealFromStart(): Modifier {
+    val progress = rememberEntrance()
+    return drawWithContent {
+        if (progress.value >= 1f) {
+            drawContent()
+        } else {
+            val content = this
+            clipRect(right = size.width * progress.value) { content.drawContent() }
+        }
+    }
+}
+
+/**
+ * Opacity 0→1, 10dp up into place. Blocks stagger this by `index * 30..40ms`.
  */
 @Composable
 fun Modifier.fadeIn(delayMillis: Int = 0): Modifier {
-    var shown by remember { mutableFloatStateOf(0f) }
-    val progress by animateFloatAsState(
-        targetValue = shown,
-        animationSpec = tween(durationMillis = 340, delayMillis = delayMillis, easing = LinearOutSlowInEasing),
-        label = "fadeIn",
-    )
-    LaunchedEffect(Unit) { shown = 1f }
+    val progress = rememberEntrance(durationMillis = 340, delayMillis = delayMillis)
     return this
         .graphicsLayer {
-            alpha = progress
-            translationY = (1f - progress) * 10.dp.toPx()
+            alpha = progress.value
+            translationY = (1f - progress.value) * 10.dp.toPx()
         }
 }
 
-/** `.popIn()` — scale 0.5→1 + fade, `spring(response: 0.4, dampingFraction: 0.55)`. */
+/** Scale 0.9→1 and a fade, without a bounce. */
 @Composable
 fun Modifier.popIn(): Modifier {
     var shown by remember { mutableFloatStateOf(0f) }
     val progress by animateFloatAsState(
         targetValue = shown,
-        animationSpec = springOf(response = 0.4f, dampingFraction = 0.55f),
+        animationSpec = springOf(response = 0.35f, dampingFraction = 1f),
         label = "popIn",
     )
     LaunchedEffect(Unit) { shown = 1f }
     return this.graphicsLayer {
         alpha = progress
-        scaleX = 0.5f + progress * 0.5f
-        scaleY = 0.5f + progress * 0.5f
+        scaleX = 0.9f + progress * 0.1f
+        scaleY = 0.9f + progress * 0.1f
     }
 }
 
 /**
- * `.slideInTrailing()` — offsetX 44dp→0, scale 0.92→1 anchored trailing,
- * `spring(response: 0.5, dampingFraction: 0.62)`. Used for the year-picker menu label
+ * 16dp in from the right, scale 0.96→1 anchored trailing, without a bounce. Used for the year-picker menu label
  * appearing top-right in Grades/Absences/Classreg.
  */
 @Composable
@@ -160,15 +193,15 @@ fun Modifier.slideInTrailing(): Modifier {
     var shown by remember { mutableFloatStateOf(0f) }
     val progress by animateFloatAsState(
         targetValue = shown,
-        animationSpec = springOf(response = 0.5f, dampingFraction = 0.62f),
+        animationSpec = springOf(response = 0.4f, dampingFraction = 1f),
         label = "slideInTrailing",
     )
     LaunchedEffect(Unit) { shown = 1f }
     return this.graphicsLayer {
         alpha = progress
-        translationX = (1f - progress) * 44.dp.toPx()
-        scaleX = 0.92f + progress * 0.08f
-        scaleY = 0.92f + progress * 0.08f
+        translationX = (1f - progress) * 16.dp.toPx()
+        scaleX = 0.96f + progress * 0.04f
+        scaleY = 0.96f + progress * 0.04f
         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) // trailing anchor
     }
 }

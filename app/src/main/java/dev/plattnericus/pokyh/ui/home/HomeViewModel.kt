@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.plattnericus.pokyh.core.images.ImagePrefetcher
 import dev.plattnericus.pokyh.core.util.Fmt
+import dev.plattnericus.pokyh.core.util.GradeMath
 import dev.plattnericus.pokyh.core.util.SchoolDates
 import dev.plattnericus.pokyh.core.util.mondayOfWeek
 import dev.plattnericus.pokyh.core.util.todayLocalDate
+import dev.plattnericus.pokyh.core.util.weighted
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.backend.DishRatingsLive
 import dev.plattnericus.pokyh.data.model.ApiReminder
@@ -322,6 +324,22 @@ class HomeViewModel @Inject constructor(
     }
 
     /** Bound to [dev.plattnericus.pokyh.ui.components.ErrorStateView]'s retry action. */
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pulled down: read again, with what is on screen left there meanwhile. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                loadAll(force = true)
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
     fun retry() {
         viewModelScope.launch { loadAll() }
     }
@@ -339,14 +357,14 @@ class HomeViewModel @Inject constructor(
     /** "Jetzt & gleich" / "Vertretungen" taps — straight to the Stundenplan tab. */
     fun selectTimetableTab() = appState.selectTab(AppTab.Timetable)
 
-    private suspend fun loadAll() {
+    private suspend fun loadAll(force: Boolean = false) {
         _state.update { it.copy(error = null) }
         val session = appState.session.value
         try {
             coroutineScope {
                 // Mensa kommt aus dem Backend -> immer; Stundenplan/Noten/Prüfungen nur mit
                 // verknüpftem WebUntis-Konto.
-                val mensaJob = async { loadMensa() }
+                val mensaJob = async { loadMensa(force) }
                 val backendJob = async { loadBackendWidgets() }
                 if (session?.hasUntis == true) {
                     val todayJob = async { loadToday(session) }
@@ -501,17 +519,17 @@ class HomeViewModel @Inject constructor(
                 .map { (subj, g) ->
                     RecentGrade(id = g.id, subject = subj.subjectName, value = g.markDisplayValue, date = g.date, examType = g.examType, lessonId = subj.lessonId)
                 }
-            val values = subjects.flatMap { s -> s.grades.map { g -> g.markDisplayValue } }.filter { v -> v > 0 }
+            val counted = subjects.flatMap { s -> s.grades }.weighted()
             val weakest = subjects
                 .mapNotNull { s ->
-                    val v = s.grades.map { g -> g.markDisplayValue }.filter { x -> x > 0 }
-                    if (v.isEmpty()) null else s.subjectName to v.average()
+                    val own = s.grades.weighted()
+                    if (own.isEmpty()) null else s.subjectName to GradeMath.mean(own)
                 }
-                .minByOrNull { it.second }
+                .let { averages -> if (dev.plattnericus.pokyh.core.util.GradeScales.current.higherIsBetter) averages.minByOrNull { it.second } else averages.maxByOrNull { it.second } }
             _state.update {
                 it.copy(
-                    gradeAverage = if (values.isEmpty()) null else values.average(),
-                    gradeCount = values.size,
+                    gradeAverage = if (counted.isEmpty()) null else GradeMath.mean(counted),
+                    gradeCount = counted.size,
                     subjectCount = subjects.size,
                     weakestSubject = weakest,
                     averageLoaded = true,
@@ -590,10 +608,10 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadMensa() {
+    private suspend fun loadMensa(force: Boolean = false) {
         _state.update { it.copy(loadingMensa = true) }
         try {
-            val mensa = backendClient.dishesWithFreshness()
+            val mensa = backendClient.dishesWithFreshness(force)
             val week = mensaWeek(mensa.dishes)
             _state.update {
                 it.copy(

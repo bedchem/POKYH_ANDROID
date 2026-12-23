@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.popups
 
+import androidx.compose.foundation.layout.widthIn
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -199,7 +200,7 @@ private fun AnnouncementPopupDialog(
             dismissOnClickOutside = !locked,
         ),
     ) {
-        Box(Modifier.padding(horizontal = PokyhSpacing.xl).fillMaxWidth()) {
+        Box(Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth()) {
             StackLayer(visible = waiting >= 2, inset = PokyhSpacing.huge, top = 0.dp, alpha = 0.55f)
             StackLayer(visible = waiting >= 1, inset = PokyhSpacing.xl, top = LayerPeek, alpha = 1f)
 

@@ -3,8 +3,10 @@ package dev.plattnericus.pokyh.core.widgets
 import android.content.Context
 import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.plattnericus.pokyh.core.util.GradeMath
 import dev.plattnericus.pokyh.core.util.toLocalDate
 import dev.plattnericus.pokyh.core.live.LessonNotice
+import dev.plattnericus.pokyh.core.util.weighted
 import dev.plattnericus.pokyh.data.model.ApiTodo
 import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.data.model.MessagePreview
@@ -14,7 +16,6 @@ import dev.plattnericus.pokyh.data.storage.DiskCache
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -85,13 +86,13 @@ class WidgetDataBridge @Inject constructor(
         }
     }
 
-    /** Whenever the grades were read: overall average across every raw grade value (not a mean of
+    /** Whenever the grades were read: overall average across every grade by its weight (not a mean of
      * per-subject averages) + the 8 most recently entered grades. */
     suspend fun publishGrades(subjects: List<SubjectGrades>, owner: String) {
         if (!shows(owner)) return
         val now = Clock.System.now().toEpochMilliseconds()
         val allValues = subjects.flatMap { s -> s.grades.map { it.markDisplayValue } }.filter { it > 0 }
-        val average = if (allValues.isEmpty()) 0.0 else (allValues.sum() / allValues.size * 100).roundToInt() / 100.0
+        val average = GradeMath.averageOf(subjects.flatMap { it.grades }.weighted())
         val recent = subjects
             .flatMap { s -> s.grades.filter { it.markDisplayValue > 0 }.map { g -> s.subjectName to g } }
             .sortedWith(dev.plattnericus.pokyh.core.util.GradeEntryOrder.comparator<Pair<String, dev.plattnericus.pokyh.data.model.GradeEntry>> { it.second })

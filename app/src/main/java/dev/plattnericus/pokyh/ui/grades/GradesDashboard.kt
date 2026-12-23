@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.grades
 
+import dev.plattnericus.pokyh.core.util.GradeMath
+import dev.plattnericus.pokyh.core.util.WeightedMark
+import dev.plattnericus.pokyh.core.util.weighted
 import dev.plattnericus.pokyh.data.model.GradeEntry
 import dev.plattnericus.pokyh.data.model.SubjectGrades
 import kotlin.math.PI
@@ -87,7 +90,8 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
     // The school's scale (core/util/GradeScale.kt): in Germany or Austria 1 is the best mark.
     val scale = dev.plattnericus.pokyh.core.util.GradeScales.current
     val values = allGrades.map { it.entry.markDisplayValue }.filter { it > 0 }
-    val overallAvg = if (values.isEmpty()) 0.0 else values.sum() / values.size
+    val counted = allGrades.map { it.entry }.weighted()
+    val overallAvg = GradeMath.mean(counted)
     val bestGrade = values.reduceOrNull { a, b -> scale.better(a, b) } ?: 0.0
     val latestGradeDate = allGrades.lastOrNull()?.entry?.date ?: 0
 
@@ -109,11 +113,7 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
         else -> (sortedVals[sortedVals.size / 2 - 1] + sortedVals[sortedVals.size / 2]) / 2
     }
 
-    val sigma = if (values.isEmpty()) {
-        0.0
-    } else {
-        sqrt(values.sumOf { (it - overallAvg) * (it - overallAvg) } / values.size)
-    }
+    val sigma = sqrt(GradeMath.mean(counted.map { WeightedMark((it.value - overallAvg) * (it.value - overallAvg), it.weight) }))
 
     // Vormonat: the overall average over everything OLDER than roughly a month, so the delta
     // reads "how has my average moved recently".
@@ -123,23 +123,16 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
         val prevMonth = if (month == 1) 12 else month - 1
         year * 10000 + prevMonth * 100 + today.dayOfMonth
     }
-    val prevMonthVals = allGrades
-        .filter { it.entry.date < oneMonthAgoKey }
-        .map { it.entry.markDisplayValue }
-        .filter { it > 0 }
-    val previousMonthAvg = if (prevMonthVals.isEmpty()) overallAvg else prevMonthVals.sum() / prevMonthVals.size
+    val older = allGrades.filter { it.entry.date < oneMonthAgoKey }.map { it.entry }.weighted()
+    val previousMonthAvg = if (older.isEmpty()) overallAvg else GradeMath.mean(older)
     val delta = overallAvg - previousMonthAvg
 
     // Cumulative average per month: the running average of everything up to and including that
     // month, which is what makes the sparkline a trend rather than a noisy per-month series.
-    val monthKeys = allGrades.map { monthKey(it.entry.date) }.distinct().sorted()
+    val monthKeys = allGrades.map { monthKey(it.entry.date) }.filter { it.length == 6 }.distinct().sorted()
     val cumulativeAvgs = monthKeys.indices.map { i ->
         val upto = monthKeys.take(i + 1).toSet()
-        val vals = allGrades
-            .filter { monthKey(it.entry.date) in upto }
-            .map { it.entry.markDisplayValue }
-            .filter { it > 0 }
-        if (vals.isEmpty()) 0.0 else vals.sum() / vals.size
+        GradeMath.mean(allGrades.filter { monthKey(it.entry.date) in upto }.map { it.entry }.weighted())
     }
 
     // Y is scaled to the data's own range (padded), not to 1..10 — otherwise a spread of 6.8 to

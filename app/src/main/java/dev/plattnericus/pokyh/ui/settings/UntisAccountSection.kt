@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -339,7 +341,7 @@ private fun EmailSheet(current: String, onDismiss: () -> Unit, onSave: (String, 
     var message by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(t.acctEmail, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             Text(t.acctEmailLead, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
             PokyhTextField(
@@ -391,7 +393,7 @@ private fun TwoFactorSheet(disable: Boolean, appState: AppState, untis: UntisCli
     var error by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(if (step == "disable") t.tfDisableTitle else if (step == "done") t.tfDoneTitle else t.tfTitle, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             when (step) {
                 "intro" -> {

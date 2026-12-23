@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.school
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,7 +35,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
-import dev.plattnericus.pokyh.ui.theme.appBackground
+import dev.plattnericus.pokyh.ui.theme.wideContent
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.strings
@@ -45,13 +46,14 @@ import dev.plattnericus.pokyh.core.i18n.strings
  */
 private data class HubItem(
     val title: String,
-    val subtitle: String,
     val glyph: ImageVector,
     val route: String?,
+    /** What is waiting there: unread, open, to come. */
+    val count: Int = 0,
 )
 
 /**
- * The school hub: a 2-column grid of color-blocked [PokyhFeatureTile]s, one per area.
+ * The school hub: a grid (two columns on a phone) of color-blocked [PokyhFeatureTile]s, one per area.
  *
  * Tones come from [PokyhDecorative.cycle] by position rather than being assigned per item, so
  * the grid repeats a four-tone pattern every two rows instead of introducing a fifth and sixth
@@ -70,33 +72,35 @@ fun SchoolHubScreen(
     // and your own private list last.
     val lang = strings().lang
     val unread = rememberUnreadMessageCount()
+    val waiting by viewModel.waiting.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.onShown() }
     // What has no tab of its own, in the web's order (components/app/nav.ts HUB_ITEMS); the
     // WebUntis pages only for an account with WebUntis.
-    val items = remember(state.hasUntis, state.isRegister, lang, unread) {
+    val items = remember(state.hasUntis, state.isRegister, lang, unread, waiting) {
         buildList {
             val t = I18n.s.school
             if (state.hasUntis) {
-                add(HubItem(I18n.s.nav.messages, if (unread > 0) t.unread(unread) else t.messagesInfo, PokyhIcons.decorMessages, route = PokyhDestinations.MESSAGES))
-                add(HubItem(t.absences, t.absencesInfo, PokyhIcons.decorAbsences, route = PokyhDestinations.ABSENCES))
+                add(HubItem(I18n.s.nav.messages, PokyhIcons.decorMessages, route = PokyhDestinations.MESSAGES, count = unread))
+                add(HubItem(t.absences, PokyhIcons.decorAbsences, route = PokyhDestinations.ABSENCES))
             }
-            add(HubItem(t.todos, t.todosInfo, PokyhIcons.decorTodos, route = PokyhDestinations.TODOS))
-            add(HubItem(t.reminders, t.remindersInfo, PokyhIcons.decorReminders, route = PokyhDestinations.REMINDERS))
+            add(HubItem(t.todos, PokyhIcons.decorTodos, route = PokyhDestinations.TODOS, count = waiting.todos))
+            add(HubItem(t.reminders, PokyhIcons.decorReminders, route = PokyhDestinations.REMINDERS, count = waiting.reminders))
             if (state.hasUntis) {
                 // The register keeps no class register entries; it has its notebook and documents instead.
                 if (state.isRegister) {
                     val r = I18n.s.register
-                    add(HubItem(r.notebook, r.notebookInfo, PokyhIcons.decorTodos, route = PokyhDestinations.REGISTER_NOTEBOOK))
-                    add(HubItem(r.documents, r.documentsInfo, PokyhIcons.decorSubjects, route = PokyhDestinations.REGISTER_DOCUMENTS))
+                    add(HubItem(r.notebook, PokyhIcons.decorTodos, route = PokyhDestinations.REGISTER_NOTEBOOK))
+                    add(HubItem(r.documents, PokyhIcons.decorSubjects, route = PokyhDestinations.REGISTER_DOCUMENTS))
                 } else {
-                    add(HubItem(t.classreg, t.classregInfo, PokyhIcons.decorClassRegister, route = PokyhDestinations.CLASSREG_EVENTS))
+                    add(HubItem(t.classreg, PokyhIcons.decorClassRegister, route = PokyhDestinations.CLASSREG_EVENTS))
                 }
-                add(HubItem(t.klasse, t.klasseInfo, PokyhIcons.decorClassMembers, route = PokyhDestinations.CLASSROOM))
+                add(HubItem(t.klasse, PokyhIcons.decorClassMembers, route = PokyhDestinations.CLASSROOM))
             }
         }
     }
 
     Scaffold(
-        modifier = Modifier.appBackground(),
+        modifier = Modifier.wideContent(),
         containerColor = PokyhTheme.colors.bg,
         topBar = {
             PokyhTopBar(
@@ -125,7 +129,10 @@ fun SchoolHubScreen(
                 .padding(bottom = PokyhSpacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
         ) {
-            items.chunked(2).forEachIndexed { rowIdx, row ->
+            // Two beside each other on a phone, three on a tablet or a phone on its side, four on a large tablet on its side.
+            val window = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+            val columns = if (window >= 1000) 4 else if (window >= 600) 3 else 2
+            items.chunked(columns).forEachIndexed { rowIdx, row ->
                 Row(
                     modifier = Modifier.fillMaxWidth().fadeIn(rowIdx * 50),
                     horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
@@ -133,17 +140,19 @@ fun SchoolHubScreen(
                     row.forEachIndexed { colIdx, item ->
                         PokyhFeatureTile(
                             title = item.title,
-                            subtitle = item.subtitle,
-                            tone = PokyhDecorative.cycle(rowIdx * 2 + colIdx, isDark),
+                            tone = PokyhDecorative.cycle(rowIdx * columns + colIdx, isDark),
                             glyph = item.glyph,
                             onClick = {
                                 if (item.route != null) onNavigate(item.route) else viewModel.selectGradesTab()
                             },
                             height = 168.dp,
+                            glyphSize = 84.dp,
+                            glyphAlpha = 0.34f,
+                            count = item.count,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

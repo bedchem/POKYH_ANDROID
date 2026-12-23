@@ -36,11 +36,18 @@ enum class WidthClass { Compact, Medium, Expanded }
 fun widthClass(): WidthClass {
     val w = LocalConfiguration.current.screenWidthDp
     return when {
-        w >= ExpandedWidthBreakpointDp -> WidthClass.Expanded
+        // A phone on its side has little height: the tabs go beside the content there, not under it.
+        w >= ExpandedWidthBreakpointDp || (w >= RegularWidthBreakpointDp && isShortWindow()) -> WidthClass.Expanded
         w >= RegularWidthBreakpointDp -> WidthClass.Medium
         else -> WidthClass.Compact
     }
 }
+
+/** Below this height a window is short: phones on their side, small split screens. */
+private const val ShortHeightDp = 480
+
+@Composable
+fun isShortWindow(): Boolean = LocalConfiguration.current.screenHeightDp < ShortHeightDp
 
 @Composable
 private fun isRegularWidthClass(): Boolean =
@@ -60,7 +67,7 @@ fun Modifier.readableContent(): Modifier = if (isRegularWidthClass()) {
 
 /**
  * The wide measure, for screens laid out in columns where there is room — Home, the timetable,
- * the Mensa (the web's "wide" page): capped at 1240dp and centered, a no-op on phones.
+ * the Mensa, Noten, Schule (the web's "wide" page): capped at 1240dp and centered, a no-op on phones.
  */
 @Composable
 fun Modifier.wideContent(): Modifier = if (isRegularWidthClass()) {
@@ -99,6 +106,10 @@ private const val MaxFontScale = 1.3f
  * component-level fixes (fitted text, rows that stack their trailing label) take over. */
 private const val MinScale = 0.85f
 
+/** Tiny windows (a flip phone's cover, a narrow split screen) go a little further, or nothing fits beside anything. */
+private const val TinyWidthDp = 320f
+private const val TinyMinScale = 0.72f
+
 /**
  * Makes the whole app fit narrow phones, large "Display size" settings and big system fonts.
  *
@@ -121,7 +132,7 @@ fun ProvideResponsiveDensity(content: @Composable () -> Unit) {
     val fontScale = base.fontScale.coerceAtMost(MaxFontScale)
     // Only ever shrinks: a wide phone at default font size keeps its dp exactly as is.
     val textAwareWidth = widthDp / fontScale.coerceAtLeast(1f)
-    val scale = if (widthDp <= 0f) 1f else (textAwareWidth / DesignMinWidthDp).coerceIn(MinScale, 1f)
+    val scale = if (widthDp <= 0f) 1f else (textAwareWidth / DesignMinWidthDp).coerceIn(if (widthDp < TinyWidthDp) TinyMinScale else MinScale, 1f)
     val density = Density(base.density * scale, fontScale)
     CompositionLocalProvider(
         LocalDensity provides density,

@@ -2,6 +2,10 @@
 
 package dev.plattnericus.pokyh.ui.grades
 
+import dev.plattnericus.pokyh.core.util.weighted
+import dev.plattnericus.pokyh.ui.theme.pressable
+import dev.plattnericus.pokyh.ui.components.LoadingFade
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.widthIn
@@ -87,7 +91,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
 import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
-import dev.plattnericus.pokyh.ui.theme.appBackground
+import dev.plattnericus.pokyh.ui.theme.wideContent
 import dev.plattnericus.pokyh.ui.theme.bandColor
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
@@ -116,6 +120,7 @@ fun GradesScreen(
     val subjects by viewModel.subjects.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val freshness by viewModel.freshness.collectAsStateWithLifecycle()
     var yearMenuOpen by remember { mutableStateOf(false) }
 
@@ -125,7 +130,7 @@ fun GradesScreen(
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.onShown() }
 
     Scaffold(
-        modifier = Modifier.appBackground(),
+        modifier = Modifier.wideContent(),
         containerColor = PokyhTheme.colors.bg,
         topBar = {
             // Only the web's top bar stays; "Noten" and the year scroll with the page, as there.
@@ -145,10 +150,11 @@ fun GradesScreen(
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        PokyhPullRefresh(refreshing, viewModel::refresh, Modifier.padding(innerPadding)) {
             when {
-                loading -> GradesSkeleton()
-                error != null -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
+                loading -> Unit
+                // With grades on screen a failed refresh takes nothing away.
+                error != null && subjects.isEmpty() -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
                 else -> GradesContent(
                     dashboard = dashboard,
                     freshness = freshness,
@@ -161,6 +167,7 @@ fun GradesScreen(
                     onSubjectClick = onSubjectClick,
                 )
             }
+            LoadingFade(loading) { GradesSkeleton() }
         }
     }
 }
@@ -184,18 +191,19 @@ private fun GradesContent(
     // ungraded subject above a genuine 4 — ranking by a number that doesn't exist.
     val sortedSubjects = remember(subjects, sort) {
         val withMeta = subjects.map { s ->
-            val vals = s.grades.map { it.markDisplayValue }.filter { it > 0 }
-            Triple(s, GradeMath.averageOf(vals), s.grades.maxOfOrNull { it.date } ?: 0)
+            Triple(s, GradeMath.averageOf(s.grades.weighted()), s.grades.maxOfOrNull { it.date } ?: 0)
         }
         val ungradedLast = compareBy<Triple<SubjectGrades, Double, Int>> { it.second <= 0 }
+        // Best and worst follow the scale: where 1 is best, the lowest average leads.
+        val better = if (dev.plattnericus.pokyh.core.util.GradeScales.current.higherIsBetter) 1 else -1
         when (sort) {
             GradesViewModel.SortMode.NAME ->
                 // By the language's alphabet (Ä with A, accents ignored), as the web's localeCompare.
                 java.text.Collator.getInstance(dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale).let { c -> withMeta.sortedWith { a, b -> c.compare(a.first.subjectName, b.first.subjectName) } }
             GradesViewModel.SortMode.AVG_DESC ->
-                withMeta.sortedWith(ungradedLast.thenByDescending { it.second })
+                withMeta.sortedWith(ungradedLast.thenByDescending { it.second * better })
             GradesViewModel.SortMode.AVG_ASC ->
-                withMeta.sortedWith(ungradedLast.thenBy { it.second })
+                withMeta.sortedWith(ungradedLast.thenBy { it.second * better })
             GradesViewModel.SortMode.RECENT ->
                 withMeta.sortedWith(ungradedLast.thenByDescending { it.third })
         }.map { it.first to it.second }
@@ -277,15 +285,18 @@ private fun GradesContent(
             } else {
                 // `.timeline-list`: the surface, 26dp corners, 8dp in; rows of 18dp corners with
                 // thin rules between them, inset 14dp.
-                Column(
+                // On a wide window in two columns, read down the first and then the second.
+                val twoColumns = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1000 && sortedSubjects.size > 1
+                val columns = if (twoColumns) sortedSubjects.chunked((sortedSubjects.size + 1) / 2) else listOf(sortedSubjects)
+                Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) { columns.forEach { part -> Column(
                     Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .clip(RoundedCornerShape(26.dp))
                         .background(colors.card)
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
-                    sortedSubjects.forEachIndexed { index, (subject, avg) ->
+                    part.forEachIndexed { index, (subject, avg) ->
                         if (index > 0) {
                             Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.separator))
                         }
@@ -303,7 +314,7 @@ private fun GradesContent(
                             onOpenDetails = { onSubjectClick(subject.lessonId, year) },
                         )
                     }
-                }
+                } } }
             }
         }
     }
@@ -313,8 +324,8 @@ private fun GradesContent(
  * The four cards as the pushed 2.1 grid: **square tiles**, two by two, 12dp apart. On a tablet
  * (720dp and wider) all four sit in one row instead, so a tile stays tile-sized there too.
  *
- * Every tile is as tall as it is wide. Only when the content truly needs more (a very large
- * system font) do all four grow together, so nothing is cut and they stay the same size.
+ * A tile is as tall as it is wide, unless its row needs more: the distribution ring at the web's
+ * size, or a very large system font. Then the whole row grows, so nothing is cut.
  */
 @Composable
 private fun StatCardGrid(dashboard: GradesDashboard) {
@@ -332,15 +343,15 @@ private fun StatCardGrid(dashboard: GradesDashboard) {
             ) { measurables, constraints ->
                 val gapPx = gap.roundToPx()
                 val tileW = (constraints.maxWidth - gapPx * (perRow - 1)) / perRow
-                // The distribution card is left out: its ring sizes itself to whatever height
-                // the tile leaves, so it would otherwise ask for its own width again on top.
-                val needed = measurables.filterIndexed { i, _ -> i != 2 }.maxOf { it.minIntrinsicHeight(tileW) }
-                val tileH = maxOf(tileW, needed)
-                val placeables = measurables.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(tileW, tileH)) }
-                val rows = (placeables.size + perRow - 1) / perRow
-                layout(constraints.maxWidth, rows * tileH + (rows - 1) * gapPx) {
-                    placeables.forEachIndexed { i, p ->
-                        p.place(x = (i % perRow) * (tileW + gapPx), y = (i / perRow) * (tileH + gapPx))
+                val rows = measurables.chunked(perRow).map { row ->
+                    val tileH = maxOf(tileW, row.maxOf { it.minIntrinsicHeight(tileW) })
+                    row.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(tileW, tileH)) }
+                }
+                layout(constraints.maxWidth, rows.sumOf { it.first().height } + (rows.size - 1) * gapPx) {
+                    var y = 0
+                    rows.forEach { row ->
+                        row.forEachIndexed { i, p -> p.place(x = i * (tileW + gapPx), y = y) }
+                        y += row.first().height + gapPx
                     }
                 }
             }
@@ -388,6 +399,7 @@ private fun WebButton(
     Row(
         modifier = modifier
             .height(40.dp)
+            .pressable(interaction)
             .clip(shape)
             .background(fill)
             .pressHighlight(interaction, shape)

@@ -242,7 +242,7 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
                 onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
                 isAdmin = ui.isAdmin,
                 loading = ui.commentsLoading,
-                canWrite = ui.canInteract,
+                canWrite = ui.canComment,
                 reportWhere = dev.plattnericus.pokyh.data.network.Config.Site.dish(dish.id),
                 shareText = dish.name,
                 shareUrl = dev.plattnericus.pokyh.data.network.Config.Site.dish(dish.id),

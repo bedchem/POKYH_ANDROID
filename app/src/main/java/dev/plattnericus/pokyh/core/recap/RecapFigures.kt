@@ -373,6 +373,7 @@ object RecapFigures {
 
     private fun gradeFigures(src: Sources): Grades? {
         val input = src.grades ?: return null
+        val scale = dev.plattnericus.pokyh.core.util.GradeScales.current
         val counted = ArrayList<GradeIn>()
         val subjects = ArrayList<SubjectAverage>()
         var top: Triple<Double, String, Int>? = null
@@ -384,13 +385,13 @@ object RecapFigures {
             subjects.add(SubjectAverage(name, average(own), own.size))
             counted.addAll(own)
             for (g in own) {
-                if (top == null || g.value > top.first || (g.value == top.first && g.date > top.third)) top = Triple(g.value, name, g.date)
+                if (top == null || (g.value != top.first && scale.better(g.value, top.first) == g.value) || (g.value == top.first && g.date > top.third)) top = Triple(g.value, name, g.date)
             }
         }
         if (counted.isEmpty()) return Grades(0, 0.0, 0, 0, emptyList(), null, null)
-        subjects.sortWith(compareByDescending<SubjectAverage> { it.average }.thenByDescending { it.count }.thenComparator { a, b -> collate(a.name, b.name) })
+        subjects.sortWith(compareByDescending<SubjectAverage> { scale.goodness(it.average) }.thenByDescending { it.count }.thenComparator { a, b -> collate(a.name, b.name) })
         val best = subjects.firstOrNull { it.count >= 2 } ?: subjects.firstOrNull()
-        return Grades(counted.size, average(counted), counted.count { it.value >= 6 }, counted.count { it.value < 6 }, subjects, best, top)
+        return Grades(counted.size, average(counted), counted.count { scale.passes(it.value) }, counted.count { !scale.passes(it.value) }, subjects, best, top)
     }
 
     fun untis(src: Sources): Untis {

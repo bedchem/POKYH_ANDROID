@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.data.backend
 
+import java.util.concurrent.TimeUnit
+import okhttp3.Dispatcher
 import dev.plattnericus.pokyh.BuildConfig
 import dev.plattnericus.pokyh.data.model.ApiComment
 import dev.plattnericus.pokyh.data.model.ApiReminder
@@ -34,33 +36,47 @@ import javax.inject.Singleton
  */
 @Singleton
 class SseClient @Inject constructor(
-    private val okHttpClient: OkHttpClient,
+    okHttpClient: OkHttpClient,
+    private val backendClient: BackendClient,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val factory = EventSources.createFactory(okHttpClient)
+
+    /**
+     * Streams stay open, so they have a dispatcher of their own: on the shared one they took the
+     * places OkHttp allows per host, and a comment or a rating waited until a stream broke off.
+     * The backend's heartbeat comes every 30 s, so a stream may be silent for longer than that.
+     */
+    private val factory = EventSources.createFactory(
+        okHttpClient.newBuilder()
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = 64 })
+            .readTimeout(75, TimeUnit.SECONDS)
+            .build(),
+    )
+
+    private class Unauthorized : Exception()
 
     fun sseTodos(token: String): Flow<List<ApiTodo>> =
-        connect(Config.Routes.sseTodos, token) { json.decodeFromString(it) }
+        reconnecting(token) { t -> connect(Config.Routes.sseTodos, t) { json.decodeFromString(it) } }
 
     fun sseReminders(classId: String, token: String): Flow<List<ApiReminder>> =
-        connect(Config.Routes.sseReminders(classId), token) { json.decodeFromString(it) }
+        reconnecting(token) { t -> connect(Config.Routes.sseReminders(classId), t) { json.decodeFromString(it) } }
 
     fun sseReminderComments(reminderId: String, token: String): Flow<List<ApiComment>> =
-        reconnecting { connect(Config.Routes.sseReminderComments(reminderId), token) { json.decodeFromString(it) } }
+        reconnecting(token) { t -> connect(Config.Routes.sseReminderComments(reminderId), t) { json.decodeFromString(it) } }
 
     fun sseDishRatings(dishId: String, token: String): Flow<DishRatingsResponse> =
-        reconnecting { connect(Config.Routes.sseDishRatings(dishId), token) { json.decodeFromString(it) } }
+        reconnecting(token) { t -> connect(Config.Routes.sseDishRatings(dishId), t) { json.decodeFromString(it) } }
 
     fun sseDishComments(dishId: String, token: String): Flow<List<ApiComment>> =
-        reconnecting { connect(Config.Routes.sseDishComments(dishId), token) { json.decodeFromString(it) } }
+        reconnecting(token) { t -> connect(Config.Routes.sseDishComments(dishId), t) { json.decodeFromString(it) } }
 
     /** How many comments the dishes of the own menu have, whenever that changes — web or app. */
     fun sseDishCommentCounts(token: String): Flow<DishCommentCounts> =
-        reconnecting { connect(Config.Routes.sseDishCommentCounts, token) { json.decodeFromString(it) } }
+        reconnecting(token) { t -> connect(Config.Routes.sseDishCommentCounts, t) { json.decodeFromString(it) } }
 
     /** What moderators decided about the account, on connect and whenever it changes. */
     fun sseAccount(token: String): Flow<dev.plattnericus.pokyh.data.model.ApiStanding> =
-        reconnecting { connect(Config.Routes.sseAccount, token, event = "standing") { json.decodeFromString(it) } }
+        reconnecting(token) { t -> connect(Config.Routes.sseAccount, t, event = "standing") { json.decodeFromString(it) } }
 
     /** What happens in the chat about the account's Mensa request; ends with the connection. */
     fun sseMensaChat(token: String): Flow<dev.plattnericus.pokyh.data.model.MensaChatEvent> =
@@ -68,23 +84,27 @@ class SseClient @Inject constructor(
 
     /** Ratings of every dish, whenever anyone votes — web or app. */
     fun sseAllDishRatings(token: String): Flow<DishRatingEvent> =
-        reconnecting { connect(Config.Routes.sseAllDishRatings, token) { json.decodeFromString(it) } }
+        reconnecting(token) { t -> connect(Config.Routes.sseAllDishRatings, t) { json.decodeFromString(it) } }
 
     /**
      * Mensa votes and comments must keep arriving live: a dropped connection (network switch,
      * server restart) is reopened with backoff instead of ending the stream for good.
+     * An access token that ran out (after an hour) is renewed first.
      * Cancellation of the collector still ends it.
      */
-    private fun <T> reconnecting(open: () -> Flow<T>): Flow<T> = flow {
+    private fun <T> reconnecting(token: String, open: (token: String) -> Flow<T>): Flow<T> = flow {
         var backoffMs = 1_000L
+        var current = token
         while (true) {
             try {
-                open().collect {
+                open(current).collect {
                     backoffMs = 1_000L
                     emit(it)
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: Unauthorized) {
+                backendClient.tokenRenewal?.invoke(current)?.let { current = it }
             } catch (_: Throwable) {
                 // fall through to the retry
             }
@@ -113,7 +133,7 @@ class SseClient @Inject constructor(
             }
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                close(t)
+                close(if (response?.code == 401) Unauthorized() else t)
             }
 
             override fun onClosed(eventSource: EventSource) {

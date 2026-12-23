@@ -85,8 +85,12 @@ class RegisterPlacesViewModel @Inject constructor(
         _notebook.update { it.copy(future = future, loading = it.days[future] == null, error = null) }
         viewModelScope.launch {
             runCatching { untisClient.registerNotebook(session, future) }
-                .onSuccess { days -> _notebook.update { it.copy(days = it.days + (future to days), loading = false) } }
-                .onFailure { e -> _notebook.update { it.copy(loading = false, error = failure(e)) } }
+                .onSuccess { days -> _notebook.update { it.copy(days = it.days + (future to days), loading = if (it.future == future) false else it.loading) } }
+                .onFailure { e ->
+                    val text = failure(e)
+                    // The other half was picked meanwhile: its own answer counts.
+                    _notebook.update { if (it.future == future) it.copy(loading = false, error = text) else it }
+                }
         }
     }
 
@@ -128,23 +132,23 @@ class RegisterPlacesViewModel @Inject constructor(
         }
     }
 
-    /** A reminder of one's own on [date] (YYYY-MM-DD); false when the text was missing. */
-    fun add(date: String, text: String): Boolean {
-        val session = appState.session.value ?: return false
+    /** A reminder of one's own on [date] (YYYY-MM-DD); [onAdded] once it is saved, so a failure keeps the text. */
+    fun add(date: String, text: String, onAdded: () -> Unit) {
+        val session = appState.session.value ?: return
         if (text.isBlank()) {
             _notebook.update { it.copy(addError = I18n.s.register.errText) }
-            return false
+            return
         }
         _notebook.update { it.copy(adding = true, addError = null) }
         viewModelScope.launch {
             runCatching { untisClient.addRegisterReminder(session, date, text.trim()) }
                 .onSuccess {
+                    onAdded()
                     val days = runCatching { untisClient.registerNotebook(session, true) }.getOrNull()
                     _notebook.update { st -> st.copy(adding = false, days = if (days != null) st.days + (true to days) else st.days) }
                 }
                 .onFailure { e -> failure(e); _notebook.update { it.copy(adding = false, addError = I18n.s.register.saveFailed) } }
         }
-        return true
     }
 
     fun openTeacherFile(file: NotebookFile) = open("file:${file.parentId}:${file.id}") { untisClient.registerTeacherFile(it, file) }
@@ -161,7 +165,7 @@ class RegisterPlacesViewModel @Inject constructor(
             val d = docs.await()
             val c = card.await()
             val err = if (d.isFailure && c.isFailure) failure(d.exceptionOrNull()!!) else null
-            _documents.update { it.copy(loading = false, error = err, documents = d.getOrNull(), certificate = c.getOrNull()) }
+            _documents.update { it.copy(loading = false, error = err, documents = d.getOrElse { _ -> it.documents }, certificate = c.getOrElse { _ -> it.certificate }) }
         }
     }
 

@@ -68,6 +68,7 @@ class GradeSubjectViewModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch { appState.connected.collect { load() } }
         _draft.value = SessionDrafts.map[subjectId] ?: GradeDraftEntry()
         // Drafts kept by older versions forever: dropped once.
         viewModelScope.launch { if (prefsStore.gradeDrafts.first().isNotEmpty()) prefsStore.setGradeDrafts(emptyMap()) }
@@ -78,7 +79,7 @@ class GradeSubjectViewModel @Inject constructor(
     private fun load() {
         val session = appState.session.value ?: run { _loading.value = false; return }
         viewModelScope.launch {
-            _loading.value = true
+            _loading.value = _subject.value == null
             _error.value = null
             try {
                 // Same key as the Noten tab, so a subject opened offline reads the stored year.

@@ -362,6 +362,8 @@ class DishDetailViewModel @Inject constructor(
         val ratingsUnavailable: Boolean = false,
         /** Rating and commenting need the POKYH server. */
         val canInteract: Boolean = true,
+        /** Also while the sign-in is still on its way: sending waits for it, typing doesn't. */
+        val canComment: Boolean = true,
         val comments: List<CommentUiItem> = emptyList(),
         val commentsLoading: Boolean = true,
         /** May delete anyone's comment (moderation). */
@@ -385,6 +387,7 @@ class DishDetailViewModel @Inject constructor(
                 liveJob?.cancel()
                 val token = s?.apiToken
                 if (token == null) {
+                    val connecting = appState.isConnecting
                     // No server to ask: stored stars if this dish was ever rated-loaded here,
                     // otherwise "unknown" — never a confident 0,0 (0).
                     val offline = s != null && appState.isOffline.value
@@ -394,20 +397,26 @@ class DishDetailViewModel @Inject constructor(
                             ratings = stored ?: it.ratings,
                             ratingsUnavailable = offline && stored == null,
                             canInteract = false,
-                            commentsLoading = false,
+                            canComment = connecting,
+                            commentsLoading = connecting && it.comments.isEmpty(),
                         )
+                    }
+                    if (connecting) {
+                        // Ends when the session changes; else the spinner does not turn forever.
+                        appState.awaitApiToken()
+                        _ui.update { it.copy(commentsLoading = false) }
                     }
                     return@collectLatest
                 }
-                _ui.update { it.copy(ratingsUnavailable = false, canInteract = true) }
+                _ui.update { it.copy(ratingsUnavailable = false, canInteract = true, canComment = true, commentsLoading = it.comments.isEmpty()) }
                 liveJob = launch { runLive(token) }
             }
         }
     }
 
     private suspend fun runLive(token: String) {
-        loadRatingsAndComments(token)
         coroutineScope {
+            launch { loadRatingsAndComments(token) }
             launch {
                 sseClient.sseDishRatings(dishId, token)
                     .catch { /* stream dropped for good — last fetched state stays */ }
@@ -431,14 +440,17 @@ class DishDetailViewModel @Inject constructor(
             .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) } }
     }
 
-    private suspend fun loadRatingsAndComments(token: String) {
-        runCatching { backendClient.dishRatings(dishId, token) }
-            .onSuccess { r -> applyServerRatings(r) }
-        runCatching { backendClient.dishComments(dishId, token) }
-            .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
-        _ui.update { it.copy(commentsLoading = false) }
+    /** All at once: the comments don't wait for the stars. */
+    private suspend fun loadRatingsAndComments(token: String) = coroutineScope {
+        launch { runCatching { backendClient.dishRatings(dishId, token) }.onSuccess { r -> applyServerRatings(r) } }
+        launch {
+            runCatching { backendClient.dishComments(dishId, token) }
+                .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
+            _ui.update { it.copy(commentsLoading = false) }
+        }
         // Admins may remove anyone's comment, as on the web.
-        runCatching { backendClient.me(token) }.onSuccess { me -> _ui.update { it.copy(isAdmin = me.isAdmin) } }
+        launch { runCatching { backendClient.me(token) }.onSuccess { me -> _ui.update { it.copy(isAdmin = me.isAdmin) } } }
+        Unit
     }
 
     /**
@@ -524,7 +536,7 @@ class DishDetailViewModel @Inject constructor(
      * doesn't leave a duplicate behind.
      */
     fun addComment(body: String, parentId: String?, done: (CommentOutcome) -> Unit) {
-        if (appState.session.value?.apiToken == null) return done(CommentOutcome.Failed)
+        if (appState.session.value?.apiToken == null && !appState.isConnecting) return done(CommentOutcome.Failed)
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return done(CommentOutcome.Failed)
 
@@ -540,22 +552,22 @@ class DishDetailViewModel @Inject constructor(
         _ui.update { it.copy(comments = it.comments + pending) }
 
         viewModelScope.launch {
+            appState.awaitApiToken()
             val posted = runCatching { appState.withFreshApiToken { t -> backendClient.createDishComment(dishId, trimmed, parentId, t) } }
             done(CommentOutcome.of(posted))
             if (posted.isFailure) {
                 _ui.update { it.copy(comments = it.comments.filterNot { c -> c.id == pendingId }) }
                 return@launch
             }
+            // The server's own copy at once; the live stream may have brought it already.
+            posted.getOrNull()?.toUi()?.let { real ->
+                _ui.update { state ->
+                    val others = state.comments.filterNot { c -> c.id == pendingId }
+                    state.copy(comments = if (others.any { c -> c.id == real.id }) others else others + real)
+                }
+            }
             runCatching { appState.withFreshApiToken { t -> backendClient.dishComments(dishId, t) } }
                 .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
-                // Refetch failed but the post did not: swap the placeholder for the real
-                // comment rather than dropping a comment that exists.
-                .onFailure {
-                    val real = posted.getOrNull()?.toUi() ?: return@onFailure
-                    _ui.update { state ->
-                        state.copy(comments = state.comments.map { c -> if (c.id == pendingId) real else c })
-                    }
-                }
         }
     }
 

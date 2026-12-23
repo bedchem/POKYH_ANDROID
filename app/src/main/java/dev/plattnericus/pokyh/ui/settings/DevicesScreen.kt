@@ -65,6 +65,7 @@ class DevicesViewModel @Inject constructor(
         val logins: List<BackendClient.LoginEntry>? = null,
         val keptDays: Int = 0,
         val failed: Boolean = false,
+        val historyFailed: Boolean = false,
         val busy: String? = null,
         val actionError: Boolean = false,
         val othersDone: Boolean = false,
@@ -78,11 +79,13 @@ class DevicesViewModel @Inject constructor(
     fun load() {
         _ui.update { it.copy(failed = false) }
         viewModelScope.launch {
+            appState.awaitApiToken()
             runCatching { appState.withFreshApiToken { backendClient.deviceSessions(it) } }
                 .onSuccess { list -> _ui.update { it.copy(devices = list) } }
                 .onFailure { _ui.update { it.copy(failed = true) } }
             runCatching { appState.withFreshApiToken { backendClient.loginHistory(it) } }
-                .onSuccess { h -> _ui.update { it.copy(logins = h.logins, keptDays = h.keptDays) } }
+                .onSuccess { h -> _ui.update { it.copy(logins = h.logins, keptDays = h.keptDays, historyFailed = false) } }
+                .onFailure { _ui.update { it.copy(historyFailed = true) } }
         }
     }
 
@@ -180,6 +183,7 @@ fun DevicesScreen(onNavigateBack: () -> Unit, viewModel: DevicesViewModel = hilt
                 PokyhSection(title = t.history, modifier = Modifier.fadeIn(60)) {
                     val logins = ui.logins
                     when {
+                        logins == null && ui.historyFailed -> Text(t.devicesLoadError, style = PokyhType.footnote, color = PokyhTheme.colors.textTertiary)
                         logins == null -> ListSkeleton()
                         logins.isEmpty() -> Text(t.historyEmpty, style = PokyhType.footnote, color = PokyhTheme.colors.textTertiary)
                         else -> Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {

@@ -160,11 +160,43 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
 
     // The web's timetable: on a phone only the app's header, the week switch and the week —
     // the title, the menus and the export stay on wider screens. One view, the week.
-    val phone = dev.plattnericus.pokyh.ui.theme.widthClass() == dev.plattnericus.pokyh.ui.theme.WidthClass.Compact
+    // A phone on its side too, with the week switch in the header's own row: the week gets the height.
+    val short = dev.plattnericus.pokyh.ui.theme.isShortWindow()
+    val phone = short || dev.plattnericus.pokyh.ui.theme.widthClass() == dev.plattnericus.pokyh.ui.theme.WidthClass.Compact
     val source by viewModel.source.collectAsStateWithLifecycle()
     var pickingSource by remember { mutableStateOf(false) }
     val shownYear = viewModel.schoolYearOf(ui.weekOffset)
     LaunchedEffect(ui.mode) { if (ui.mode != TimetableMode.WEEK) viewModel.setMode(TimetableMode.WEEK) }
+
+    val shownPage = pages[ui.weekOffset] as? WeekPageState.Data
+    val weekHeader: @Composable (Modifier) -> Unit = { place ->
+        WeekHeader(
+            modifier = place,
+            low = short,
+            offset = ui.weekOffset,
+            rangeText = viewModel.rangeText(ui.weekOffset),
+            weekNumber = viewModel.weekNumber(ui.weekOffset),
+            savedAt = shownPage?.savedAt ?: 0L,
+            stale = shownPage?.stale == true,
+            onPrev = { viewModel.setWeekOffset((ui.weekOffset - 1).coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN)) },
+            onNext = { viewModel.setWeekOffset((ui.weekOffset + 1).coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN)) },
+            onToday = { viewModel.goToday() },
+            // On a phone this week's place holds the school year (and the other timetables).
+            yearMenu = if (phone) {
+                {
+                    YearMenu(
+                        shownYear = shownYear,
+                        years = viewModel.availableSchoolYears,
+                        short = true,
+                        onPick = viewModel::selectSchoolYear,
+                        onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,
+                    )
+                }
+            } else null,
+            otherYear = shownYear.takeIf { phone && it != dev.plattnericus.pokyh.core.util.SchoolDates.currentSchoolYear }
+                ?.let { "%02d/%02d".format(it % 100, (it + 1) % 100) },
+        )
+    }
 
     Scaffold(
         modifier = Modifier.wideContent(),
@@ -208,7 +240,9 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                             }
                         }
                     }
+                    if (short) weekHeader(Modifier.weight(1f))
                     TabRootActions(
+                        search = !short,
                         avatarContent = { CurrentUserAvatar() },
                         unreadMessages = rememberUnreadMessageCount(),
                         onMessages = { onNavigate(PokyhDestinations.MESSAGES) },
@@ -220,37 +254,13 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            val shownPage = pages[ui.weekOffset] as? WeekPageState.Data
             // On a phone, another timetable says so above the week switch.
             if (phone && source != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.sm)) {
                     SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) })
                 }
             }
-            WeekHeader(
-                offset = ui.weekOffset,
-                rangeText = viewModel.rangeText(ui.weekOffset),
-                weekNumber = viewModel.weekNumber(ui.weekOffset),
-                savedAt = shownPage?.savedAt ?: 0L,
-                stale = shownPage?.stale == true,
-                onPrev = { viewModel.setWeekOffset((ui.weekOffset - 1).coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN)) },
-                onNext = { viewModel.setWeekOffset((ui.weekOffset + 1).coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN)) },
-                onToday = { viewModel.goToday() },
-                // On a phone this week's place holds the school year (and the other timetables).
-                yearMenu = if (phone) {
-                    {
-                        YearMenu(
-                            shownYear = shownYear,
-                            years = viewModel.availableSchoolYears,
-                            short = true,
-                            onPick = viewModel::selectSchoolYear,
-                            onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,
-                        )
-                    }
-                } else null,
-                otherYear = shownYear.takeIf { phone && it != dev.plattnericus.pokyh.core.util.SchoolDates.currentSchoolYear }
-                    ?.let { "%02d/%02d".format(it % 100, (it + 1) % 100) },
-            )
+            if (!short) weekHeader(Modifier)
             if (!phone) {
                 shownPage?.let { WeekFigures(it.entries, viewModel.todayDateNum()) }
             }
@@ -338,6 +348,9 @@ private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.Timetabl
 
 @Composable
 private fun WeekHeader(
+    modifier: Modifier = Modifier,
+    /** In the header's own row (a phone on its side): no margins, and one line less. */
+    low: Boolean = false,
     offset: Int,
     rangeText: String,
     weekNumber: Int,
@@ -359,10 +372,10 @@ private fun WeekHeader(
         else -> t.thisWeek
     }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = PokyhSpacing.screenH)
-            .padding(bottom = PokyhSpacing.md),
+            .padding(horizontal = if (low) 0.dp else PokyhSpacing.screenH)
+            .padding(bottom = if (low) 0.dp else PokyhSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PokyhIconButton(
@@ -388,7 +401,7 @@ private fun WeekHeader(
                 )
             }
             // Only shows over a week restored from the disk — see [AsOfLabel].
-            AsOfLabel(savedAt = savedAt, stale = stale)
+            if (!low) AsOfLabel(savedAt = savedAt, stale = stale)
         }
         if (yearMenu != null) {
             if (offset != 0) PokyhTextButton(text = strings().timetable.toToday, onClick = onToday) else yearMenu()

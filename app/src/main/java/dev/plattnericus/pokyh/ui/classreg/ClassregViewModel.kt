@@ -57,6 +57,7 @@ class ClassregViewModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch { appState.connected.collect { refresh() } }
     }
 
     /** Menu selection ("Button(\"\(y)/\(...)\") { year = y; Task { await load() } }"). */

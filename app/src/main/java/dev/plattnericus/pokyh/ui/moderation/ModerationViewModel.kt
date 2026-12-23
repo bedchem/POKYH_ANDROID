@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.moderation
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,12 +47,16 @@ class ModerationViewModel @Inject constructor(
         refresh()
         live?.cancel()
         live = viewModelScope.launch {
-            try {
-                appState.withFreshApiToken { token -> sseClient.sseAccount(token).collect { ModerationState.take(it) } }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Offline or no POKYH token: the next start reads it again.
+            // Without a token (offline, or the sign-in still on its way) it starts once there is one.
+            appState.session.map { it?.username to it?.apiToken }.distinctUntilChanged().collectLatest { (_, token) ->
+                if (token == null) return@collectLatest
+                try {
+                    sseClient.sseAccount(token).collect { ModerationState.take(it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // The next start reads it again.
+                }
             }
         }
     }

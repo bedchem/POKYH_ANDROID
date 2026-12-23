@@ -248,7 +248,10 @@ class HomeViewModel @Inject constructor(
         // An offline session that just got its token back: the POKYH widgets can load for real.
         viewModelScope.launch {
             appState.session.map { it?.apiToken != null }.distinctUntilChanged().collect { hasToken ->
-                if (hasToken) loadBackendWidgets()
+                if (hasToken) {
+                    launch { loadBackendWidgets() }
+                    loadDishRatings(_state.value.mensaWeek.flatMap { day -> day.dishes }.map { dish -> dish.id })
+                }
             }
         }
         // An offline session (no WebUntis token: the unlock lost the race to WebUntis) that the
@@ -257,7 +260,8 @@ class HomeViewModel @Inject constructor(
         // stayed on the offline result until the app was restarted.
         viewModelScope.launch {
             appState.session
-                .map { it?.username to it?.bearerToken?.isNotEmpty() }
+                // The Digitales Register has no WebUntis token: there the POKYH one counts.
+                .map { it?.username to (if (it?.isRegister == true) it.apiToken != null else it?.bearerToken?.isNotEmpty()) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { (_, hasToken) -> if (hasToken == true) loadAll() }

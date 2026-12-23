@@ -1,5 +1,9 @@
 package dev.plattnericus.pokyh.state
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.Flow
 import android.os.SystemClock
 import dev.plattnericus.pokyh.core.consent.ConsentPurpose
 import dev.plattnericus.pokyh.core.consent.ConsentQuestion
@@ -891,6 +895,30 @@ class AppState @Inject constructor(
      * ([BackendClient.tokenRenewal]) and has already tried again with the new token; this retries
      * only what goes past it (UntisViaBackend, the register), whose 401 leaves the token as it was.
      */
+    /**
+     * Each time a session opened from the stored copy becomes a real one: what a page could not
+     * read until then is read now, without leaving the page.
+     */
+    val connected: Flow<Unit>
+        get() = _isOffline.drop(1).filter { offline -> !offline && _session.value != null }.map { }
+
+    /** Opened from the stored copy, with a connection: the real sign-in is on its way. */
+    val isConnecting: Boolean get() = _isOffline.value && _session.value != null && networkMonitor.usableNow()
+
+    /**
+     * The POKYH token, waiting for the sign-in behind a stored session ([isConnecting]); null when
+     * there is none to wait for or it takes too long. So nobody has to wait before typing.
+     */
+    suspend fun awaitApiToken(timeoutMs: Long = 20_000L): String? {
+        val s = _session.value ?: return null
+        s.apiToken?.let { return it }
+        if (!isConnecting) return null
+        retryOfflineLogin()
+        return kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            _session.first { it?.username != s.username || it.apiToken != null }?.takeIf { it.username == s.username }?.apiToken
+        }
+    }
+
     suspend fun <T> withFreshApiToken(block: suspend (String) -> T): T {
         val s = _session.value ?: throw AppError.sessionExpired
         // No POKYH token: offline, or the backend was not reachable at sign-in.

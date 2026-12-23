@@ -108,6 +108,11 @@ class SearchViewModel @Inject constructor(
     private fun strip(s: String) = s.replace(Regex("<[^>]*>"), " ").replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim()
 
     init {
+        read()
+        viewModelScope.launch { appState.connected.collect { read() } }
+    }
+
+    private fun read() {
         val s = appState.session.value
         if (s != null) {
             if (s.hasUntis) {

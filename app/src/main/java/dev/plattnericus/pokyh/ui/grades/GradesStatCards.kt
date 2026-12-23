@@ -580,11 +580,7 @@ internal fun RecentStatCard(dashboard: GradesDashboard, modifier: Modifier = Mod
             }
             val shown = dashboard.recent.take(RecentCount)
             Column(Modifier.fillMaxWidth().weight(1f).padding(top = PokyhSpacing.sm)) {
-                // Keyed by the grade: a mark that just came in slides in on its own, the
-                // others keep their state.
-                shown.forEachIndexed { i, item ->
-                    androidx.compose.runtime.key(item.id) { RecentTileRow(item, i, Modifier.weight(1f)) }
-                }
+                shown.forEach { item -> RecentTileRow(item, Modifier.weight(1f)) }
                 if (shown.size < RecentCount) Spacer(Modifier.weight((RecentCount - shown.size).toFloat()))
             }
             return@GradeCard
@@ -601,26 +597,14 @@ internal fun RecentStatCard(dashboard: GradesDashboard, modifier: Modifier = Mod
 
 /**
  * A tile's recent entry: the subject over its date ("18.11.26"), the mark in its tone on the
- * right. It eases in (fade and a short slide, one row after the other on the first show) and a
- * new mark arriving later does the same on its own.
+ * right. It comes in with its card, like the other three, without a movement of its own.
  */
 @Composable
-private fun RecentTileRow(item: RecentGradeItem, index: Int, modifier: Modifier) {
+private fun RecentTileRow(item: RecentGradeItem, modifier: Modifier) {
     val colors = PokyhTheme.colors
-    val reduced = dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion()
-    val appear = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (reduced) return@LaunchedEffect
-        kotlinx.coroutines.delay(90L * index)
-        appear.animateTo(1f, androidx.compose.animation.core.tween(560, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)))
-    }
     Row(
         modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                alpha = appear.value
-                translationX = (1f - appear.value) * 14.dp.toPx()
-            },
+            .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
     ) {

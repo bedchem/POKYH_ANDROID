@@ -392,13 +392,14 @@ class ProfileViewModel @Inject constructor(
     /** The account's activity from the POKYH server; needs the POKYH account (backend token). */
     fun loadActivity(force: Boolean = false) {
         if (!force && _activity.value is ActivityState.Loaded) return
-        val token = appState.session.value?.apiToken
-        if (token.isNullOrEmpty()) {
-            _activity.value = ActivityState.Unavailable
-            return
-        }
         _activity.value = ActivityState.Loading
         viewModelScope.launch {
+            // Opened while the sign-in is still on its way: it waits for it.
+            val token = appState.awaitApiToken()
+            if (token.isNullOrEmpty()) {
+                _activity.value = ActivityState.Unavailable
+                return@launch
+            }
             _activity.value = try {
                 ActivityState.Loaded(backendClient.accountActivity(token))
             } catch (e: Exception) {

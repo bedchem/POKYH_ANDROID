@@ -135,6 +135,13 @@ class TimetableViewModel @Inject constructor(
         }
         loadWeekAbsences(0)
         loadAbsences(SchoolDates.currentSchoolYear)
+        viewModelScope.launch {
+            appState.connected.collect {
+                _pages.value.forEach { (offset, page) -> ensureWeek(offset, force = page is WeekPageState.Error) }
+                loadWeekAbsences(_ui.value.weekOffset)
+                loadAbsences(schoolYearOf(_ui.value.weekOffset))
+            }
+        }
         // "Im Stundenplan ansehen" from the Abwesenheiten screen: go to that date's week and day.
         viewModelScope.launch {
             appState.timetableJump.collect { dateNum ->

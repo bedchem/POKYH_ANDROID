@@ -84,9 +84,12 @@ class RecapStore @Inject constructor(
         if (started) return
         started = true
         scope.launch {
-            appState.session.distinctUntilChangedBy { it?.username }.collect { s ->
+            var who: String? = null
+            // Again once the sign-in brings the token: without it nothing could be read.
+            appState.session.distinctUntilChangedBy { it?.username to (it?.apiToken != null) }.collect { s ->
                 refresher?.cancel()
-                _state.value = State()
+                if (s?.username != who) _state.value = State()
+                who = s?.username
                 if (s == null) return@collect
                 checkSchoolType()
                 refresher = scope.launch {

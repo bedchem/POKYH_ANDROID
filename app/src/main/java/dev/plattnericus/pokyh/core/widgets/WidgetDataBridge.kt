@@ -102,8 +102,8 @@ class WidgetDataBridge @Inject constructor(
             generatedAtEpochMs = now,
             owner = owner,
             average = average,
-            positive = allValues.count { it >= 6.0 },
-            negative = allValues.count { it < 6.0 },
+            positive = allValues.count { dev.plattnericus.pokyh.core.util.GradeScales.current.passes(it) },
+            negative = allValues.count { !dev.plattnericus.pokyh.core.util.GradeScales.current.passes(it) },
             recent = recent,
         )
         diskCache.write(GRADES_KEY, snapshot, GradesSnapshot.serializer())

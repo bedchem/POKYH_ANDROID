@@ -86,6 +86,7 @@ class GradesViewModel @Inject constructor(
             SortMode.entries.firstOrNull { it.name == stored }?.let { _sort.value = it }
         }
         load()
+        viewModelScope.launch { appState.connected.collect { load() } }
     }
 
     /** Menu selection ("Button(\"\(y)/...\") { year = y; Task { await load() } }"). */

@@ -77,6 +77,13 @@ class MessagesViewModel @Inject constructor(
 
     init {
         load(_list.value.folder)
+        viewModelScope.launch {
+            appState.connected.collect {
+                load(_list.value.folder, force = true)
+                // A message opened before the sign-in was through could not be read.
+                if (_detail.value.error != null) opened?.let { (id, outgoing) -> loadDetail(id, outgoing) }
+            }
+        }
     }
 
     /** Picker selection (Swift `folder` binding) — always (re)loads, silently if already cached. */
@@ -267,7 +274,10 @@ class MessagesViewModel @Inject constructor(
     private val _detail = MutableStateFlow(DetailUiState())
     val detail: StateFlow<DetailUiState> = _detail.asStateFlow()
 
+    private var opened: Pair<Int, Boolean>? = null
+
     fun loadDetail(id: Int, outgoing: Boolean = false) {
+        opened = id to outgoing
         // Opened: its notification in the shade goes.
         val session = appState.session.value ?: return
         notifications.dismissMessage(id, session.username)

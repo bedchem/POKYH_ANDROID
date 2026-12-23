@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.di
 
+import okhttp3.Dispatcher
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,5 +35,7 @@ object NetworkModule {
             .addInterceptor(healthInterceptor)
             // Backend requests only: which device this is, for the account's device list.
             .addInterceptor(deviceInterceptor)
+            // Five at once (OkHttp's default) is less than one page asks for.
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
             .build()
 }

@@ -69,6 +69,7 @@ import java.time.format.FormatStyle
 fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlacesViewModel = hiltViewModel()) {
     val st by viewModel.notebook.collectAsStateWithLifecycle()
     val viewing by viewModel.viewing.collectAsStateWithLifecycle()
+    val documents by viewModel.documents.collectAsStateWithLifecycle()
     val t = strings().register
     val context = LocalContext.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -102,6 +103,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            documents.openFailed?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
             if (st.future) {
                 PokyhCard {
                     Text(t.addTitle, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.textPrimary)
@@ -126,7 +128,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
                         loading = st.adding,
                         enabled = !st.adding,
                         // Done typing: the keyboard goes, so the new reminder can be seen.
-                        onClick = { if (viewModel.add(day.toString(), text)) { text = ""; focus.clearFocus() } },
+                        onClick = { focus.clearFocus(); viewModel.add(day.toString(), text) { text = "" } },
                         modifier = Modifier.padding(top = PokyhSpacing.sm),
                     )
                 }

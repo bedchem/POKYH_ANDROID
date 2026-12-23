@@ -74,19 +74,21 @@ fun PokyhTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = PokyhTheme.colors
+    // On a phone's side height is what there is least of: one low row, the title beside the controls.
+    val short = dev.plattnericus.pokyh.ui.theme.isShortWindow()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(
                 start = PokyhSpacing.screenH,
                 end = PokyhSpacing.screenH,
-                top = if (fillActions) 0.dp else PokyhSpacing.sm,
-                bottom = if (title != null) 28.dp else PokyhSpacing.md,
+                top = if (fillActions || short) 0.dp else PokyhSpacing.sm,
+                bottom = if (short) PokyhSpacing.xs else if (title != null) 28.dp else PokyhSpacing.md,
             ),
     ) {
         Row(
             // A tab root's row is the web's top bar: 64dp, its controls 10dp apart.
-            modifier = if (fillActions) Modifier.fillMaxWidth().height(64.dp) else Modifier.fillMaxWidth(),
+            modifier = if (fillActions) Modifier.fillMaxWidth().height(if (short) 50.dp else 64.dp) else Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (fillActions) 10.dp else PokyhSpacing.sm),
         ) {
@@ -106,11 +108,22 @@ fun PokyhTopBar(
                     modifier = Modifier.offset(x = -PokyhSpacing.md),
                 )
             }
-            if (!fillActions) Spacer(Modifier.weight(1f))
+            if (short && title != null) {
+                Text(
+                    text = title,
+                    style = PokyhType.title3,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (fillActions) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f),
+                )
+            } else if (!fillActions) {
+                Spacer(Modifier.weight(1f))
+            }
             actions()
         }
 
-        if (title != null) {
+        if (title != null && !short) {
             // The web's page header (components/app/Page.tsx, PageHeader): the title at 34px,
             // extra bold and tight, the subtitle under it in the second ink.
             Spacer(Modifier.size(16.dp))
@@ -183,11 +196,13 @@ fun RowScope.TabRootActions(
      * the search field, the recap, the messages, the bell and the picture with the account menu.
      * Its [PokyhTopBar] then needs `fillActions = true`. */
     onNavigate: ((String) -> Unit)? = null,
+    /** Off where the screen puts something of its own in the search field's place. */
+    search: Boolean = true,
     /** A screen's own control (a menu), right after the search field. */
     extra: @Composable RowScope.() -> Unit = {},
 ) {
     if (onNavigate != null) {
-        TopBarSearchField(onClick = { onNavigate(dev.plattnericus.pokyh.ui.navigation.PokyhDestinations.SEARCH) })
+        if (search) TopBarSearchField(onClick = { onNavigate(dev.plattnericus.pokyh.ui.navigation.PokyhDestinations.SEARCH) })
         extra()
         // The recap beside the messages, while there is one (on phones the web shows only its circle).
         dev.plattnericus.pokyh.ui.recap.RecapHeaderButton()

@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.core.bell
 
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.plattnericus.pokyh.core.util.GradeEntryOrder
@@ -87,6 +90,11 @@ class BellStore @Inject constructor(
     private var pushJob: Job? = null
 
     init {
+        // The sign-in brought the token: to-dos, reminders and the streak can be read now.
+        scope.launch {
+            appState.session.map { it?.username to (it?.apiToken != null) }.distinctUntilChanged().drop(1)
+                .collect { (_, hasToken) -> if (hasToken && owner.isNotEmpty()) start() }
+        }
         // The inbox changes when messages are read in the app (web: "pokyh-messages-updated").
         scope.launch {
             appState.readMessages.collect { ids ->

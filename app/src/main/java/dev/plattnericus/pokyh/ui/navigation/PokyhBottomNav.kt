@@ -1,7 +1,5 @@
 package dev.plattnericus.pokyh.ui.navigation
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -204,25 +202,27 @@ fun PokyhSideNav(
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // On a phone's side the places alone fill the height: no mark there, and closer together.
-    val short = dev.plattnericus.pokyh.ui.theme.isShortWindow()
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(96.dp)
-            .background(PokyhTheme.colors.nav)
-            .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = if (short) PokyhSpacing.sm else PokyhSpacing.lg, horizontal = PokyhSpacing.sm),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (short) PokyhSpacing.xs else PokyhSpacing.md),
-    ) {
-        if (!short) {
-            dev.plattnericus.pokyh.ui.components.PokyhMark(size = 40.dp, modifier = Modifier.clip(PokyhShapes.md))
-            Spacer(Modifier.height(PokyhSpacing.md))
-        }
-        items.forEach { item ->
-            PokyhBottomNavItem(item = item, isSelected = item.tab == selected, onClick = { onSelect(item.tab) }, modifier = Modifier.fillMaxWidth())
+    BoxWithConstraints(modifier.fillMaxHeight().background(PokyhTheme.colors.nav).systemBarsPadding()) {
+        // It fits itself to the height there is instead of scrolling: first the mark goes, then
+        // the space between the places, then their names.
+        val each = maxHeight / items.size.coerceAtLeast(1)
+        val roomy = maxHeight >= 88.dp + 78.dp * items.size
+        val named = each >= 58.dp
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(if (roomy) 96.dp else if (named) 84.dp else 68.dp)
+                .padding(vertical = if (roomy) PokyhSpacing.lg else 0.dp, horizontal = if (roomy) PokyhSpacing.sm else PokyhSpacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (roomy) Arrangement.spacedBy(PokyhSpacing.md) else Arrangement.SpaceEvenly,
+        ) {
+            if (roomy) {
+                dev.plattnericus.pokyh.ui.components.PokyhMark(size = 40.dp, modifier = Modifier.clip(PokyhShapes.md))
+                Spacer(Modifier.height(PokyhSpacing.md))
+            }
+            items.forEach { item ->
+                PokyhBottomNavItem(item = item, isSelected = item.tab == selected, onClick = { onSelect(item.tab) }, modifier = Modifier.fillMaxWidth(), named = named)
+            }
         }
     }
 }
@@ -233,6 +233,8 @@ private fun PokyhBottomNavItem(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Without its name where the side bar has no height for it; the icon still says it to TalkBack. */
+    named: Boolean = true,
 ) {
     val colors = PokyhTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -284,12 +286,14 @@ private fun PokyhBottomNavItem(
                 )
             }
         }
-        Spacer(Modifier.size(PokyhSpacing.xs))
-        PokyhFittedText(
-            text = item.label,
-            style = PokyhType.navLabel.copy(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight(650)),
-            color = contentColor,
-            maxLines = 1,
-        )
+        if (named) {
+            Spacer(Modifier.size(PokyhSpacing.xs))
+            PokyhFittedText(
+                text = item.label,
+                style = PokyhType.navLabel.copy(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight(650)),
+                color = contentColor,
+                maxLines = 1,
+            )
+        }
     }
 }

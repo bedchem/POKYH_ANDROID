@@ -70,21 +70,24 @@ class ReminderDetailViewModel @Inject constructor(
                 val token = s?.apiToken
                 val classId = s?.classId
                 if (token == null) {
-                    _ui.value = UiState(loading = false)
+                    // The sign-in is still on its way: the page keeps loading instead of standing empty.
+                    _ui.value = UiState(loading = appState.isConnecting)
+                    appState.awaitApiToken()
+                    _ui.update { it.copy(loading = false) }
                     return@collectLatest
                 }
                 if (classId == null) {
                     _ui.value = UiState(loading = false, error = dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.noClassFound)
                     return@collectLatest
                 }
-                _ui.update { it.copy(currentUserId = s.stableUid ?: s.username) }
+                _ui.update { it.copy(currentUserId = s.stableUid ?: s.username, loading = it.reminder == null) }
                 streamJob = launch { runFor(classId, token) }
             }
         }
     }
 
     private suspend fun runFor(classId: String, token: String) = coroutineScope {
-        runCatching { backendClient.me(token) }.onSuccess { user -> _ui.update { it.copy(isAdmin = user.isAdmin) } }
+        launch { runCatching { backendClient.me(token) }.onSuccess { user -> _ui.update { it.copy(isAdmin = user.isAdmin) } } }
         launch {
             loadReminder(classId, token)
             sseClient.sseReminders(classId, token)

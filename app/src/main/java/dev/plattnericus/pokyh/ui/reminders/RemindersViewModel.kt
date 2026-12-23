@@ -148,7 +148,7 @@ class RemindersViewModel @Inject constructor(
         _ui.update { it.copy(loading = it.reminders.isEmpty(), error = null) }
         if (!adminAsked) {
             adminAsked = true
-            runCatching { backendClient.me(token) }.onSuccess { me -> _ui.update { it.copy(isAdmin = me.isAdmin) } }
+            viewModelScope.launch { runCatching { backendClient.me(token) }.onSuccess { me -> _ui.update { it.copy(isAdmin = me.isAdmin) } } }
         }
         _ui.update { it.copy(stableUid = session.value?.stableUid) }
         runCatching { backendClient.reminders(classId, token) }

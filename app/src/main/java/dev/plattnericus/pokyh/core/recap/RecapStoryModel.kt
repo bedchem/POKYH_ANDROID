@@ -137,12 +137,20 @@ object RecapStoryModel {
     }
 
     /** Tiers of an average on the 1–10 scale (6 is a pass). */
-    private fun gradeTier(average: Double): String = when {
-        average >= 9 -> "legend"
-        average >= 8 -> "great"
-        average >= 7 -> "good"
-        average >= 6 -> "ok"
-        else -> "low"
+    private fun gradeTier(average: Double): String = italian(average).let {
+        when {
+            it >= 9 -> "legend"
+            it >= 8 -> "great"
+            it >= 7 -> "good"
+            it >= 6 -> "ok"
+            else -> "low"
+        }
+    }
+
+    /** An average on the school's scale as one on the 1–10 scale the tiers are made for. */
+    private fun italian(average: Double): Double {
+        val scale = dev.plattnericus.pokyh.core.util.GradeScales.current
+        return if (scale.kind == dev.plattnericus.pokyh.core.util.GradeScale.Kind.It10) average else scale.italianEquivalent(average)
     }
 
     private fun tierMood(t: Tier) = Mood.valueOf(t.name)
@@ -633,7 +641,7 @@ object RecapStoryModel {
         val lessons = (school?.lessons ?: 0) > 0
         val rate = a?.rate
         val presence = rate?.let { if (it < 3) "always" else if (it < 10) "often" else if (it < ABSENCE_LIMIT) "sometimes" else "rarely" }
-        val grades = g?.let { if (it.count >= 3) (if (it.average >= 8) "top" else if (it.average >= 6.5) "solid" else "shaky") else null }
+        val grades = g?.let { if (it.count >= 3) (if (italian(it.average) >= 8) "top" else if (italian(it.average) >= 6.5) "solid" else "shaky") else null }
         // Without the school's figures there is nothing to say what kind of student one is.
         if (presence == null && grades == null && !lessons) return null
 

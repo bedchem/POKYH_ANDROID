@@ -208,7 +208,8 @@ class AbsencesViewModel @Inject constructor(
         // sign-in brings the token, load them for real instead of waiting for an app restart.
         viewModelScope.launch {
             appState.session
-                .map { it?.username to it?.bearerToken?.isNotEmpty() }
+                // The Digitales Register has no WebUntis token: there the POKYH one counts.
+                .map { it?.username to (if (it?.isRegister == true) it.apiToken != null else it?.bearerToken?.isNotEmpty()) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { (_, hasToken) ->

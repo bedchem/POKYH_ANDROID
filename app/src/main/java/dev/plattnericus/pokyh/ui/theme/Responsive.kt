@@ -35,9 +35,10 @@ enum class WidthClass { Compact, Medium, Expanded }
 @Composable
 fun widthClass(): WidthClass {
     val w = LocalConfiguration.current.screenWidthDp
+    val h = LocalConfiguration.current.screenHeightDp
     return when {
         // A phone on its side has little height: the tabs go beside the content there, not under it.
-        w >= ExpandedWidthBreakpointDp || (w >= RegularWidthBreakpointDp && isShortWindow()) -> WidthClass.Expanded
+        w >= ExpandedWidthBreakpointDp || (w > h && isShortWindow()) -> WidthClass.Expanded
         w >= RegularWidthBreakpointDp -> WidthClass.Medium
         else -> WidthClass.Compact
     }

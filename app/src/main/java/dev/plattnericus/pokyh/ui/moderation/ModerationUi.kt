@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.moderation
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -285,7 +286,7 @@ private fun RefusalDialog(refusal: ModerationState.Refusal, onClose: () -> Unit)
     val now = rememberServerNow()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(horizontal = PokyhSpacing.xl).fillMaxWidth().background(colors.card, RoundedCornerShape(28.dp)).padding(22.dp),
+            Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth().background(colors.card, RoundedCornerShape(28.dp)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(22.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).background(look.wash, CircleShape), contentAlignment = Alignment.Center) {
@@ -340,7 +341,7 @@ private fun RefusalLikeDetails(measure: ApiMeasure, onClose: () -> Unit) {
     val colors = PokyhTheme.colors
     val look = lookOf(measure.kind)
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(horizontal = PokyhSpacing.xl).fillMaxWidth().background(colors.card, RoundedCornerShape(28.dp)).padding(22.dp)) {
+        Column(Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth().background(colors.card, RoundedCornerShape(28.dp)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(22.dp)) {
             Text(m.title(measure.kind), style = webText(20f, line = 1.25f, weight = FontWeight.ExtraBold), color = colors.textPrimary)
             Text(m.untilText(measure), style = webText(14f), color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
             ReasonCard(measure, m, look, Modifier.padding(top = 16.dp))

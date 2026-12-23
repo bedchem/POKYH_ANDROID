@@ -71,6 +71,7 @@ class ClassViewModel @Inject constructor(
     init {
         if (hasBackend) load() else loadStoredClass()
         loadOverview()
+        viewModelScope.launch { appState.connected.collect { retry() } }
     }
 
     fun retry() {

@@ -105,20 +105,24 @@ internal fun SourceSwitch(source: TimetableSource?, onOpen: () -> Unit, onClear:
 
 /**
  * The classes, teachers and rooms whose timetable the school shows this account, as WebUntis
- * lists them (often only some kinds, or only the own class), and the way back to the own one
- * (web OtherTimetableSheet).
+ * lists them (often only the own class), and the way back to the own one (web
+ * OtherTimetableSheet). A kind the school shows nothing of is not offered.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OtherTimetableSheet(source: TimetableSource?, viewModel: TimetableViewModel, onPick: (TimetableSource?) -> Unit, onDismiss: () -> Unit) {
     val t = strings().timetable
     val colors = PokyhTheme.colors
-    val kinds = listOf("CLASS" to t.kindClass, "TEACHER" to t.kindTeacher, "ROOM" to t.kindRoom)
-    var kind by remember { mutableStateOf(source?.type ?: "CLASS") }
+    val labels = mapOf("CLASS" to t.kindClass, "TEACHER" to t.kindTeacher, "ROOM" to t.kindRoom)
+    var picked by remember { mutableStateOf(source?.type ?: "CLASS") }
     var query by remember { mutableStateOf("") }
     val lists by viewModel.filters.collectAsStateWithLifecycle()
     val failed by viewModel.filtersFailed.collectAsStateWithLifecycle()
-    LaunchedEffect(kind) { viewModel.loadFilters(kind) }
+    LaunchedEffect(Unit) { viewModel.loadFilters() }
+    val loading = OTHER_KINDS.any { it !in lists && it !in failed }
+    // Those with something in them, or that couldn't be read (offered with a retry).
+    val kinds = OTHER_KINDS.filter { it in failed || !lists[it].isNullOrEmpty() }
+    val kind = if (picked in kinds) picked else kinds.firstOrNull() ?: picked
     val list = lists[kind]
     val shown = list.orEmpty().filter { query.isBlank() || "${it.name} ${it.longName}".contains(query.trim(), ignoreCase = true) }
 
@@ -138,23 +142,25 @@ internal fun OtherTimetableSheet(source: TimetableSource?, viewModel: TimetableV
                 Text(t.myTimetable, style = PokyhType.callout.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, modifier = Modifier.weight(1f))
                 Icon(PokyhIcons.chevronRight, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(16.dp))
             }
-            PokyhSegmentedControl(
-                options = kinds.map { it.first },
-                selected = kind,
-                onSelect = { kind = it; query = "" },
-                label = { k -> kinds.first { it.first == k }.second },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if ((list?.size ?: 0) > 8) {
+            if (!loading && kinds.size > 1) {
+                PokyhSegmentedControl(
+                    options = kinds,
+                    selected = kind,
+                    onSelect = { picked = it; query = "" },
+                    label = { labels.getValue(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (!loading && (list?.size ?: 0) > 8) {
                 PokyhTextField(value = query, onValueChange = { query = it }, placeholder = t.otherSearch, leadingIcon = PokyhIcons.search, modifier = Modifier.fillMaxWidth())
             }
             when {
+                loading -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.textTertiary)
+                }
                 kind in failed -> Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                     Text(t.otherFailed, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = Brand.danger)
                     PokyhSecondaryButton(text = strings().common.retry, icon = PokyhIcons.refresh, onClick = { viewModel.loadFilters(kind, force = true) })
-                }
-                list == null -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.textTertiary)
                 }
                 shown.isEmpty() -> Text(t.otherNone, style = PokyhType.callout, color = colors.textSecondary, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
                 else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {

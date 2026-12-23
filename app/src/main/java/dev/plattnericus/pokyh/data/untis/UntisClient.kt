@@ -838,6 +838,48 @@ class UntisClient @Inject constructor(
         return years.sortedByDescending { it["startDate"].int ?: 0 }.firstOrNull()?.get("id")?.int
     }
 
+    /**
+     * Which of the school years beginning in [years] hold nothing of the pupil ([SchoolYearData]);
+     * null when WebUntis gave no list of its years.
+     */
+    suspend fun emptySchoolYears(session: UserSession, years: List<Int>): SchoolYearData.Result? {
+        if (session.isRegister) return null
+        val listed = rpcFull("getSchoolyears", session, "sy2")
+        if (!listed["result"].exists) return null
+        val base = session.schoolRef.base
+        val id = session.studentId
+
+        /** One quiet read: what it holds, NONE for a status that says there is nothing, else UNKNOWN. */
+        suspend fun look(url: String, nothing: Set<Int>, find: (JsonDyn) -> SchoolYearData.Finding): SchoolYearData.Finding {
+            val (body, resp) = get(url, session, timeoutMs = 10_000)
+            return when {
+                isHtmlOrAuthError(body, resp) -> SchoolYearData.Finding.UNKNOWN
+                resp.code == 200 -> find(JsonDyn.parse(body))
+                resp.code in nothing -> SchoolYearData.Finding.NONE
+                else -> SchoolYearData.Finding.UNKNOWN
+            }
+        }
+        return SchoolYearData.yearsWithoutData(SchoolYearData.rows(listed["result"]).filter { it.year in years }, object : SchoolYearData.Reads {
+            // One page is enough: a year missing from it is looked at on its own.
+            override suspend fun absenceDays(from: Int, to: Int): List<Int> {
+                val (body, resp) = get("$base${Config.Routes.absences}?studentId=$id&startDate=$from&endDate=$to&excuseStatusId=-1", session)
+                if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
+                if (resp.code == 403) return emptyList()
+                val json = JsonDyn.parse(body)
+                if (resp.code != 200 || !json["data"].exists) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.absences(resp.code))
+                return json["data"]["absences"].array.mapNotNull { it["startDate"].int }
+            }
+
+            override suspend fun lessons(yearId: Int) =
+                look("$base${Config.Routes.gradeList}?studentId=$id&schoolyearId=$yearId", setOf(400, 403, 404, 422), SchoolYearData::lessonsIn)
+
+            override suspend fun timetable(from: java.time.LocalDate, to: java.time.LocalDate) = look(
+                "$base${Config.Routes.timetable}?start=$from&end=$to&format=1&resourceType=STUDENT&resources=$id&periodTypes=&timetableType=MY_TIMETABLE&layout=START_TIME",
+                setOf(403, 404), SchoolYearData::entriesIn,
+            )
+        })
+    }
+
     // ── Stundenplan / Timetable ──────────────────────────────────────────────
 
     /**
@@ -883,25 +925,7 @@ class UntisClient @Inject constructor(
         if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code == 403) return emptyList()
         if (resp.code != 200) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.timetable.otherFailed)
-        val found = LinkedHashMap<Int, dev.plattnericus.pokyh.data.model.TimetableResource>()
-        val skip = setOf("periods", "lessons", "days", "gridEntries")
-        fun visit(node: JsonDyn, depth: Int) {
-            if (depth > 6) return
-            if (node.isArray) { node.array.forEach { visit(it, depth + 1) }; return }
-            val keys = node.dictionary
-            if (keys.isEmpty()) return
-            val id = node["id"].int ?: -1
-            val name = node["shortName"].string?.trim().orEmpty().ifEmpty { node["displayName"].string?.trim().orEmpty().ifEmpty { node["name"].string?.trim().orEmpty() } }
-            if (id > 0 && name.isNotEmpty() && id !in found) {
-                val display = node["displayName"].string?.trim().orEmpty()
-                val long = node["longName"].string?.trim().orEmpty().ifEmpty { if (display != name) display else "" }
-                found[id] = dev.plattnericus.pokyh.data.model.TimetableResource(id, name, long)
-            }
-            for ((k, v) in keys) if (k !in skip) visit(v, depth + 1)
-        }
-        visit(JsonDyn.parse(body), 0)
-        val collator = java.text.Collator.getInstance(java.util.Locale.GERMAN)
-        return found.values.sortedWith { a, b -> collator.compare(a.name, b.name) }
+        return TimetableFilter.read(JsonDyn.parse(body), type)
     }
 
     private fun parseTimetable(json: JsonDyn): List<TimetableEntry> {

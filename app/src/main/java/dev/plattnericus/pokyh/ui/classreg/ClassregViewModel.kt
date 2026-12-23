@@ -7,12 +7,15 @@ import dev.plattnericus.pokyh.core.util.SchoolDates
 import dev.plattnericus.pokyh.data.model.AppError
 import dev.plattnericus.pokyh.data.model.ClassregEvent
 import dev.plattnericus.pokyh.data.storage.OfflineStore
+import dev.plattnericus.pokyh.data.untis.SchoolYears
 import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.state.AppState
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -22,13 +25,14 @@ class ClassregViewModel @Inject constructor(
     private val appState: AppState,
     private val untisClient: UntisClient,
     private val offlineStore: OfflineStore,
+    private val schoolYears: SchoolYears,
 ) : ViewModel() {
-
-    /** Available school years for the picker menu, newest first — `SchoolDates.availableYears`. */
-    val availableYears: List<Int> = SchoolDates.availableYears
 
     private val _year = MutableStateFlow(SchoolDates.currentSchoolYear)
     val year: StateFlow<Int> = _year.asStateFlow()
+
+    /** The school years to pick, newest first ([SchoolYears]). */
+    val availableYears: StateFlow<List<Int>> = schoolYears.years(_year).stateIn(viewModelScope, SharingStarted.Eagerly, schoolYears.first(_year.value))
 
     private val _events = MutableStateFlow<List<ClassregEvent>>(emptyList())
     val events: StateFlow<List<ClassregEvent>> = _events.asStateFlow()
@@ -57,7 +61,8 @@ class ClassregViewModel @Inject constructor(
 
     init {
         load()
-        viewModelScope.launch { appState.connected.collect { refresh() } }
+        viewModelScope.launch { schoolYears.load() }
+        viewModelScope.launch { appState.connected.collect { refresh(); schoolYears.load() } }
     }
 
     /** Menu selection ("Button(\"\(y)/\(...)\") { year = y; Task { await load() } }"). */

@@ -106,6 +106,7 @@ fun AbsencesScreen(
 ) {
     val t = strings().absences
     val year by viewModel.year.collectAsStateWithLifecycle()
+    val years by viewModel.availableYears.collectAsStateWithLifecycle()
     val exact by viewModel.exact.collectAsStateWithLifecycle()
     val absences by viewModel.absences.collectAsStateWithLifecycle()
     val figures by viewModel.figures.collectAsStateWithLifecycle()
@@ -162,7 +163,7 @@ fun AbsencesScreen(
                             onClick = { yearMenuExpanded = true },
                         )
                         DropdownMenu(expanded = yearMenuExpanded, onDismissRequest = { yearMenuExpanded = false }) {
-                            viewModel.availableYears.forEach { y ->
+                            years.forEach { y ->
                                 DropdownMenuItem(
                                     text = { Text("$y/${(y + 1) % 100}", style = PokyhType.body) },
                                     trailingIcon = {

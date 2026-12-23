@@ -22,8 +22,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
@@ -64,6 +67,9 @@ data class TimetableUiState(
 const val TIMETABLE_PAGE_SPAN = 220
 const val TIMETABLE_PAGE_COUNT = TIMETABLE_PAGE_SPAN * 2 + 1
 
+/** The kinds of other timetable, in the order the picker shows them. */
+internal val OTHER_KINDS = listOf("CLASS", "TEACHER", "ROOM")
+
 
 /**
  * Port of `TimetableView` + `WeekTimetablePage`'s state/data logic (TimetableView.swift). The
@@ -78,6 +84,7 @@ class TimetableViewModel @Inject constructor(
     private val viaBackend: dev.plattnericus.pokyh.data.backend.UntisViaBackend,
     private val widgetDataBridge: WidgetDataBridge,
     private val offlineStore: OfflineStore,
+    private val schoolYears: dev.plattnericus.pokyh.data.untis.SchoolYears,
 ) : ViewModel() {
 
     /** The Digitales Register shows a pupil their own timetable only: no other timetables. */
@@ -124,6 +131,7 @@ class TimetableViewModel @Inject constructor(
         selectInitialDay()
         ensureWeek(0)
         prefetchAdjacent(0)
+        viewModelScope.launch { schoolYears.load() }
         // The school's breaks by name, kept on the device for offline weeks.
         viewModelScope.launch {
             val s = appState.session.value?.takeIf { it.hasUntis } ?: return@launch
@@ -210,7 +218,9 @@ class TimetableViewModel @Inject constructor(
         return if (thursday.monthNumber >= 9) thursday.year else thursday.year - 1
     }
 
-    val availableSchoolYears: List<Int> get() = SchoolDates.availableYears
+    /** The school years to pick, newest first ([dev.plattnericus.pokyh.data.untis.SchoolYears]). */
+    val availableSchoolYears: StateFlow<List<Int>> = schoolYears.years(_ui.map { schoolYearOf(it.weekOffset) })
+        .stateIn(viewModelScope, SharingStarted.Eagerly, schoolYears.first(SchoolDates.currentSchoolYear))
 
     /**
      * Year picker, as on the web: the current school year goes back to today, any other one to the
@@ -297,6 +307,9 @@ class TimetableViewModel @Inject constructor(
     private fun weekCacheKey(studentId: Int, offset: Int) = _source.value?.let { "tt-${it.type}${it.id}-${mondayOf(offset)}" }
         ?: "tt-$studentId-${mondayOf(offset)}"
 
+
+    /** Every kind at once: which of them the school shows at all decides what there is to choose. */
+    fun loadFilters() = OTHER_KINDS.forEach { loadFilters(it) }
 
     fun loadFilters(type: String, force: Boolean = false) {
         if (!force && (type in _filters.value)) return

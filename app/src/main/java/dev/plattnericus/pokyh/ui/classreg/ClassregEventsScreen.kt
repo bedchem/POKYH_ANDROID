@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.em
 @Composable
 fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregViewModel = hiltViewModel()) {
     val year by viewModel.year.collectAsStateWithLifecycle()
+    val years by viewModel.availableYears.collectAsStateWithLifecycle()
     val events by viewModel.events.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -89,7 +90,7 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
                 actions = {
                     WebPickMenu(
                         value = year,
-                        options = viewModel.availableYears.map { y -> y to "$y/${(y + 1) % 100}" },
+                        options = years.map { y -> y to "$y/${(y + 1) % 100}" },
                         onChange = viewModel::selectYear,
                     )
                 },

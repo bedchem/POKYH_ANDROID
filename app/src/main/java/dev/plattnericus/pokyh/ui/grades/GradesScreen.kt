@@ -116,6 +116,7 @@ fun GradesScreen(
     viewModel: GradesViewModel = hiltViewModel(),
 ) {
     val year by viewModel.year.collectAsStateWithLifecycle()
+    val years by viewModel.availableYears.collectAsStateWithLifecycle()
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val subjects by viewModel.subjects.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
@@ -161,7 +162,7 @@ fun GradesScreen(
                     subjects = subjects,
                     sort = sort,
                     year = year,
-                    years = viewModel.availableYears,
+                    years = years,
                     onYearChange = viewModel::selectYear,
                     onSortChange = viewModel::selectSort,
                     onSubjectClick = onSubjectClick,

@@ -164,6 +164,7 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
     val short = dev.plattnericus.pokyh.ui.theme.isShortWindow()
     val phone = short || dev.plattnericus.pokyh.ui.theme.widthClass() == dev.plattnericus.pokyh.ui.theme.WidthClass.Compact
     val source by viewModel.source.collectAsStateWithLifecycle()
+    val years by viewModel.availableSchoolYears.collectAsStateWithLifecycle()
     var pickingSource by remember { mutableStateOf(false) }
     val shownYear = viewModel.schoolYearOf(ui.weekOffset)
     LaunchedEffect(ui.mode) { if (ui.mode != TimetableMode.WEEK) viewModel.setMode(TimetableMode.WEEK) }
@@ -186,7 +187,7 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                 {
                     YearMenu(
                         shownYear = shownYear,
-                        years = viewModel.availableSchoolYears,
+                        years = years,
                         short = true,
                         onPick = viewModel::selectSchoolYear,
                         onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,
@@ -211,7 +212,7 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                         if (viewModel.otherTimetables) SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) })
                         YearMenu(
                             shownYear = shownYear,
-                            years = viewModel.availableSchoolYears,
+                            years = years,
                             short = false,
                             onPick = viewModel::selectSchoolYear,
                             onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,

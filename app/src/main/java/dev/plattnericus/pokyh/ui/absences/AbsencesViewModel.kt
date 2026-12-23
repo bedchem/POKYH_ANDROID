@@ -14,6 +14,7 @@ import dev.plattnericus.pokyh.data.model.AppError
 import dev.plattnericus.pokyh.data.model.TimetableEntry
 import dev.plattnericus.pokyh.data.model.UserSession
 import dev.plattnericus.pokyh.data.storage.OfflineStore
+import dev.plattnericus.pokyh.data.untis.SchoolYears
 import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.state.AppState
 import javax.inject.Inject
@@ -97,16 +98,17 @@ class AbsencesViewModel @Inject constructor(
     /** Excusing, reporting, the sent excuses and the letter: through pokyh-backend where it can ([AppState.backendOrDevice]). */
     private val viaBackend: dev.plattnericus.pokyh.data.backend.UntisViaBackend,
     private val offlineStore: OfflineStore,
+    private val schoolYears: SchoolYears,
 ) : ViewModel() {
 
     /** An account of the Digitales Register: no excuse letter, no reporting or excusing from here. */
     val register: Boolean get() = appState.session.value?.isRegister == true
 
-    /** Available school years for the picker menu, newest first — `SchoolDates.availableYears`. */
-    val availableYears: List<Int> = SchoolDates.availableYears
-
     private val _year = MutableStateFlow(SchoolDates.currentSchoolYear)
     val year: StateFlow<Int> = _year.asStateFlow()
+
+    /** The school years to pick, newest first ([SchoolYears]). */
+    val availableYears: StateFlow<List<Int>> = schoolYears.years(_year).stateIn(viewModelScope, SharingStarted.Eagerly, schoolYears.first(_year.value))
 
     private val _exact = MutableStateFlow(false)
     val exact: StateFlow<Boolean> = _exact.asStateFlow()
@@ -153,6 +155,7 @@ class AbsencesViewModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch { schoolYears.load() }
     }
 
     // ── Melden, entschuldigen, Entschuldigungsschreiben ─────────────────────

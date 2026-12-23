@@ -9,13 +9,16 @@ import dev.plattnericus.pokyh.data.model.AppError
 import dev.plattnericus.pokyh.data.model.SubjectGrades
 import dev.plattnericus.pokyh.data.storage.OfflineStore
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
+import dev.plattnericus.pokyh.data.untis.SchoolYears
 import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.data.untis.updateGradeScale
 import dev.plattnericus.pokyh.state.AppState
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
@@ -27,6 +30,7 @@ class GradesViewModel @Inject constructor(
     private val untisClient: UntisClient,
     private val widgetDataBridge: WidgetDataBridge,
     private val offlineStore: OfflineStore,
+    private val schoolYears: SchoolYears,
     private val preferencesStore: PreferencesStore,
     private val notifications: dev.plattnericus.pokyh.core.notifications.PokyhNotifications,
 ) : ViewModel() {
@@ -34,11 +38,11 @@ class GradesViewModel @Inject constructor(
     /** Labelled in the language in use by the screen (`sortLabel`). */
     enum class SortMode { NAME, AVG_DESC, AVG_ASC, RECENT }
 
-    /** Available school years for the toolbar picker, newest first — `SchoolDates.availableYears`. */
-    val availableYears: List<Int> = SchoolDates.availableYears
-
     private val _year = MutableStateFlow(SchoolDates.currentSchoolYear)
     val year: StateFlow<Int> = _year.asStateFlow()
+
+    /** The school years to pick, newest first ([SchoolYears]). */
+    val availableYears: StateFlow<List<Int>> = schoolYears.years(_year).stateIn(viewModelScope, SharingStarted.Eagerly, schoolYears.first(_year.value))
 
     private val _sort = MutableStateFlow(SortMode.NAME)
     val sort: StateFlow<SortMode> = _sort.asStateFlow()
@@ -86,7 +90,8 @@ class GradesViewModel @Inject constructor(
             SortMode.entries.firstOrNull { it.name == stored }?.let { _sort.value = it }
         }
         load()
-        viewModelScope.launch { appState.connected.collect { load() } }
+        viewModelScope.launch { schoolYears.load() }
+        viewModelScope.launch { appState.connected.collect { load(); schoolYears.load() } }
     }
 
     /** Menu selection ("Button(\"\(y)/...\") { year = y; Task { await load() } }"). */

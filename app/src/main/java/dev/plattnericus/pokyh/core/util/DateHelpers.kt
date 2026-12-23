@@ -100,6 +100,7 @@ object SchoolDates {
         return (y + 1) * 10000 + 630
     }
 
+    /** The running school year and the three before it; what a picker offers of them: data/untis/SchoolYears.kt. */
     val availableYears: List<Int>
         get() = (0 until 4).map { currentSchoolYear - it }
 }

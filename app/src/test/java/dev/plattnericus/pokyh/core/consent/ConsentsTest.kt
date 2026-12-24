@@ -28,15 +28,25 @@ class ConsentsTest {
     }
 
     @Test
-    fun `a yes to an older text is none and is asked for again`() {
+    fun `a yes to an older text keeps the app's own looks, never gives the server the session, and is asked for again`() {
         val old = mapOf("anna" to answer(true, Consents.BACKGROUND_VERSION - 1))
-        assertFalse(Consents.covers(old, "anna"))
+        assertTrue(Consents.covers(old, "anna"))
+        assertFalse(Consents.coversPush(old, "anna"))
         assertEquals(listOf(ConsentPurpose.Background), due(answered = true, answers = old))
+        assertTrue(Consents.coversPush(mapOf("anna" to answer(true)), "Anna"))
+        assertFalse(Consents.coversPush(mapOf("anna" to answer(false)), "anna"))
+    }
+
+    @Test
+    fun `a no to an older text stays a no`() {
+        val old = mapOf("anna" to answer(false, Consents.BACKGROUND_VERSION - 1))
+        assertFalse(Consents.covers(old, "anna") || Consents.coversPush(old, "anna"))
+        assertEquals(emptyList<ConsentPurpose>(), due(answered = true, answers = old))
     }
 
     @Test
     fun `the first start asks for both, each answer is asked for once`() {
-        assertEquals(listOf(ConsentPurpose.Statistics, ConsentPurpose.Background), due())
+        assertEquals(listOf(ConsentPurpose.Background, ConsentPurpose.Statistics), due())
         assertEquals(listOf(ConsentPurpose.Statistics), due(answers = mapOf("anna" to answer(false))))
         assertEquals(emptyList<ConsentPurpose>(), due(answered = true, answers = mapOf("anna" to answer(false))))
         assertEquals(emptyList<ConsentPurpose>(), due(answered = true, answers = mapOf("anna" to answer(true))))

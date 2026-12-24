@@ -63,6 +63,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.strings
@@ -244,8 +245,9 @@ fun MessagesScreen(
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
+            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xl,
             containerColor = PokyhTheme.colors.card,
-            title = { Text(strings().messages.deleteConfirm(ui.selected.size), style = PokyhType.headline, color = PokyhTheme.colors.textPrimary) },
+            title = { Text(strings().messages.deleteConfirm(ui.selected.size), style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             confirmButton = {
                 PokyhTextButton(text = strings().messages.delete, color = Brand.danger, onClick = { confirmDelete = false; viewModel.deleteSelected() })
             },
@@ -368,7 +370,7 @@ object MessageFormat {
         if (dt.date == yesterday) return I18n.s.common.yesterday
         val days = today.toEpochDays() - dt.date.toEpochDays()
         if (days in 1..6) return I18n.s.common.weekdaysShort[dt.date.dayOfWeek.ordinal]
-        return "%02d.%02d.".format(dt.date.dayOfMonth, dt.date.monthNumber)
+        return "%02d.%02d.".format(dt.date.day, dt.date.month.number)
     }
 
     /** Today (0), this week (1) or older (2), for the list's sections. */
@@ -383,7 +385,7 @@ object MessageFormat {
     fun fullDate(dateStr: String): String {
         val dt = parse(dateStr) ?: return dateStr
         val c = I18n.s.common
-        return I18n.s.messages.at(c.dateLong(dt.date.dayOfMonth, dt.date.monthNumber, dt.date.year), "%02d:%02d".format(dt.hour, dt.minute))
+        return I18n.s.messages.at(c.dateLong(dt.date.day, dt.date.month.number, dt.date.year), "%02d:%02d".format(dt.hour, dt.minute))
     }
 
     /** Entfernt HTML-Tags grob (entspricht sanitize -> plaintext). */

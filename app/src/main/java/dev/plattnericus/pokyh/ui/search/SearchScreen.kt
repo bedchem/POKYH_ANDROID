@@ -51,6 +51,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhLabel
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
+import dev.plattnericus.pokyh.ui.settings.SettingsPage
 import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.number
 import kotlinx.serialization.builtins.ListSerializer
 import androidx.compose.ui.draw.clip
 
@@ -165,8 +167,8 @@ class SearchViewModel @Inject constructor(
                 }
                 source("homework") {
                     val monday = dev.plattnericus.pokyh.core.util.schoolWeekMonday()
-                    val from = monday.year * 10000 + monday.monthNumber * 100 + monday.dayOfMonth
-                    val end = java.time.LocalDate.of(monday.year, monday.monthNumber, monday.dayOfMonth).plusDays(11)
+                    val from = monday.year * 10000 + monday.month.number * 100 + monday.day
+                    val end = java.time.LocalDate.of(monday.year, monday.month.number, monday.day).plusDays(11)
                     untisClient.homeworks(s, from, end.year * 10000 + end.monthValue * 100 + end.dayOfMonth).filter { it.text.isNotBlank() }.map { h ->
                         ContentDoc("hw:${h.id}", Source.Homework, strip(h.text), listOf(h.subject, day(h.dueDate)).filter { it.isNotBlank() }.joinToString(" · "), route = PokyhDestinations.CLASSROOM)
                     }
@@ -261,8 +263,8 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
         add(PageItem("theme", t.actionTheme, PokyhIcons.themeDark, null, "dark mode dunkel hell theme farbe") {
             viewModel.appState.setThemeMode(if (dark) PokyhThemeMode.Light else PokyhThemeMode.Dark)
         })
-        if (untis) add(PageItem("password", t.actionPassword, PokyhIcons.password, null, "passwort password reset vergessen") { go(PokyhDestinations.SETTINGS) })
-        add(PageItem("lang", t.actionLanguage, PokyhIcons.language, null, "sprache lingua deutsch italiano english") { go(PokyhDestinations.SETTINGS) })
+        if (untis) add(PageItem("password", t.actionPassword, PokyhIcons.password, null, "passwort password reset vergessen") { go(PokyhDestinations.settingsPage(SettingsPage.Account)) })
+        add(PageItem("lang", t.actionLanguage, PokyhIcons.language, null, "sprache lingua deutsch italiano english") { go(PokyhDestinations.settingsPage(SettingsPage.Appearance)) })
     }
     val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
     val pageRows = if (words.isEmpty()) pages else pages.map { it to score(it.title, it.keywords, words) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(6).map { it.first }

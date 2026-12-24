@@ -15,6 +15,7 @@ import kotlin.math.sqrt
 import dev.plattnericus.pokyh.core.i18n.I18n
 import kotlinx.datetime.LocalDate
 import dev.plattnericus.pokyh.core.util.GradeEntryOrder
+import kotlinx.datetime.number
 
 /**
  * Everything the Noten dashboard displays, computed once from the subject list.
@@ -118,10 +119,10 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
     // Vormonat: the overall average over everything OLDER than roughly a month, so the delta
     // reads "how has my average moved recently".
     val oneMonthAgoKey = run {
-        val month = today.monthNumber
+        val month = today.month.number
         val year = if (month == 1) today.year - 1 else today.year
         val prevMonth = if (month == 1) 12 else month - 1
-        year * 10000 + prevMonth * 100 + today.dayOfMonth
+        year * 10000 + prevMonth * 100 + today.day
     }
     val older = allGrades.filter { it.entry.date < oneMonthAgoKey }.map { it.entry }.weighted()
     val previousMonthAvg = if (older.isEmpty()) overallAvg else GradeMath.mean(older)

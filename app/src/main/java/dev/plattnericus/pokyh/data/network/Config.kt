@@ -130,6 +130,11 @@ object Config {
         const val privacyStatus = "/privacy/status"
         const val privacyAcknowledge = "/privacy/acknowledge"
 
+        /** The server's push (core/push): its key, and this phone's address. */
+        const val pushKey = "/push/web-key"
+        const val pushRegister = "/push/register"
+        const val pushUnsubscribe = "/push/unsubscribe"
+
         /** The account's own activity: active days, sign-ins and, with consent, time in POKYH. */
         const val myActivity = "/users/me/activity"
 
@@ -156,6 +161,8 @@ object Config {
         const val sseAccount = "/sse/account"
         const val social = "/users/me/social"
         const val notifyChoices = "/users/me/notifications"
+        const val site = "/site"
+        const val mySite = "/users/me/site"
         const val mensaRequests = "/mensa-requests"
         const val mensaRequestMine = "/mensa-requests/mine"
         /** ?device=; /key, /wraps, /messages[/{id}], /read, /typing */

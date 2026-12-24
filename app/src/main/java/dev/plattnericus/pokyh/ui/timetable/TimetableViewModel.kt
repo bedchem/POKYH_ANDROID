@@ -20,6 +20,7 @@ import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.components.shareIcs
 import javax.inject.Inject
 import kotlinx.coroutines.launch
+import kotlinx.datetime.number
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -191,7 +192,7 @@ class TimetableViewModel @Inject constructor(
 
     fun mondayOf(offset: Int): LocalDate = thisMonday.plus(DatePeriod(days = offset * 7))
     fun dateOf(offset: Int, dayIndex: Int): LocalDate = mondayOf(offset).plus(DatePeriod(days = dayIndex))
-    fun dateNumOf(date: LocalDate): Int = date.year * 10000 + date.monthNumber * 100 + date.dayOfMonth
+    fun dateNumOf(date: LocalDate): Int = date.year * 10000 + date.month.number * 100 + date.day
     fun dateNumOf(offset: Int, dayIndex: Int): Int = dateNumOf(dateOf(offset, dayIndex))
     fun todayDateNum(): Int = dateNumOf(Clock.System.todayIn(TimeZone.currentSystemDefault()))
     val dayLabels: List<String> get() = dev.plattnericus.pokyh.core.i18n.I18n.s.common.weekdaysShort.take(6).map { it.replaceFirstChar(Char::titlecase) }
@@ -215,7 +216,7 @@ class TimetableViewModel @Inject constructor(
      * like the ISO week number, so a week straddling 1 September counts toward the new year. */
     fun schoolYearOf(offset: Int): Int {
         val thursday = dateOf(offset, 3)
-        return if (thursday.monthNumber >= 9) thursday.year else thursday.year - 1
+        return if (thursday.month.number >= 9) thursday.year else thursday.year - 1
     }
 
     /** The school years to pick, newest first ([dev.plattnericus.pokyh.data.untis.SchoolYears]). */
@@ -235,7 +236,7 @@ class TimetableViewModel @Inject constructor(
         }
         val shown = mondayOf(_ui.value.weekOffset)
         val y = shown.year + (year - shownYear)
-        val target = runCatching { LocalDate(y, shown.monthNumber, shown.dayOfMonth) }.getOrElse { LocalDate(y, shown.monthNumber, 28) }
+        val target = runCatching { LocalDate(y, shown.month.number, shown.day) }.getOrElse { LocalDate(y, shown.month.number, 28) }
         val offset = ((mondayOfWeek(target).toEpochDays() - thisMonday.toEpochDays()) / 7).toInt()
         setWeekOffset(offset.coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN))
     }
@@ -253,8 +254,8 @@ class TimetableViewModel @Inject constructor(
         val start = mondayOf(offset)
         val end = dateOf(offset, 5)
         val c = dev.plattnericus.pokyh.core.i18n.I18n.s.common
-        val startStr = c.dayMonthShort(start.dayOfMonth, start.monthNumber)
-        val endStr = "${c.dayMonthShort(end.dayOfMonth, end.monthNumber)} ${end.year}"
+        val startStr = c.dayMonthShort(start.day, start.month.number)
+        val endStr = "${c.dayMonthShort(end.day, end.month.number)} ${end.year}"
         return "$startStr \u2013 $endStr"
     }
 

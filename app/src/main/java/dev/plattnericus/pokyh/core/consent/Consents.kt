@@ -8,7 +8,10 @@ enum class ConsentPurpose {
     /** The use of the app linked to the account (backend routes/privacy.ts). The server keeps the answer. */
     Statistics,
 
-    /** Signing in with the saved password while the app is closed. This phone keeps the answer. */
+    /**
+     * News while the app is closed: the server looks with the WebUntis session and pushes, and the
+     * app signs in by itself with the saved password. This phone keeps the answer.
+     */
     Background,
 }
 
@@ -21,16 +24,19 @@ data class ConsentQuestion(val username: String, val purposes: List<ConsentPurpo
 
 object Consents {
     /**
-     * Raised whenever what the question says about the background changes in substance: a yes to an
-     * older text isn't one to the new one, so everyone is asked again and nothing runs until then.
+     * Raised whenever what the question says about the background changes in substance. 2: the server
+     * gets the WebUntis session (push); 1 was only about the app looking by itself.
      */
-    const val BACKGROUND_VERSION = 1
+    const val BACKGROUND_VERSION = 2
 
-    private fun answer(answers: Map<String, BackgroundAnswer>, account: String): BackgroundAnswer? =
-        answers[account.lowercase()]?.takeIf { it.version == BACKGROUND_VERSION }
+    private fun answer(answers: Map<String, BackgroundAnswer>, account: String): BackgroundAnswer? = answers[account.lowercase()]
 
-    /** Whether [account] may be looked at while the app is closed. Without an answer it may not. */
+    /** Whether the app itself may look at [account] while it is closed: any yes was one to that. Without an answer it may not. */
     fun covers(answers: Map<String, BackgroundAnswer>, account: String): Boolean = answer(answers, account)?.agreed == true
+
+    /** Whether the server may look with [account]'s session: only a yes to the text that says so. */
+    fun coversPush(answers: Map<String, BackgroundAnswer>, account: String): Boolean =
+        answer(answers, account)?.let { it.agreed && it.version >= BACKGROUND_VERSION } == true
 
     /**
      * What to ask [account] about. A no counts as an answer and isn't asked about again; one given
@@ -43,8 +49,10 @@ object Consents {
         canCheck: Boolean,
         problem: CheckState.Problem?,
     ): List<ConsentPurpose> = buildList {
-        if (!statisticsAnswered) add(ConsentPurpose.Statistics)
         val possible = canCheck && problem != CheckState.Problem.NeedsCode && problem != CheckState.Problem.NoUntis
-        if (possible && answer(answers, account) == null) add(ConsentPurpose.Background)
+        val before = answer(answers, account)
+        // A no stays a no, whatever the text says by now; a yes to an older one is asked for again.
+        if (possible && (before == null || (before.agreed && before.version < BACKGROUND_VERSION))) add(ConsentPurpose.Background)
+        if (!statisticsAnswered) add(ConsentPurpose.Statistics)
     }
 }

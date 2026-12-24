@@ -21,6 +21,8 @@ object PokyhDestinations {
     const val ABSENCE_CALC = "absences/calc?absent={absent}&total={total}&year={year}"
     const val SETTINGS = "settings"
     const val DEVICES = "settings/devices"
+    /** One topic of the settings, see [dev.plattnericus.pokyh.ui.settings.SettingsPage]. */
+    const val SETTINGS_PAGE = "settings/page/{page}"
     const val SEARCH = "search"
     const val MESSAGES = "messages"
     const val MESSAGE_DETAIL = "messages/{id}?reply={reply}"
@@ -38,10 +40,13 @@ object PokyhDestinations {
     /** The selected school YEAR travels with the route: the detail screen loads its own grades
      * and would otherwise always fetch the current year, so opening a subject from 2024/25 found
      * nothing and showed "Fach nicht gefunden". */
+    fun settingsPage(page: dev.plattnericus.pokyh.ui.settings.SettingsPage): String = "settings/page/${page.name}"
     fun gradeSubject(subjectId: Int, year: Int): String = "grades/$subjectId?year=$year"
     fun dishDetail(dishId: String): String = "mensa/$dishId"
     /** Nachrichten with "Mitteilung verfassen" open (Home's "Nachricht schreiben"). */
     fun messagesCompose(): String = "$MESSAGES?compose=true"
+    /** The to-dos with a new one open (the widget's plus). */
+    fun todosNew(): String = "$TODOS?new=true"
     /** Abwesenheiten with "Abwesenheit melden" open (Home's button). */
     fun absencesReport(): String = "$ABSENCES?report=true"
     fun reminderDetail(reminderId: String): String = "reminders/$reminderId"

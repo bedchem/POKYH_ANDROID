@@ -589,7 +589,7 @@ private fun CommentComposer(
 }
 
 /** The web's `initialsOf`: the first letters of the first two words, or the first two of the only one. */
-private fun initialsOf(name: String): String {
+internal fun initialsOf(name: String): String {
     val words = name.replace(Regex("[._-]+"), " ").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     return when (words.size) {
         0 -> "?"
@@ -634,6 +634,7 @@ private fun CommentRow(
     onReport: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val haptics = dev.plattnericus.pokyh.ui.theme.rememberHaptics()
     val colors = PokyhTheme.colors
     val c = strings().common
     val intoView = remember { BringIntoViewRequester() }
@@ -751,7 +752,7 @@ private fun CommentRow(
                                 label = c.heart,
                                 count = comment.likes ?: 0,
                                 tint = if (comment.liked) Color(0xFFE5484D) else colors.textTertiary,
-                                onClick = { onLike(!comment.liked) },
+                                onClick = { haptics.toggled(!comment.liked); onLike(!comment.liked) },
                             )
                         }
                         if (onDislike != null) {

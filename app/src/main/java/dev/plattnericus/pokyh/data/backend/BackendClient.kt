@@ -1,7 +1,9 @@
 package dev.plattnericus.pokyh.data.backend
 
 import dev.plattnericus.pokyh.BuildConfig
+import dev.plattnericus.pokyh.core.art.ArtStyle
 import dev.plattnericus.pokyh.core.util.TtlCache
+import dev.plattnericus.pokyh.core.push.PushAddress
 import dev.plattnericus.pokyh.data.model.ApiAccountActivity
 import dev.plattnericus.pokyh.data.model.ApiClass
 import dev.plattnericus.pokyh.data.model.ApiComment
@@ -11,6 +13,7 @@ import dev.plattnericus.pokyh.data.model.ApiOutage
 
 import dev.plattnericus.pokyh.data.model.ApiNotifyChoices
 import dev.plattnericus.pokyh.data.model.ApiPopup
+import dev.plattnericus.pokyh.data.model.ApiSiteLook
 import dev.plattnericus.pokyh.data.model.ApiSocialFeed
 import dev.plattnericus.pokyh.data.model.ApiSocialItem
 import dev.plattnericus.pokyh.data.model.ApiPopupsResponse
@@ -904,12 +907,59 @@ class BackendClient @Inject constructor(
     suspend fun social(token: String): List<ApiSocialItem> =
         decode<ApiSocialFeed>(request(Config.Routes.social, token = token)).items
 
+    /** The style of the drawings for everybody who never chose one, as the admins set it. */
+    suspend fun siteArtStyle(): ArtStyle? = ArtStyle.of(decode<ApiSiteLook>(request(Config.Routes.site)).artStyle)
+
+    /** The account's own choice; null when it never made one. */
+    suspend fun ownArtStyle(token: String): ArtStyle? = ArtStyle.of(decode<ApiSiteLook>(request(Config.Routes.mySite, token = token)).artStyle)
+
+    suspend fun setArtStyle(style: ArtStyle, token: String) {
+        request(Config.Routes.mySite, method = "PUT", token = token, jsonBody = buildJsonObject { put("artStyle", style.key) }.toString())
+    }
+
     /** Which kinds of notifications the account wants, on all its devices. */
     suspend fun notifyChoices(token: String): Map<String, Boolean> =
         decode<ApiNotifyChoices>(request(Config.Routes.notifyChoices, token = token)).kinds
 
     suspend fun setNotifyChoices(kinds: Map<String, Boolean>, token: String): Map<String, Boolean> =
         decode<ApiNotifyChoices>(request(Config.Routes.notifyChoices, method = "PUT", jsonBody = json.encodeToString(ApiNotifyChoices(kinds)), token = token)).kinds
+
+    // ── Push (backend routes/push.ts, core/push/PushRegistrar.kt) ────────────
+
+    /** The key this phone's address is made for; empty where the server can't push to this app (switched off, or older than it). */
+    suspend fun webPushKey(): String = try {
+        decode<ApiPushKey>(request(Config.Routes.pushKey)).takeIf { "android" in it.apps }?.publicKey.orEmpty()
+    } catch (e: AppError) {
+        if (e.httpCode == 404) "" else throw e
+    }
+
+    @Serializable
+    private data class ApiPushKey(val publicKey: String = "", val apps: List<String> = emptyList())
+
+    /**
+     * [sessionId]: the WebUntis session the server may look with; null when it can't look there.
+     * [renews]: the app can sign in again by itself once that has ended. [renewal]: it has just done
+     * so, with nobody at the phone, so what came meanwhile still counts as new. [lang]: what the
+     * server words itself comes in it.
+     */
+    suspend fun registerPush(address: PushAddress, sessionId: String?, bearer: String?, renews: Boolean, renewal: Boolean, lang: String, token: String) {
+        val body = buildJsonObject {
+            put("app", "android")
+            put("endpoint", address.url)
+            put("p256dh", address.p256dh)
+            put("auth", address.auth)
+            if (sessionId != null) put("jsessionid", sessionId)
+            if (!bearer.isNullOrEmpty()) put("bearerToken", bearer)
+            put("renews", renews)
+            put("renewal", renewal)
+            put("lang", lang)
+        }
+        request(Config.Routes.pushRegister, method = "POST", token = token, jsonBody = body.toString())
+    }
+
+    suspend fun unregisterPush(url: String, token: String) {
+        request(Config.Routes.pushUnsubscribe, method = "DELETE", token = token, jsonBody = buildJsonObject { put("endpoint", url) }.toString())
+    }
 
     /** Which of the bell's notifications the account has seen and cleared, on any device. */
     @Serializable

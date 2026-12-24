@@ -32,7 +32,6 @@ class GradesViewModel @Inject constructor(
     private val offlineStore: OfflineStore,
     private val schoolYears: SchoolYears,
     private val preferencesStore: PreferencesStore,
-    private val notifications: dev.plattnericus.pokyh.core.notifications.PokyhNotifications,
 ) : ViewModel() {
 
     /** Labelled in the language in use by the screen (`sortLabel`). */
@@ -77,11 +76,6 @@ class GradesViewModel @Inject constructor(
     val freshness: StateFlow<Freshness> = _freshness.asStateFlow()
 
     data class Freshness(val savedAt: Long = 0L, val stale: Boolean = false)
-
-    /** The tab is on screen: the new-grade notifications in the shade go. */
-    fun onShown() {
-        appState.session.value?.let { notifications.dismissGrades(it.username) }
-    }
 
     init {
         // The order picked last time stays picked.

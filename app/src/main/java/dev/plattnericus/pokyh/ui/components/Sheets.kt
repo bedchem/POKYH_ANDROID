@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.PokyhTheme
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -20,3 +27,14 @@ import androidx.compose.ui.Modifier
 @Composable
 fun Modifier.sheetBelowStatusBar(): Modifier =
     windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+
+/** The grab bar on top of every sheet, as on the website's phone sheet. */
+@Composable
+fun SheetHandle() {
+    Box(
+        Modifier
+            .padding(top = 10.dp, bottom = 6.dp)
+            .size(width = 40.dp, height = 5.dp)
+            .background(PokyhTheme.colors.textTertiary.copy(alpha = 0.45f), PokyhShapes.pill),
+    )
+}

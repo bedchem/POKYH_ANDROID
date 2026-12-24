@@ -31,6 +31,7 @@ import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
 import okhttp3.CookieJar
@@ -804,12 +805,12 @@ class UntisClient @Inject constructor(
 
     private fun currentSchoolYear(): Int {
         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-        return if (today.monthNumber >= 9) today.year else today.year - 1
+        return if (today.month.number >= 9) today.year else today.year - 1
     }
 
     private fun todayCompactInt(): Int {
         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-        return today.year * 10000 + today.monthNumber * 100 + today.dayOfMonth
+        return today.year * 10000 + today.month.number * 100 + today.day
     }
 
     /** Schoolyear id; -1 = session expired, null = not found. `year` null = the current one. */
@@ -2223,7 +2224,7 @@ class UntisClient @Inject constructor(
         if (session.isRegister) return runCatching { register.json(session, "/permissions")["canReportAbsence"].bool == true }.getOrDefault(false)
         if (session.bearerToken.isEmpty()) return false
         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-        val day = today.year * 10000 + today.monthNumber * 100 + today.dayOfMonth
+        val day = today.year * 10000 + today.month.number * 100 + today.day
         val url = "${session.schoolRef.base}${Config.Routes.absences}?studentId=${session.studentId}" +
             "&startDate=$day&endDate=$day&excuseStatusId=-1"
         return runCatching {

@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -48,6 +55,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.plattnericus.pokyh.ui.clean.CleanArt
+import dev.plattnericus.pokyh.ui.clean.cleanIcon
 import dev.plattnericus.pokyh.ui.pixel.PixelArt
 import dev.plattnericus.pokyh.ui.pixel.PixelIconName
 import dev.plattnericus.pokyh.ui.pixel.iconScene
@@ -58,6 +67,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
+import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 
 // The settings and the profile as the web sets them out (components/app/SettingsRows.tsx,
 // components/account/SecurityRow.tsx, components/app/Page.tsx): each group's name above its
@@ -230,10 +240,77 @@ fun SettingsLinkItem(
     }
 }
 
-/** A small pixel icon at three times its size (the web's `PixelIcon`, 48px). */
+/** A row that unfolds what is behind it in place; its caret turns. */
+@Composable
+fun SettingsFoldItem(title: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = PokyhTheme.colors
+    val source = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(14.dp)
+    val turn = animateFloatAsState(if (open) 90f else 0f, tween(200), label = "foldCaret")
+    Column(modifier.fillMaxWidth()) {
+        SettingsRule()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .bleed(12.dp)
+                .clip(shape)
+                .pressHighlight(source, shape)
+                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = SettingsType.rowTitle, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            Icon(PokyhIcons.chevronRight, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value })
+        }
+        AnimatedVisibility(open, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) {
+            Column(Modifier.fillMaxWidth(), content = content)
+        }
+    }
+}
+
+/**
+ * An entry of an overview: its icon on one of the soft tones, its name, and under it how it is
+ * set right now, on one line. The rule starts where the text does.
+ */
+@Composable
+fun SettingsEntry(icon: ImageVector, tone: DecorativeTone, title: String, state: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = PokyhTheme.colors
+    val source = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .bleed(10.dp)
+            .clip(shape)
+            .pressHighlight(source, shape)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(tone.fill), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tone.ink, modifier = Modifier.size(21.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = SettingsType.rowTitle, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (state != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(state, style = SettingsType.rowHint.copy(lineHeight = 20.sp), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Icon(PokyhIcons.chevronRight, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** A small icon in the art style chosen (the web's `PixelIcon`, 48px; the pixel one at three times its size). */
 @Composable
 fun PixelIcon(name: PixelIconName, modifier: Modifier = Modifier, size: Dp = 48.dp) {
-    PixelArt(scene = iconScene(name), modifier = modifier.size(size), animate = false)
+    ArtSwitch(
+        modifier.size(size),
+        pixel = { PixelArt(scene = iconScene(name), modifier = Modifier.size(size), animate = false) },
+        clean = { CleanArt(cleanIcon(name), Modifier.size(size)) },
+    )
 }
 
 /** A state in a pill of one of the four tones: "Fehlt", "Empfohlen", "An". */
@@ -407,6 +484,7 @@ fun WebButton(
 @Composable
 fun WebSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = PokyhTheme.colors
+    val haptics = rememberHaptics()
     val track by animateColorAsState(if (checked) Brand.accent else colors.textPrimary.copy(alpha = 0.18f), tween(200), label = "switchTrack")
     val knob by animateDpAsState(if (checked) 20.dp else 0.dp, tween(200), label = "switchKnob")
     Box(
@@ -415,7 +493,7 @@ fun WebSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mo
             .alpha(if (enabled) 1f else 0.5f)
             .clip(CircleShape)
             .background(track)
-            .clickable(enabled = enabled, role = Role.Switch, interactionSource = remember { MutableInteractionSource() }, indication = null) { onCheckedChange(!checked) },
+            .clickable(enabled = enabled, role = Role.Switch, interactionSource = remember { MutableInteractionSource() }, indication = null) { haptics.toggled(!checked); onCheckedChange(!checked) },
     ) {
         Box(
             Modifier
@@ -431,6 +509,7 @@ fun WebSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mo
 /** One of a few choices as a row of segments on the inset tone (the web's `Segmented`). */
 @Composable
 fun <T> WebSegmented(value: T, options: List<Pair<T, String>>, onChange: (T) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
     val colors = PokyhTheme.colors
     Row(
         modifier.clip(RoundedCornerShape(14.dp)).background(colors.cardAlt).padding(4.dp),
@@ -445,7 +524,7 @@ fun <T> WebSegmented(value: T, options: List<Pair<T, String>>, onChange: (T) -> 
                     .height(36.dp)
                     .then(if (active) Modifier.shadow(0.5.dp, shape).background(colors.card, shape) else Modifier)
                     .clip(shape)
-                    .clickable(role = Role.RadioButton) { onChange(option) }
+                    .clickable(role = Role.RadioButton) { if (!active) haptics.picked(); onChange(option) }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {

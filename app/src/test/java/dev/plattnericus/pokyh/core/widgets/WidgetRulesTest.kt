@@ -52,4 +52,29 @@ class WidgetRulesTest {
         assertEquals(emptySet<String>(), WidgetRules.withTicks(todos.filter { it.id != "c" }, before, "anna", 2).ticked)
         assertEquals("another account's tick is not taken over", emptySet<String>(), WidgetRules.withTicks(todos, before, "ben", 2).ticked)
     }
+
+    @Test
+    fun `the next lesson may be tomorrow, and says what follows it that day`() {
+        val lessons = TimetableSnapshot(1, "anna", listOf(lesson(1, 24, 8, 9), lesson(2, 25, 9, 10), lesson(3, 25, 8, 9), lesson(4, 26, 8, 9)))
+        val next = WidgetRules.nextUp(lessons, at(24, 12))
+        assertEquals(3, next?.id)
+        assertEquals(listOf(2), WidgetRules.after(lessons, next!!, zone).map { it.id })
+    }
+
+    @Test
+    fun `the day shown is today until its last lesson is over, and never one that is all cancelled`() {
+        val lessons = TimetableSnapshot(1, "anna", listOf(lesson(1, 24, 8, 9), lesson(2, 25, 8, 9, cancelled = true), lesson(3, 26, 8, 9)))
+        assertEquals(24, WidgetRules.schoolDay(lessons, at(24, 8), zone)?.date?.dayOfMonth)
+        assertEquals(26, WidgetRules.schoolDay(lessons, at(24, 10), zone)?.date?.dayOfMonth)
+        assertEquals(null, WidgetRules.schoolDay(lessons, at(26, 10), zone))
+    }
+
+    @Test
+    fun `the widgets are drawn again when a lesson starts or ends, after lunch and at midnight`() {
+        val lessons = TimetableSnapshot(1, "anna", listOf(lesson(1, 24, 8, 9)))
+        assertEquals(at(24, 8), WidgetRules.nextChange(lessons, at(24, 7), zone))
+        assertEquals(at(24, 9), WidgetRules.nextChange(lessons, at(24, 8), zone))
+        assertEquals(at(24, 14), WidgetRules.nextChange(lessons, at(24, 9), zone))
+        assertEquals(at(25, 0), WidgetRules.nextChange(lessons, at(24, 15), zone))
+    }
 }

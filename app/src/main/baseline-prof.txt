@@ -1,0 +1,4 @@
+# Compiled ahead of time when the app is installed, so the first scroll and the first page change
+# run as smoothly as the hundredth. The libraries bring their own profiles.
+HSPLdev/plattnericus/pokyh/**;->**(**)**
+Ldev/plattnericus/pokyh/**;

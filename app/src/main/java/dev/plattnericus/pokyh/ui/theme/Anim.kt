@@ -1,18 +1,11 @@
 package dev.plattnericus.pokyh.ui.theme
 
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,15 +13,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 /**
@@ -80,49 +67,34 @@ object PokyhMotion {
 fun Modifier.pressHighlight(
     interactionSource: MutableInteractionSource,
     shape: androidx.compose.ui.graphics.Shape?,
-): Modifier = composed {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val colors = PokyhTheme.colors
-    val alpha by animateFloatAsState(
-        targetValue = if (pressed) if (colors.isDark) 0.07f else 0.045f else 0f,
-        animationSpec = tween(durationMillis = PokyhMotion.durationFast),
-        label = "pressHighlight",
-    )
-    val scrim = colors.textPrimary.copy(alpha = alpha)
-    drawWithContent {
-        drawContent()
-        if (alpha <= 0f) return@drawWithContent
-        if (shape == null) {
-            drawRect(color = scrim)
-        } else {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            when (outline) {
-                is androidx.compose.ui.graphics.Outline.Generic -> drawPath(outline.path, scrim)
-                is androidx.compose.ui.graphics.Outline.Rounded ->
-                    drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(outline.roundRect) }, scrim)
-                is androidx.compose.ui.graphics.Outline.Rectangle -> drawRect(color = scrim)
-            }
-        }
-    }
-}
+): Modifier = this then PressHighlightElement(interactionSource, shape)
 
 /** Gives a little under the finger and comes back without a bounce. [to] is nearer 1 for a wide
  * surface ([PressCard]): the same share of a whole card is a much longer way. */
-fun Modifier.pressable(interactionSource: MutableInteractionSource, to: Float = 0.97f): Modifier = composed {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) to else 1f,
-        animationSpec = springOf(response = 0.26f, dampingFraction = 1f),
-        label = "pressable",
-    )
-    graphicsLayer { scaleX = scale; scaleY = scale }
-}
+fun Modifier.pressable(interactionSource: MutableInteractionSource, to: Float = 0.97f): Modifier =
+    this then PressScaleElement(interactionSource, to, PressSpring)
+
+private val PressSpring = springOf(response = 0.26f, dampingFraction = 1f)
 
 /** How far a card or a row across the screen gives way when pressed. */
 const val PressCard = 0.985f
 
 /** The longest a block waits its turn: deep in a long list the stagger would leave a hole. */
-private const val MAX_STAGGER = 200
+private const val MAX_STAGGER = 120
+
+/** The fade of a block that arrives after its page opened. */
+private const val LATE_FADE = 160
+
+/** When each page first showed something, to tell its opening from what comes later. */
+private object PageOpenings {
+    private const val OPENING_MS = 350L
+    private val opened = java.util.WeakHashMap<Any, Long>()
+
+    fun isLate(page: Any): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        return now - opened.getOrPut(page) { now } > OPENING_MS
+    }
+}
 
 /**
  * 0→1, once, when something first appears: what [fadeIn], the counting numbers and the charts run
@@ -131,9 +103,17 @@ private const val MAX_STAGGER = 200
 @Composable
 fun rememberEntrance(durationMillis: Int = PokyhMotion.durationSlow, delayMillis: Int = 0): androidx.compose.runtime.State<Float> {
     var shown by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val page = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // Scrolled to or loaded after the page opened: there at once, with a breath of a fade. Waiting
+    // for its turn then left holes in the list under the finger.
+    val late = remember { !shown && PageOpenings.isLate(page) }
     val progress = animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(durationMillis = durationMillis, delayMillis = delayMillis.coerceAtMost(MAX_STAGGER), easing = PokyhMotion.easeOut),
+        animationSpec = tween(
+            durationMillis = if (late) minOf(durationMillis, LATE_FADE) else durationMillis,
+            delayMillis = if (late) 0 else delayMillis.coerceAtMost(MAX_STAGGER),
+            easing = PokyhMotion.easeOut,
+        ),
         label = "entrance",
     )
     LaunchedEffect(Unit) { shown = true }
@@ -159,7 +139,7 @@ fun Modifier.revealFromStart(): Modifier {
  */
 @Composable
 fun Modifier.fadeIn(delayMillis: Int = 0): Modifier {
-    val progress = rememberEntrance(durationMillis = 340, delayMillis = delayMillis)
+    val progress = rememberEntrance(durationMillis = 280, delayMillis = delayMillis)
     return this
         .graphicsLayer {
             alpha = progress.value
@@ -240,41 +220,8 @@ fun Modifier.slideIn(active: Boolean): Modifier {
  * constant speed: a linear loop restarting at the left edge has a visible seam, and a skeleton
  * that ticks draws more attention than the content it is standing in for.
  */
-@Composable
-fun Modifier.shimmer(): Modifier = composed {
-    var widthPx by remember { mutableFloatStateOf(0f) }
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(1600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            RepeatMode.Restart,
-        ),
-        label = "shimmerPhase",
-    )
-    val colors = PokyhTheme.colors
-    val band = colors.textPrimary.copy(alpha = if (colors.isDark) 0.07f else 0.055f)
-    this
-        .onGloballyPositioned { widthPx = it.size.width.toFloat() }
-        .drawWithShimmer(phase, widthPx, band)
-}
-
-private fun Modifier.drawWithShimmer(phase: Float, widthPx: Float, band: Color): Modifier = composed {
-    drawWithContent {
-        drawContent()
-        if (widthPx <= 0f) return@drawWithContent
-        val bandWidth = widthPx * 1.5f
-        val x = phase * bandWidth
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color.Transparent, band, Color.Transparent),
-                start = Offset(x, 0f),
-                end = Offset(x + bandWidth, 0f),
-            ),
-        )
-    }
-}
+fun Modifier.shimmer(shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape): Modifier =
+    this then ShimmerElement(shape)
 
 /** Theme light/dark crossfade duration — wired up in the redesign's motion pass to crossfade
  * colors when the Profile "Erscheinungsbild" setting changes at runtime, instead of hard-cutting. */

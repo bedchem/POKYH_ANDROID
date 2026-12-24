@@ -90,7 +90,7 @@ object SchoolHolidays {
     )
 
     private fun publicHolidayOn(day: LocalDate): String? {
-        FIXED["%02d-%02d".format(day.monthValue, day.dayOfMonth)]?.let { return it }
+        FIXED["%02d-%02d".format(java.util.Locale.ROOT, day.monthValue, day.dayOfMonth)]?.let { return it }
         return when (ChronoUnit.DAYS.between(easterSunday(day.year), day)) {
             1L -> "easterMonday"
             39L -> "ascension"

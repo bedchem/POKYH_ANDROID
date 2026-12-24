@@ -1,11 +1,18 @@
 package dev.plattnericus.pokyh.core.widgets
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.plattnericus.pokyh.core.util.GradeMath
 import dev.plattnericus.pokyh.core.util.toLocalDate
 import dev.plattnericus.pokyh.core.live.LessonNotice
+import dev.plattnericus.pokyh.core.live.LessonNoticeReceiver
 import dev.plattnericus.pokyh.core.util.weighted
 import dev.plattnericus.pokyh.data.model.ApiTodo
 import dev.plattnericus.pokyh.data.model.Dish
@@ -17,11 +24,16 @@ import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 
 /**
@@ -36,6 +48,11 @@ class WidgetDataBridge @Inject constructor(
     private val prefsStore: PreferencesStore,
     private val lessonNotice: LessonNotice,
 ) {
+
+    private val _turn = MutableStateFlow(0)
+
+    /** Goes up with every change, for the widgets the launcher is still holding on to. */
+    val turn: StateFlow<Int> = _turn.asStateFlow()
 
     /** Two changes at once (a tick in the widget while the list reloads) must not lose one. */
     private val lock = Mutex()
@@ -59,6 +76,7 @@ class WidgetDataBridge @Inject constructor(
                     endEpochMs = epochMillis(it.date, it.endTime),
                     isCancelled = it.isCancelled,
                     isExam = it.isExam,
+                    longName = it.subjectLong,
                 )
             }
             .filter { it.endEpochMs > now }
@@ -77,6 +95,7 @@ class WidgetDataBridge @Inject constructor(
      * up on its next update.
      */
     private suspend fun redraw(which: String, update: suspend () -> Unit) {
+        _turn.update { it + 1 }
         try {
             update()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -149,9 +168,13 @@ class WidgetDataBridge @Inject constructor(
         if (!shows(owner)) return
         val today = java.time.LocalDate.now().toString()
         val days = dishes.groupBy { it.date.take(10) }.filterKeys { it >= today }.toSortedMap().entries.take(DAYS)
-            .map { (date, list) -> MenuDaySnapshot(date, list.map { it.name }) }
+            .map { (date, list) ->
+                val lead = list.firstOrNull { !it.imageUrl.isNullOrBlank() }
+                MenuDaySnapshot(date, list.map { it.name }, lead?.name, lead?.imageUrl)
+            }
         diskCache.write(MENU_KEY, MenuSnapshot(System.currentTimeMillis(), owner, days), MenuSnapshot.serializer())
         redraw("Mensa") { MensaWidget().updateAll(context) }
+        redraw("overview") { OverviewWidget().updateAll(context) }
     }
 
     /** A removed account: nothing of it stays on the home screen. */
@@ -182,7 +205,36 @@ class WidgetDataBridge @Inject constructor(
         redraw("next lesson") { NextLessonWidget().updateAll(context) }
         redraw("today") { TodayWidget().updateAll(context) }
         redraw("overview") { OverviewWidget().updateAll(context) }
+        keepTime()
     }
+
+    /**
+     * "Now" and "tomorrow" go stale by themselves: with a widget placed that says so, everything is
+     * drawn again at the next such moment. It never wakes the phone up; asleep, that waits until
+     * someone looks at it.
+     */
+    suspend fun keepTime() {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val pending = PendingIntent.getBroadcast(
+            context, CLOCK, Intent(context, LessonNoticeReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (!placed(NextLessonWidget::class.java, TodayWidget::class.java, OverviewWidget::class.java, MensaWidget::class.java, TodosWidget::class.java)) return alarms.cancel(pending)
+        val at = WidgetRules.nextChange(readTimetable(), System.currentTimeMillis()) + 500
+        runCatching {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) alarms.setExact(AlarmManager.RTC, at, pending)
+            else alarms.setWindow(AlarmManager.RTC, at, 10 * 60_000L, pending)
+        }
+    }
+
+    private suspend fun placed(vararg widgets: Class<out GlanceAppWidget>): Boolean = runCatching {
+        val manager = GlanceAppWidgetManager(context)
+        widgets.any { manager.getGlanceIds(it).isNotEmpty() }
+    }.getOrDefault(false)
+
+    /** Whether something on this phone shows [owner]'s lessons while the app is closed. */
+    suspend fun needsLessons(owner: String): Boolean = shows(owner) && (
+        prefsStore.lessonNotice.first() || placed(NextLessonWidget::class.java, TodayWidget::class.java, OverviewWidget::class.java)
+        )
 
     suspend fun refreshLessonNotice() = lessonNotice.refresh(readTimetable())
 
@@ -197,7 +249,7 @@ class WidgetDataBridge @Inject constructor(
 
     private fun epochMillis(dateNum: Int, hhmm: Int): Long {
         val date = dateNum.toLocalDate()
-        val ldt = LocalDateTime(date.year, date.monthNumber, date.dayOfMonth, hhmm / 100, hhmm % 100)
+        val ldt = LocalDateTime(date.year, date.month.number, date.day, hhmm / 100, hhmm % 100)
         return ldt.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
     }
 
@@ -212,5 +264,8 @@ class WidgetDataBridge @Inject constructor(
         const val LESSONS = 24
         const val RECENT = 6
         const val DAYS = 10
+
+        /** Its own alarm, beside the lesson notice's. */
+        const val CLOCK = 4711
     }
 }

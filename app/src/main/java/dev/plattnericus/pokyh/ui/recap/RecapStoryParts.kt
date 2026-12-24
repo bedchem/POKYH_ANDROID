@@ -97,6 +97,10 @@ import dev.plattnericus.pokyh.core.recap.RecapStoryModel
 import dev.plattnericus.pokyh.core.recap.RecapStoryModel.Mood
 import dev.plattnericus.pokyh.core.recap.RecapStoryModel.Theme
 import dev.plattnericus.pokyh.core.recap.RecapTerrain
+import dev.plattnericus.pokyh.core.util.Ease
+import dev.plattnericus.pokyh.ui.components.ArtSwitch
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import dev.plattnericus.pokyh.ui.pixel.Mascot
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Arms
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Eyes
@@ -166,41 +170,6 @@ private val THEMES = mapOf(
 internal val Theme.colors: StoryColors get() = THEMES.getValue(this)
 
 // ── Timing ──────────────────────────────────────────────────────────────────
-
-/** A CSS cubic-bezier easing, for motions worked out frame by frame. */
-internal class Ease(private val x1: Double, private val y1: Double, private val x2: Double, private val y2: Double) {
-    operator fun invoke(t: Double): Double {
-        if (t <= 0) return 0.0
-        if (t >= 1) return 1.0
-        if (x1 == y1 && x2 == y2) return t
-        // Solve x(s) = t for s, then y(s).
-        fun coord(s: Double, a: Double, b: Double): Double {
-            val u = 1 - s
-            return 3 * u * u * s * a + 3 * u * s * s * b + s * s * s
-        }
-        var lo = 0.0
-        var hi = 1.0
-        var s = t
-        repeat(24) {
-            val x = coord(s, x1, x2)
-            if (abs(x - t) < 1e-6) return coord(s, y1, y2)
-            if (x < t) lo = s else hi = s
-            s = (lo + hi) / 2
-        }
-        return coord(s, y1, y2)
-    }
-
-    companion object {
-        val Out = Ease(0.16, 1.0, 0.3, 1.0)
-        val In = Ease(0.22, 1.0, 0.36, 1.0)
-        val Spring = Ease(0.34, 1.56, 0.64, 1.0)
-        val Pop = Ease(0.34, 1.6, 0.64, 1.0)
-        val InOut = Ease(0.65, 0.0, 0.35, 1.0)
-        val Linear = Ease(0.0, 0.0, 1.0, 1.0)
-        val Css = Ease(0.25, 0.1, 0.25, 1.0)
-        val EaseInOut = Ease(0.42, 0.0, 0.58, 1.0)
-    }
-}
 
 /** Keyframes of one number: offsets 0…1, each segment with the easing of its start. */
 internal class Track(private val frames: List<Triple<Double, Double, Ease>>) {
@@ -306,10 +275,15 @@ internal fun pixelPath(size: Size, px: Float, left: Float = 0f, top: Float = 0f)
 
 /**
  * Text in the recap's pixel font, [size] dp per font pixel at most and as small as [min] to fit
- * [width]; whole steps only, so it stays crisp. Read out as the plain text.
+ * [width]; whole steps only, so it stays crisp. Read out as the plain text. In the clean art style it
+ * is set in round letters ([DrawnText]).
  */
 @Composable
 internal fun PixelText(text: String, size: Float, color: Color, modifier: Modifier = Modifier, min: Float = 2f, width: Dp? = null) {
+    if (isClean()) {
+        DrawnText(text, size, color, modifier, min, width)
+        return
+    }
     val w = RecapPixelFont.width(text).toFloat()
     var s = size
     if (width != null) while (s > min && w * s > width.value) s -= 1f
@@ -535,6 +509,8 @@ internal fun FieldParticles(kind: FieldKind, seed: String, colors: StoryColors, 
         List(n) { DoubleArray(6) { r() } }
     }
     val seconds = rememberSeconds()
+    val clean = isClean()
+    val star = rememberStar(12f, colors.soft)
     Canvas(modifier.fillMaxSize()) {
         val time = seconds.value
         val w = size.width / density
@@ -551,7 +527,8 @@ internal fun FieldParticles(kind: FieldKind, seed: String, colors: StoryColors, 
                     val cx = (p[0] * w + dx + side / 2).toFloat()
                     val cy = (y + side / 2).toFloat()
                     rotate(turn.toFloat(), pivot = Offset(cx, cy)) {
-                        drawRect(CONFETTI[i % CONFETTI.size], Offset(cx - side / 2, cy - side / 2), Size(side, side))
+                        val round = if (clean) side * 0.32f else 0f
+                        drawRoundRect(CONFETTI[i % CONFETTI.size], Offset(cx - side / 2, cy - side / 2), Size(side, side), CornerRadius(round))
                     }
                 }
                 FieldKind.Stars -> pieces.forEach { p ->
@@ -559,15 +536,21 @@ internal fun FieldParticles(kind: FieldKind, seed: String, colors: StoryColors, 
                     val k = ((time + p[4] * 3) / d) % 1.0
                     val x = ((0.04 + p[0] * 0.92) * w).toFloat()
                     val y = ((0.08 + p[1] * 0.58) * h).toFloat()
-                    plus(this, x, y, 3f, colors.soft.copy(alpha = if (k < 0.5) 1f else 0.15f))
+                    if (clean) with(star) { at(x, y, twinkle(k, Ease.EaseInOut::invoke)) }
+                    else plus(this, x, y, 3f, colors.soft.copy(alpha = if (k < 0.5) 1f else 0.15f))
                 }
                 FieldKind.Rain -> pieces.forEach { p ->
                     val d = 0.7 + p[3] * 0.5
                     val k = ((time + p[4] * 2) / d) % 1.0
                     val y = -16 + (h * 1.05 + 16) * k
-                    drawRect(colors.soft, Offset((p[0] * 1.04 * w - 12 * k).toFloat(), y.toFloat()), Size(3f, 9f))
+                    drawRoundRect(colors.soft, Offset((p[0] * 1.04 * w - 12 * k).toFloat(), y.toFloat()), Size(3f, 9f), CornerRadius(if (clean) 1.5f else 0f))
                 }
-                FieldKind.Alarm -> if ((time / 0.9) % 1.0 < 0.5) hazard(this, w, h)
+                // Blinking, or (drawn) breathing: down to a quarter and back.
+                FieldKind.Alarm -> if (clean) {
+                    val k = (time / 1.8) % 1.0
+                    val dim = if (k < 0.5) Ease.EaseInOut(k * 2) else 1 - Ease.EaseInOut(k * 2 - 1)
+                    hazard(this, w, h, (1 - 0.75 * dim).toFloat())
+                } else if ((time / 0.9) % 1.0 < 0.5) hazard(this, w, h)
             }
         }
     }
@@ -584,7 +567,7 @@ private fun plus(d: DrawScope, x: Float, y: Float, u: Float, color: Color) {
 }
 
 /** Yellow and black stripes, 8 wide, round the page. */
-private fun hazard(d: DrawScope, w: Float, h: Float) {
+private fun hazard(d: DrawScope, w: Float, h: Float, alpha: Float = 1f) {
     val band = 8f
     val frame = Path().apply {
         addRect(Rect(0f, 0f, w, band))
@@ -602,8 +585,8 @@ private fun hazard(d: DrawScope, w: Float, h: Float) {
     var y = 0f
     while (y < h) { tile(0f, y); tile(w - band, y); y += 16 }
     d.clipPath(frame) {
-        drawRect(rgb(0xFACC15))
-        drawPath(black, rgb(0x111111))
+        drawRect(rgb(0xFACC15), alpha = alpha)
+        drawPath(black, rgb(0x111111), alpha = alpha)
     }
 }
 
@@ -617,6 +600,10 @@ internal fun LocalParticles(kind: LocalKind, seed: String, colors: StoryColors, 
         List(6) { doubleArrayOf(next(), next(), next()) }
     }
     val zs = remember { List(3) { RecapPixelFont.rects("Z", (2 + it).toDouble()) } }
+    val clean = isClean()
+    val star = rememberStar(18f, colors.accent)
+    val drawnZs = rememberZs(colors.soft)
+    val heart = rememberHeart()
     val seconds = rememberSeconds()
     Canvas(modifier) {
         val time = seconds.value
@@ -627,13 +614,17 @@ internal fun LocalParticles(kind: LocalKind, seed: String, colors: StoryColors, 
                 LocalKind.Sparkle -> r.forEach { (x, y, d) ->
                     val period = 1 + d * 1.2
                     val k = ((time + d * 2) / period) % 1.0
-                    plus(this, ((0.08 + x * 0.84) * w).toFloat(), ((0.06 + y * 0.58) * h).toFloat(), 4f, colors.accent.copy(alpha = if (k < 0.5) 1f else 0.15f))
+                    val px = ((0.08 + x * 0.84) * w).toFloat()
+                    val py = ((0.06 + y * 0.58) * h).toFloat()
+                    if (clean) with(star) { at(px, py, twinkle(k, Ease.EaseInOut::invoke)) }
+                    else plus(this, px, py, 4f, colors.accent.copy(alpha = if (k < 0.5) 1f else 0.15f))
                 }
                 LocalKind.Zzz -> for (i in 0 until 3) {
                     if (time < i) continue
                     val (t, opacity) = rise(((time - i) / 3) % 1.0)
                     translate((w * 0.6 + t * (16 + i * 8)).toFloat(), (h * 0.22 - t * 90).toFloat()) {
-                        for (rect in zs[i].rects) {
+                        if (clean) with(drawnZs[i]) { at(0f, 0f, opacity.toFloat()) }
+                        else for (rect in zs[i].rects) {
                             drawRect(colors.soft.copy(alpha = opacity.toFloat()), Offset(rect.x.toFloat(), rect.y.toFloat()), Size(rect.w.toFloat(), rect.h.toFloat()))
                         }
                     }
@@ -644,7 +635,8 @@ internal fun LocalParticles(kind: LocalKind, seed: String, colors: StoryColors, 
                     val (t, opacity) = rise(((time - i * 0.7) / period) % 1.0)
                     val unit = 2f
                     translate((((0.28 + x * 0.44) * w) + t * ((x - 0.5) * 5).roundToInt() * 10).toFloat(), (h * 0.66 - 12 - t * 90).toFloat()) {
-                        HEART.forEachIndexed { row, bits ->
+                        if (clean) with(heart) { at(0f, 0f, opacity.toFloat()) }
+                        else HEART.forEachIndexed { row, bits ->
                             bits.forEachIndexed { col, bit ->
                                 if (bit == '#') drawRect(rgb(0xFB7185).copy(alpha = opacity.toFloat()), Offset(col * unit, row * unit), Size(unit, unit))
                             }
@@ -690,10 +682,16 @@ internal fun StoryBuddy(mood: Mood, id: String, colors: StoryColors, width: Dp, 
                 // 30 % above the mascot's box and 16 % to each side.
                 LocalParticles(local, id, colors, Modifier.align(Alignment.BottomCenter).wrapContentSize(Alignment.BottomCenter, unbounded = true).size(width * 1.32f, height * 1.3f))
             }
-            PixelArt(
-                scene = PixelScene(Mascot.W + 12, Mascot.H + 18, mascotLayers(lookOf(mood), "buddy:$id:$mood", marksBeside = true), x0 = -6, y0 = -18),
-                modifier = Modifier.width(width),
-                clip = false,
+            ArtSwitch(
+                Modifier.width(width),
+                pixel = {
+                    PixelArt(
+                        scene = PixelScene(Mascot.W + 12, Mascot.H + 18, mascotLayers(lookOf(mood), "buddy:$id:$mood", marksBeside = true), x0 = -6, y0 = -18),
+                        modifier = Modifier.width(width),
+                        clip = false,
+                    )
+                },
+                clean = { CleanBuddy(mood, "buddy:$id", Modifier.width(width)) },
             )
         }
         if (say != null) {
@@ -710,6 +708,7 @@ internal fun StoryBuddy(mood: Mood, id: String, colors: StoryColors, width: Dp, 
 @Composable
 internal fun SpeechBubble(text: String, maxWidth: Dp, size: Float, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
+    val clean = isClean()
     val p by rememberProgress(0.0, 0.45, !reduced)
     Text(
         text,
@@ -727,7 +726,7 @@ internal fun SpeechBubble(text: String, maxWidth: Dp, size: Float, modifier: Mod
                 translationY = 8.dp.toPx() * (1 - e)
                 alpha = min(1.0, p * 2).toFloat()
             }
-            .background(Color.White, PixelCut(4.dp))
+            .then(if (clean) Modifier.speechBubble().padding(BUBBLE_BORDER.dp) else Modifier.background(Color.White, PixelCut(4.dp)))
             .padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
@@ -909,11 +908,12 @@ internal fun MarkedText(text: String, size: Float, colors: StoryColors, enter: R
     }
 }
 
-/** A marked word: the highlighter drawn across it in six strokes, then its ink. */
+/** A marked word: the highlighter drawn across it (in six strokes; in one go in the clean art style), then its ink. */
 @Composable
 private fun MarkWord(text: String, size: Float, style: TextStyle, colors: StoryColors, index: Int, run: Boolean) {
     val t by rememberProgress(index * 0.08 + 0.6, 0.45, run)
-    val stroke = ceil(t * 6) / 6
+    val clean = isClean()
+    val stroke = if (clean) MARKER(t) else ceil(t * 6) / 6
     Text(
         text,
         style = style,
@@ -922,11 +922,16 @@ private fun MarkWord(text: String, size: Float, style: TextStyle, colors: StoryC
         modifier = Modifier
             .drawBehind {
                 val u = size.dp.toPx()
-                drawRect(colors.accent, Offset(-u * 0.02f, u * 0.1f), Size(((this.size.width + u * 0.04f) * stroke).toFloat(), this.size.height - u * 0.12f))
+                drawRoundRect(
+                    colors.accent, Offset(-u * 0.02f, u * 0.1f), Size(((this.size.width + u * 0.04f) * stroke).toFloat(), this.size.height - u * 0.12f),
+                    CornerRadius(if (clean) u * 0.2f else 0f),
+                )
             }
             .padding(horizontal = (size * 0.14f).dp),
     )
 }
+
+private val MARKER = Ease(0.3, 0.0, 0.2, 1.0)
 
 /** A word's way in, as the page's figure comes in. */
 private fun Modifier.wordEnter(enter: RecapMotion.Enter, p: State<Double>, size: Float): Modifier = graphicsLayer {
@@ -1136,6 +1141,7 @@ private fun AnswerButton(text: String, state: AnswerState?, colors: StoryColors,
     val press by animateFloatAsState(if (pressed) 0.97f else 1f, tween(150), label = "answerPress")
     val density = LocalDensity.current
     val edged = state == null || state == AnswerState.Off
+    val clean = isClean()
     Row(
         modifier
             .fillMaxWidth()
@@ -1147,7 +1153,7 @@ private fun AnswerButton(text: String, state: AnswerState?, colors: StoryColors,
             }
             .heightIn(min = height.dp)
             .drawBehind {
-                val path = pixelPath(size, 4.dp.toPx())
+                val path = if (clean) Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(16.dp.toPx()))) } else pixelPath(size, 4.dp.toPx())
                 drawPath(path, fill)
                 if (edged) clipPath(path) { drawPath(path, colors.edge, style = Stroke(6.dp.toPx())) }
             }

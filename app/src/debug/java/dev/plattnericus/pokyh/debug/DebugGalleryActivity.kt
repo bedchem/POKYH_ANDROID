@@ -19,12 +19,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.plattnericus.pokyh.core.art.ArtStyle
+import dev.plattnericus.pokyh.core.art.LocalArtStyle
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.LocalStrings
 import dev.plattnericus.pokyh.core.i18n.stringsFor
@@ -40,7 +45,7 @@ import dev.plattnericus.pokyh.ui.home.HomeViewModel
 import dev.plattnericus.pokyh.ui.home.MensaBlock
 import dev.plattnericus.pokyh.ui.home.MessagesBlock
 import dev.plattnericus.pokyh.ui.mensa.DishPhoto
-import dev.plattnericus.pokyh.ui.profile.AccountMenuButton
+import dev.plattnericus.pokyh.ui.profile.ProfileButton
 import dev.plattnericus.pokyh.ui.recap.RecapSlidePreview
 import dev.plattnericus.pokyh.ui.theme.PokyhAppTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
@@ -54,7 +59,8 @@ import dev.plattnericus.pokyh.data.untis.DayKind
  * dish without a photo, the special days' scenes and recap pages. Started with
  * `adb shell am start -n dev.plattnericus.project.debug/dev.plattnericus.pokyh.debug.DebugGalleryActivity`
  * (`--ez dark true` for the dark theme; `--es recap summary` shows only the recap's last page,
- * full screen, as the story has it).
+ * full screen, as the story has it; `--es art scenes` every drawing, see [ArtGallery], in the art style
+ * `--es style pixel|clean`).
  */
 @AndroidEntryPoint
 class DebugGalleryActivity : FragmentActivity() {
@@ -63,11 +69,18 @@ class DebugGalleryActivity : FragmentActivity() {
         enableEdgeToEdge()
         val dark = intent.getBooleanExtra("dark", false)
         val recap = intent.getStringExtra("recap")
+        val art = intent.getStringExtra("art")
+        val asked = ArtStyle.of(intent.getStringExtra("style")) ?: ArtStyle.Clean
         setContent {
             val lang by I18n.lang.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalStrings provides stringsFor(lang)) {
+            var style by remember { mutableStateOf(asked) }
+            CompositionLocalProvider(LocalStrings provides stringsFor(lang), LocalArtStyle provides style) {
                 PokyhAppTheme(if (dark) PokyhThemeMode.Dark else PokyhThemeMode.Light) {
-                    if (recap == "summary") RecapLastPage() else Gallery()
+                    when {
+                        art != null -> ArtGallery(art, style, onStyle = { style = it })
+                        recap == "summary" -> RecapLastPage()
+                        else -> Gallery()
+                    }
                 }
             }
         }
@@ -133,7 +146,7 @@ private fun Gallery() {
             Box(Modifier.width(8.dp))
             dev.plattnericus.pokyh.ui.bell.NotificationBell(onNavigate = {})
             Box(Modifier.width(8.dp))
-            AccountMenuButton(onNavigate = {})
+            ProfileButton(onNavigate = {})
         }
         HomeGreeting("Guten Morgen", "Anna", "Dienstag, 27. Oktober · 4BFS", canReport = true, showActions = true, wide = false, onWrite = {}, onReport = {})
         ExamBlock(exam = entry(examDate, "Mathematik", 800, 850, exam = true), loaded = true, unknown = false, onOpen = {})

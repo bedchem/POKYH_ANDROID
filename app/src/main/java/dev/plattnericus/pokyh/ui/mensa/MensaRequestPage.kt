@@ -20,10 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -225,17 +223,17 @@ private fun Sent(request: MensaRequest, form: MensaRequestViewModel.Form, viewMo
         }
     }
     if (asking) {
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text(t.reqWithdrawConfirm) },
-            confirmButton = {
-                TextButton(onClick = {
-                    asking = false
-                    viewModel.withdraw()
-                }) { Text(t.reqWithdraw, color = colors.dangerText) }
+        dev.plattnericus.pokyh.ui.profile.PokyhDialog(
+            title = t.reqWithdrawConfirm,
+            body = null,
+            onDismiss = { asking = false },
+            confirmLabel = t.reqWithdraw,
+            confirmColor = colors.dangerText,
+            dismissLabel = t.reqCancel,
+            onConfirm = {
+                asking = false
+                viewModel.withdraw()
             },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text(t.reqCancel) } },
-            containerColor = colors.card,
         )
     }
 }

@@ -21,6 +21,8 @@ data class LessonSnapshot(
     val endEpochMs: Long,
     val isCancelled: Boolean,
     val isExam: Boolean,
+    /** "Mathematik"; empty in what was stored before there was one. */
+    val longName: String = "",
 )
 
 @Serializable
@@ -84,7 +86,13 @@ data class TodosSnapshot(
 
 /** One day of the Mensa's menu; [date] as yyyy-MM-dd. */
 @Serializable
-data class MenuDaySnapshot(val date: String, val dishes: List<String>)
+data class MenuDaySnapshot(
+    val date: String,
+    val dishes: List<String>,
+    /** The dish with a photo, and where that is. */
+    val lead: String? = null,
+    val photo: String? = null,
+)
 
 /** The menu belongs to the school, not to a person. */
 @Serializable

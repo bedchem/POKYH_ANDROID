@@ -8,11 +8,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import java.util.WeakHashMap
+import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -50,7 +53,8 @@ private class SpriteImage(val image: ImageBitmap, val x: Int, val y: Int, val w:
 private object SpriteImages {
     private val cache = arrayOf(WeakHashMap<Sprite, SpriteImage?>(), WeakHashMap<Sprite, SpriteImage?>())
 
-    /** Sprites never change once drawn, so each is turned into a bitmap once per theme. */
+    /** Sprites never change once drawn, so each is turned into a bitmap once per theme. The widgets are drawn off the screen's thread. */
+    @Synchronized
     fun of(sprite: Sprite, dark: Boolean): SpriteImage? {
         val map = cache[if (dark) 1 else 0]
         if (map.containsKey(sprite)) return map[sprite]
@@ -111,8 +115,19 @@ fun PixelArt(
     for (k in keys) starts.getOrPut(k) { now }
 
     if (running) {
+        val current = rememberUpdatedState(scene)
         LaunchedEffect(Unit) {
-            while (true) withFrameNanos { clock.longValue = System.nanoTime() }
+            val probe = Frame()
+            var look = 0
+            while (true) {
+                val at = withFrameNanos { System.nanoTime() }
+                val next = current.value.lookAt(probe) { layer -> (at - (layer.startKey?.let { starts[it] } ?: shownAt)) / 1_000_000 }
+                if (next != look) {
+                    look = next
+                    clock.longValue = at
+                }
+                delay(STEP_CHECK_MS)
+            }
         }
     }
 
@@ -128,6 +143,25 @@ fun PixelArt(
 }
 
 private val frame = Frame()
+
+/** The steps are 50 ms and longer: looking this often misses none and leaves the phone its rest. */
+private const val STEP_CHECK_MS = 14L
+
+/** What the drawing looks like at a moment, as one number: the same number, the same picture. */
+private fun PixelScene.lookAt(probe: Frame, elapsed: (PixelLayer) -> Long): Int {
+    var look = System.identityHashCode(this)
+    for (layer in layers) {
+        if (layer.anims.isEmpty()) continue
+        probe.reset()
+        val ms = elapsed(layer)
+        for (a in layer.anims) a.apply(ms, false, probe)
+        look = look * 31 + probe.tx.hashCode()
+        look = look * 31 + probe.ty.hashCode()
+        look = look * 31 + probe.alpha.hashCode()
+        look = look * 31 + probe.rotate.hashCode()
+    }
+    return look
+}
 
 /** Draws [scene] into this canvas: [elapsed] gives each layer's animation time in ms. */
 private fun DrawScope.drawPixelScene(
@@ -179,4 +213,25 @@ private fun DrawScope.drawPixelScene(
     } else {
         drawLayers()
     }
+}
+
+/** The scene at rest, [width] pixels wide, for where no Compose draws (the home screen's widgets). */
+internal fun PixelScene.toBitmap(width: Int, dark: Boolean): Bitmap {
+    // Whole pixels per drawing pixel, as on the screen; what is left over stays empty on both sides.
+    val s = (width / w).coerceAtLeast(1)
+    val picture = Bitmap.createBitmap(w * s, h * s, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(picture)
+    val paint = android.graphics.Paint()
+    val at = Frame()
+    for (layer in layers) {
+        val img = SpriteImages.of(layer.sprite, dark) ?: continue
+        at.reset()
+        for (a in layer.anims) a.apply(0, true, at)
+        if (at.alpha <= 0.001) continue
+        val x = ((img.x - x0 + layer.dx + at.tx.toFloat()) * s).roundToInt()
+        val y = ((img.y - y0 + layer.dy + at.ty.toFloat()) * s).roundToInt()
+        paint.alpha = (at.alpha * 255).roundToInt().coerceIn(0, 255)
+        canvas.drawBitmap(img.image.asAndroidBitmap(), null, android.graphics.Rect(x, y, x + img.w * s, y + img.h * s), paint)
+    }
+    return picture
 }

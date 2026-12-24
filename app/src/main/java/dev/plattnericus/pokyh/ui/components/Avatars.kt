@@ -50,17 +50,19 @@ fun InitialAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
     color: Color = senderColor(name),
+    /** Set for the account's own picture: the web's two letters in this colour, on a pale [color]. */
+    ink: Color? = null,
 ) {
     Box(
         modifier = modifier.size(size).background(color, PokyhShapes.pill),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = name.trim().take(1).uppercase().ifEmpty { "?" },
-            color = Color.White,
+            text = if (ink != null) initialsOf(name) else name.trim().take(1).uppercase().ifEmpty { "?" },
+            color = ink ?: Color.White,
             fontFamily = PokyhFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.40f).sp,
+            fontSize = (size.value * if (ink != null) 0.34f else 0.40f).sp,
         )
     }
 }
@@ -140,6 +142,7 @@ fun UntisAvatar(
      * successful live load refreshes the copy; the copy is drawn underneath until then.
      */
     cacheKey: String? = null,
+    ink: Color? = null,
 ) {
     val context = LocalContext.current
     val resolved = remember(rawImageUrl, auth?.school) { resolveUntisImageUrl(rawImageUrl, auth?.school ?: dev.plattnericus.pokyh.data.model.School.Default) }
@@ -150,7 +153,7 @@ fun UntisAvatar(
     }
 
     Box(modifier = modifier.size(size).clip(PokyhShapes.pill)) {
-        InitialAvatar(name = name, size = size, color = color)
+        InitialAvatar(name = name, size = size, color = color, ink = ink)
         stored?.let { bytes ->
             AsyncImage(
                 model = ImageRequest.Builder(context).data(bytes).build(),

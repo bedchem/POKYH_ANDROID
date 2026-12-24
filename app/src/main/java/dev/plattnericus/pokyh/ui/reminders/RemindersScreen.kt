@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import dev.plattnericus.pokyh.ui.components.LoadingFade
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.verticalScroll
@@ -334,6 +335,7 @@ internal fun AddReminderSheet(
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier

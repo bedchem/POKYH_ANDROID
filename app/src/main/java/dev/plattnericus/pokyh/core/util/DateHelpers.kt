@@ -5,6 +5,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
 
@@ -21,13 +22,13 @@ fun Int.toLocalDate(): LocalDate {
     val s = toString().padStart(8, '0')
     return LocalDate(
         year = s.substring(0, 4).toInt(),
-        monthNumber = s.substring(4, 6).toInt(),
-        dayOfMonth = s.substring(6, 8).toInt(),
+        month = s.substring(4, 6).toInt(),
+        day = s.substring(6, 8).toInt(),
     )
 }
 
 /** LocalDate -> yyyyMMdd-Int. */
-fun LocalDate.toYyyyMMdd(): Int = year * 10000 + monthNumber * 100 + dayOfMonth
+fun LocalDate.toYyyyMMdd(): Int = year * 10000 + month.number * 100 + day
 
 /** ISO-Wochentag: Montag = 1 … Sonntag = 7 (kotlinx.datetime.DayOfWeek ist wie java.time geordnet). */
 private val LocalDate.isoDayNumber: Int
@@ -85,7 +86,7 @@ object SchoolDates {
     val currentSchoolYear: Int
         get() {
             val today = todayLocalDate()
-            return if (today.monthNumber >= 9) today.year else today.year - 1
+            return if (today.month.number >= 9) today.year else today.year - 1
         }
 
     /** Schuljahresbeginn (1. September) als yyyyMMdd-Int. */

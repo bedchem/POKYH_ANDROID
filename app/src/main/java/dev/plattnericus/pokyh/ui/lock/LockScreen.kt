@@ -70,6 +70,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.login.AddAccountDialog
 import dev.plattnericus.pokyh.ui.profile.PokyhDialog
 import dev.plattnericus.pokyh.ui.theme.Brand
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
@@ -506,6 +507,8 @@ private fun AccountChooser(
                         auth = null,
                         cacheKey = avatarCacheKey(acc.username),
                         size = 36.dp,
+                        color = PokyhDecorative.periwinkle(PokyhTheme.colors.isDark).fill,
+                        ink = PokyhDecorative.periwinkle(PokyhTheme.colors.isDark).ink,
                     )
                 },
                 trailing = {

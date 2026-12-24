@@ -86,6 +86,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
 import androidx.compose.foundation.layout.widthIn
+import kotlinx.datetime.number
 
 /**
  * Abwesenheiten — the web app's page for the phone: the Fehlquote as the hero (how much of the
@@ -588,7 +589,7 @@ private fun AbsenceRow(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("${start.dayOfMonth}", style = PokyhType.headline.monospacedDigits(), color = tone.ink)
+                Text("${start.day}", style = PokyhType.headline.monospacedDigits(), color = tone.ink)
                 Text(
                     c.weekdaysShort[start.dayOfWeek.ordinal].uppercase(),
                     style = PokyhType.caption2.semibold(),
@@ -698,9 +699,9 @@ private fun titleText(a: AbsenceEntry): String {
     val s = a.startDate.toLocalDate()
     if (a.startDate != a.endDate) {
         val e = a.endDate.toLocalDate()
-        return "${c.dayMonthShort(s.dayOfMonth, s.monthNumber)} – ${c.dayMonthShort(e.dayOfMonth, e.monthNumber)}"
+        return "${c.dayMonthShort(s.day, s.month.number)} – ${c.dayMonthShort(e.day, e.month.number)}"
     }
-    return "${c.weekdays[s.dayOfWeek.ordinal].replaceFirstChar { it.uppercase() }}, ${c.dayMonth(s.dayOfMonth, s.monthNumber)}"
+    return "${c.weekdays[s.dayOfWeek.ordinal].replaceFirstChar { it.uppercase() }}, ${c.dayMonth(s.day, s.month.number)}"
 }
 
 private fun subText(a: AbsenceEntry): String {

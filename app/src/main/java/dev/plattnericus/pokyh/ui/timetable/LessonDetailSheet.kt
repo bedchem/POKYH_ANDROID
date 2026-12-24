@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,17 +127,6 @@ fun LessonDetailSheet(
 
 /** How long the popup waits for the lesson's detail before it shows what the timetable knows. */
 private const val DetailWaitMillis = 3500L
-
-/** The grab bar on top, as on the website's phone sheet. */
-@Composable
-private fun SheetHandle() {
-    Box(
-        Modifier
-            .padding(top = 10.dp, bottom = 6.dp)
-            .size(width = 40.dp, height = 5.dp)
-            .background(PokyhTheme.colors.textTertiary.copy(alpha = 0.45f), PokyhShapes.pill),
-    )
-}
 
 /** Where a property's value starts: after the glyph (18) and its gap (8), under the label's text. */
 private val ValueInset = 26.dp

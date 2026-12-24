@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -410,6 +411,7 @@ internal fun AbsenceSheetFrame(
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier

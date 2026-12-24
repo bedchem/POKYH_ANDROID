@@ -8,6 +8,9 @@ package dev.plattnericus.pokyh.core.i18n
  */
 class AccountStrings(
     val settingsLead: String,
+    /** What is behind an entry of the settings that has no state of its own to show. */
+    val accountEntry: String,
+    val privacyEntry: String,
     val themeHint: String,
     val email: String,
     val emailCardHint: String,
@@ -75,6 +78,8 @@ class AccountStrings(
 
 val AccountDe = AccountStrings(
     settingsLead = "Darstellung, Konto, Sicherheit, Mitteilungen und Datenschutz.",
+    accountEntry = "Passwort, Zwei-Faktor-Anmeldung und Geräte",
+    privacyEntry = "Statistik, deine Daten, Datenschutzerklärung",
     themeHint = "System folgt der Einstellung deines Geräts.",
     email = "E-Mail-Adresse",
     emailCardHint = "Für das Zurücksetzen deines Passworts und Nachrichten per E-Mail.",
@@ -141,6 +146,8 @@ val AccountDe = AccountStrings(
 
 val AccountIt = AccountStrings(
     settingsLead = "Aspetto, account, sicurezza, notifiche e privacy.",
+    accountEntry = "Password, accesso a due fattori e dispositivi",
+    privacyEntry = "Statistiche, i tuoi dati, informativa",
     themeHint = "Sistema segue l’impostazione del dispositivo.",
     email = "Indirizzo e-mail",
     emailCardHint = "Per reimpostare la password e ricevere i messaggi via e-mail.",
@@ -207,6 +214,8 @@ val AccountIt = AccountStrings(
 
 val AccountEn = AccountStrings(
     settingsLead = "Appearance, account, security, notifications and privacy.",
+    accountEntry = "Password, two-factor sign-in and devices",
+    privacyEntry = "Statistics, your data, privacy policy",
     themeHint = "System follows your device’s setting.",
     email = "E-mail address",
     emailCardHint = "For resetting your password and getting messages by e-mail.",

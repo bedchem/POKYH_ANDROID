@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -706,6 +707,7 @@ fun ChangePasswordSheet(viewModel: ProfileViewModel, onDismiss: () -> Unit) {
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier

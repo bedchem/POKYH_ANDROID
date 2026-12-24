@@ -48,6 +48,16 @@ class CheckPlanTest {
     }
 
     @Test
+    fun `what the server tells of is looked at only now and then`() {
+        val now = at("2026-12-22T14:00:00")
+        fun due(minutes: Long) = CheckPlan.due(
+            setOf(CheckPart.Messages, CheckPart.News), mapOf(CheckPart.Messages to ago(now, minutes), CheckPart.News to ago(now, minutes)), now, zone = rome, pushed = setOf(CheckPart.Messages),
+        )
+        assertEquals(setOf(CheckPart.News), due(120))
+        assertEquals(setOf(CheckPart.News, CheckPart.Messages), due(360))
+    }
+
+    @Test
     fun `a clock set back does not stop the checks`() {
         val now = at("2026-12-22T10:00:00")
         assertTrue(CheckPlan.due(setOf(CheckPart.Grades), mapOf(CheckPart.Grades to ago(now, -600)), now, zone = rome).isNotEmpty())

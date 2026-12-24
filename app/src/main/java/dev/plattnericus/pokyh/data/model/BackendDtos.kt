@@ -374,6 +374,10 @@ data class ApiSocialItem(
 @Serializable
 data class ApiSocialFeed(val items: List<ApiSocialItem> = emptyList())
 
+/** `GET /site` (POKYH's own look) and `GET`/`PUT /users/me/site` (the account's): the style of the drawings, null for an account that never chose one. */
+@Serializable
+data class ApiSiteLook(val artStyle: String? = null)
+
 /** `GET`/`PUT /users/me/notifications`: the kinds by name, and whether the account wants them. */
 @Serializable
 data class ApiNotifyChoices(val kinds: Map<String, Boolean> = emptyMap())

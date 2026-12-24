@@ -235,10 +235,10 @@ fun RowScope.TabRootActions(
             )
         }
     }
-    // The picture opens the account menu, dropping down from it as on the web.
+    // The picture opens the profile, where the gear leads on to the settings.
     if (onNavigate != null) {
         dev.plattnericus.pokyh.ui.bell.NotificationBell(onNavigate = onNavigate)
-        dev.plattnericus.pokyh.ui.profile.AccountMenuButton(onNavigate = onNavigate)
+        dev.plattnericus.pokyh.ui.profile.ProfileButton(onNavigate = onNavigate)
         return
     }
     val interactionSource = remember { MutableInteractionSource() }

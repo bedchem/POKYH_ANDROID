@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.plattnericus.pokyh.BuildConfig
+import dev.plattnericus.pokyh.core.art.ArtStyle
 import dev.plattnericus.pokyh.core.update.AppUpdater
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.model.ApiAccountActivity
@@ -15,6 +16,7 @@ import dev.plattnericus.pokyh.data.storage.SecureCredentialStore
 import dev.plattnericus.pokyh.data.sync.Outbox
 import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.state.AppState
+import dev.plattnericus.pokyh.state.ArtStyles
 import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
 import java.io.File
 import javax.inject.Inject
@@ -63,6 +65,7 @@ class ProfileViewModel @Inject constructor(
     val session: StateFlow<UserSession?> = appState.session
     val backendStatus: StateFlow<BackendStatus> = appState.backendStatus
     val themeMode: StateFlow<PokyhThemeMode> = appState.themeMode
+    val art: StateFlow<ArtStyles.Known> = appState.art
 
     private val _defaultUsername = MutableStateFlow<String?>(null)
     val defaultUsername: StateFlow<String?> = _defaultUsername.asStateFlow()
@@ -147,6 +150,8 @@ class ProfileViewModel @Inject constructor(
     fun addAccount() = appState.addAccount()
 
     fun setThemeMode(mode: PokyhThemeMode) = appState.setThemeMode(mode)
+
+    fun chooseArtStyle(style: ArtStyle) = appState.chooseArtStyle(style)
 
     /** Best-effort Metadaten-Refresh für ein gespeichertes Konto — meldet sich mit dem
      * gespeicherten Passwort erneut an, um Klassennamen/Avatar aufzufrischen, OHNE die aktive

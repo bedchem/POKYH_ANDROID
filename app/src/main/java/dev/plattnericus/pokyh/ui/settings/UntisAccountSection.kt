@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.content.Intent
@@ -340,7 +341,7 @@ private fun EmailSheet(current: String, onDismiss: () -> Unit, onSave: (String, 
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(t.acctEmail, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             Text(t.acctEmailLead, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
@@ -392,7 +393,7 @@ private fun TwoFactorSheet(disable: Boolean, appState: AppState, untis: UntisCli
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(if (step == "disable") t.tfDisableTitle else if (step == "done") t.tfDoneTitle else t.tfTitle, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             when (step) {

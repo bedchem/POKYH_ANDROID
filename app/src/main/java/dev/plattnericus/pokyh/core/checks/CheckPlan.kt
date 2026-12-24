@@ -50,6 +50,9 @@ object CheckPlan {
     /** Every look at a register account signs in through the backend: not more often than this. */
     const val REGISTER_MINUTES = 60L
 
+    /** What the server's push tells of is looked at only in case one got lost. */
+    const val PUSHED_MINUTES = 360L
+
     fun isNight(now: Instant, zone: ZoneId = ZoneId.systemDefault()): Boolean {
         val t = now.atZone(zone).toLocalTime()
         val minutes = t.hour * 60 + t.minute
@@ -66,13 +69,13 @@ object CheckPlan {
     }
 
     /** The parts of [wanted] whose last answer is too old by now. */
-    fun due(wanted: Set<CheckPart>, last: Map<CheckPart, Long>, now: Instant, atLeastMinutes: Long = 0, zone: ZoneId = ZoneId.systemDefault()): Set<CheckPart> {
+    fun due(wanted: Set<CheckPart>, last: Map<CheckPart, Long>, now: Instant, atLeastMinutes: Long = 0, zone: ZoneId = ZoneId.systemDefault(), pushed: Set<CheckPart> = emptySet()): Set<CheckPart> {
         val stretch = stretch(now, zone)
         return wanted.filterTo(HashSet()) { part ->
             val seen = last[part] ?: return@filterTo true
             val age = now.toEpochMilli() - seen
             // A clock set back must not stop the checks until it has caught up.
-            age < 0 || age + SLACK_MS >= maxOf(part.minutes, atLeastMinutes) * stretch * 60_000
+            age < 0 || age + SLACK_MS >= maxOf(part.minutes, atLeastMinutes, if (part in pushed) PUSHED_MINUTES else 0) * stretch * 60_000
         }
     }
 }

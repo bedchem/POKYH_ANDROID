@@ -111,8 +111,9 @@ android {
     signingConfigs {
         // Android only installs an update signed with the same key as the installed app. The
         // Flutter app's releases were signed with the maintainer's ~/.android/debug.keystore, so
-        // that key stays the release key — lose it and nobody can ever update again. Override
-        // with POKYH_KEYSTORE_* in local.properties if it moves.
+        // that key stays the release key — lose it and nobody can ever update again. Every other
+        // PC has its own debug.keystore, which is NOT this key: there, point POKYH_KEYSTORE_PATH
+        // in local.properties at a copy of it. Its certificate's SHA-256 starts with 53:3D:92:58.
         create("release") {
             storeFile = file(prop("POKYH_KEYSTORE_PATH") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
             storePassword = prop("POKYH_KEYSTORE_PASSWORD") ?: "android"
@@ -120,6 +121,10 @@ android {
             keyPassword = prop("POKYH_KEY_PASSWORD") ?: "android"
         }
     }
+
+    // With the release key on this PC the test builds use it too, so all builds are signed alike.
+    // Without it (a contributor, a pull request's check) they fall back to the PC's own debug key.
+    val testKey = if (prop("POKYH_KEYSTORE_PATH") != null) "release" else "debug"
 
     buildTypes {
         release {
@@ -131,7 +136,25 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isDebuggable = true
+            signingConfig = signingConfigs.getByName(testKey)
         }
+        // The test app at the release's speed: a debug build is interpreted and stutters whatever
+        // the code does, so how smooth something is can only be judged here. Installs over the
+        // debug build and keeps its data: gradlew :app:assemblePreview
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName(testKey)
+            matchingFallbacks += "release"
+            isProfileable = true
+        }
+    }
+
+    // The preview has the debug build's sample screens too.
+    sourceSets.getByName("preview") {
+        java.directories.add("src/debug/java")
+        kotlin.directories.add("src/debug/java")
+        manifest.srcFile("src/debug/AndroidManifest.xml")
     }
 
     // The Play build's release manifest drops the install permission the updater needs.
@@ -203,6 +226,9 @@ dependencies {
     // "Am Computer anmelden": scanning the website's QR code.
     implementation(libs.zxing.android.embedded)
     implementation(libs.tink.android)
+    // The server's push (core/push). Without the JVM's tink: tink-android above is the same.
+    implementation(libs.unifiedpush.connector) { exclude(group = "com.google.crypto.tink", module = "tink") }
+    implementation(libs.unifiedpush.fcm) { exclude(group = "com.google.crypto.tink", module = "tink") }
 
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)

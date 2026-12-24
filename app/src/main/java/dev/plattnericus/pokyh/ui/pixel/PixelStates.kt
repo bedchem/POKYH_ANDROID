@@ -516,7 +516,9 @@ private fun bell(): PixelScene {
 private val built = HashMap<PixelSprite, PixelScene>()
 
 /** The scene for [sprite], built once. */
-fun stateScene(sprite: PixelSprite): PixelScene = built.getOrPut(sprite) {
+fun stateScene(sprite: PixelSprite): PixelScene = synchronized(built) { built.getOrPut(sprite) { drawn(sprite) } }
+
+private fun drawn(sprite: PixelSprite): PixelScene =
     when (sprite) {
         PixelSprite.Unplugged -> unplugged()
         PixelSprite.Search -> search()
@@ -536,4 +538,3 @@ fun stateScene(sprite: PixelSprite): PixelScene = built.getOrPut(sprite) {
         PixelSprite.Autumn -> autumn()
         PixelSprite.Coffee -> coffee()
     }
-}

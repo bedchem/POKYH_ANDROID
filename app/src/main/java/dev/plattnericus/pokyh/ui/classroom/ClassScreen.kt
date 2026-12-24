@@ -92,6 +92,7 @@ import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.ui.theme.nestedSurface
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import dev.plattnericus.pokyh.core.i18n.strings
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
 private val Weekdays: List<String> get() = dev.plattnericus.pokyh.core.i18n.I18n.s.common.weekdaysShort
@@ -212,7 +213,7 @@ fun ClassScreen(
 private fun weekRange(monday: kotlinx.datetime.LocalDate): String {
     val c = dev.plattnericus.pokyh.core.i18n.I18n.s.common
     val friday = monday.plus(4, kotlinx.datetime.DateTimeUnit.DAY)
-    return c.dayMonthShort(monday.dayOfMonth, monday.monthNumber) + " – " + c.dayMonthShort(friday.dayOfMonth, friday.monthNumber)
+    return c.dayMonthShort(monday.day, monday.month.number) + " – " + c.dayMonthShort(friday.day, friday.month.number)
 }
 
 // ── The web's pieces ────────────────────────────────────────────────────────
@@ -311,7 +312,7 @@ private fun DayTile(date: kotlinx.datetime.LocalDate, tone: DecorativeTone) {
             modifier = Modifier.alpha(0.8f),
         )
         Spacer(Modifier.height(4.dp))
-        Text("${date.dayOfMonth}", style = PokyhType.headline.copy(fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em), color = tone.ink)
+        Text("${date.day}", style = PokyhType.headline.copy(fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em), color = tone.ink)
     }
 }
 
@@ -398,7 +399,7 @@ private fun HomeworkRow(homework: HomeworkItem) {
             }
             val c = strings().common
             Text(
-                "${strings().tasks.due}: ${Weekdays[(due.dayOfWeek.isoDayNumber - 1).coerceIn(0, 6)]} ${c.dayMonthShort(due.dayOfMonth, due.monthNumber)}",
+                "${strings().tasks.due}: ${Weekdays[(due.dayOfWeek.isoDayNumber - 1).coerceIn(0, 6)]} ${c.dayMonthShort(due.day, due.month.number)}",
                 style = PokyhType.caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
                 color = colors.textSecondary,
                 modifier = Modifier.padding(top = 6.dp).clip(PokyhShapes.pill).background(colors.cardAlt).padding(horizontal = 10.dp, vertical = 2.dp),

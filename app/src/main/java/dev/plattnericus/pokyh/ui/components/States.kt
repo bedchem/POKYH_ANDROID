@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.model.AppError
 import dev.plattnericus.pokyh.data.model.BackendStatus
+import dev.plattnericus.pokyh.ui.clean.CleanArt
+import dev.plattnericus.pokyh.ui.clean.cleanScene
 import dev.plattnericus.pokyh.ui.pixel.PixelArt
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
 import dev.plattnericus.pokyh.ui.pixel.stateScene
@@ -39,10 +41,14 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 
-/** A pixel scene on its own, [width] wide (see [PixelSprite]). */
+/** A scene on its own, [width] wide (see [PixelSprite]), in the art style chosen. */
 @Composable
 fun PixelSpriteArt(sprite: PixelSprite, modifier: Modifier = Modifier, width: Dp = 160.dp) {
-    PixelArt(scene = stateScene(sprite), modifier = modifier.width(width))
+    ArtSwitch(
+        modifier.width(width),
+        pixel = { PixelArt(scene = stateScene(sprite), modifier = Modifier.width(width)) },
+        clean = { CleanArt(cleanScene(sprite), Modifier.width(width)) },
+    )
 }
 
 /**

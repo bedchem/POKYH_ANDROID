@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import dev.plattnericus.pokyh.core.art.LocalArtStyle
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.LocalStrings
 import dev.plattnericus.pokyh.core.i18n.stringsFor
@@ -29,6 +30,7 @@ import dev.plattnericus.pokyh.core.usage.UsageReporter
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.PokyhApp
 import dev.plattnericus.pokyh.ui.theme.PokyhAppTheme
+import dev.plattnericus.pokyh.ui.theme.ThemeReveal
 import javax.inject.Inject
 
 /**
@@ -106,12 +108,11 @@ class MainActivity : FragmentActivity() {
             val themeMode by appState.themeMode.collectAsStateWithLifecycle()
             val isReady by appState.isReady.collectAsStateWithLifecycle()
 
-            // Store.swift `requestNotificationPermissionIfNeeded()` — one system prompt, right
-            // after the first successful login (AppState.onAuthenticated flips this true once).
+            // One system prompt, on the home screen after the app's own question (AppState.askForNotifPermission).
             val requestNotifPermission by appState.requestNotifPermission.collectAsStateWithLifecycle()
             val notifPermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission(),
-            ) { granted -> if (granted) appState.offerNotificationChoices() }
+            ) { granted -> if (granted) appState.notificationsAllowed() }
             LaunchedEffect(requestNotifPermission) {
                 if (requestNotifPermission) {
                     if (Build.VERSION.SDK_INT >= 33) {
@@ -123,10 +124,11 @@ class MainActivity : FragmentActivity() {
 
             // Every screen reads its texts from here, so choosing a language redraws them all.
             val lang by I18n.lang.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalStrings provides stringsFor(lang)) {
+            val art by appState.art.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalStrings provides stringsFor(lang), LocalArtStyle provides art.shown) {
                 PokyhAppTheme(themeMode) {
                     if (isReady) {
-                        PokyhApp(appState)
+                        ThemeReveal { PokyhApp(appState) }
                     } else {
                         // Belt-and-suspenders only — the real splash (kept via
                         // setKeepOnScreenCondition above) already covers this gap visually.

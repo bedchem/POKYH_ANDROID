@@ -129,6 +129,7 @@ fun PokyhAppTheme(themeMode: PokyhThemeMode, content: @Composable () -> Unit) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = PokyhMaterialTypography,
+            shapes = PokyhMaterialShapes,
         ) {
             ProvideResponsiveDensity(content)
         }
@@ -139,9 +140,11 @@ fun PokyhAppTheme(themeMode: PokyhThemeMode, content: @Composable () -> Unit) {
  * Crossfades the neutral ramp toward [target] so flipping the theme at runtime reads as the page
  * changing tone rather than as a hard cut. Only the neutral tokens animate — [Brand] colors are
  * theme-independent, and `isDark` flips immediately (it drives shadow math, not a color).
+ * A change someone taps comes as a circle instead, see [ThemeReveal].
  */
 @Composable
 private fun animatedColors(target: PokyhColors): PokyhColors {
+    if (themeChangesAtOnce) return target
     val spec = tween<Color>(durationMillis = ThemeCrossfadeDurationMillis)
 
     @Composable

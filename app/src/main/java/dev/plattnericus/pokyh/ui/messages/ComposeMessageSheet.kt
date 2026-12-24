@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -101,6 +102,7 @@ fun ComposeMessageSheet(
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,
+        dragHandle = { SheetHandle() },
     ) {
         if (pickingRecipients && viewModel.isRegister) {
             RegisterRecipientPicker(state = state, viewModel = viewModel, onDone = { pickingRecipients = false })

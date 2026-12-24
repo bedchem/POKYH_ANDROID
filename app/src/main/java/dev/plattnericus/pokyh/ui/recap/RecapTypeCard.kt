@@ -49,6 +49,8 @@ import dev.plattnericus.pokyh.core.recap.RecapCardFrame
 import dev.plattnericus.pokyh.core.recap.RecapPixelFont
 import dev.plattnericus.pokyh.core.recap.RecapStoryModel
 import dev.plattnericus.pokyh.core.recap.RecapTypeCard
+import dev.plattnericus.pokyh.core.util.Ease
+import dev.plattnericus.pokyh.ui.clean.Lettering
 import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -61,7 +63,8 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 // The school type as a trading card, as the website's TypeCard.tsx draws it: every card the same
-// pixel form (RecapCardFrame), dark, with a faint lattice of its own pixels. Top left the logo and
+// pixel form (RecapCardFrame), dark, with a faint lattice of its own pixels (in the clean art style a
+// plain card with round corners and a line round it). Top left the logo and
 // "pokyh.com", top right the rating, in the pixel font; then the student's own picture, large
 // (RecapCardFace.kt; their first name, large, when there is none); over its foot the type's name,
 // centred, in holo, and what it means; below the picture the three figures. On the back the logo
@@ -145,7 +148,7 @@ internal data class Light(val mx: Double = 50.0, val my: Double = 50.0, val hyp:
 // ── The card's art ──────────────────────────────────────────────────────────
 
 /** Everything a card is drawn with, read once: the font, the logo, the pixel parts as paths in grid units. */
-internal class CardArt private constructor(context: Context) {
+internal class CardArt private constructor(context: Context, val clean: Boolean) {
     private val res = context.resources
     /** Plus Jakarta Sans (one variable file); each paint sets its weight. */
     val jakarta: Typeface = runCatching { ResourcesCompat.getFont(context, R.font.plus_jakarta_sans_variable) }.getOrNull() ?: Typeface.DEFAULT
@@ -153,12 +156,17 @@ internal class CardArt private constructor(context: Context) {
     val logo: Bitmap = BitmapFactory.decodeResource(res, R.drawable.pokyh_logo, BitmapFactory.Options().apply { inScaled = false })
 
     private val px = RecapCardFrame.pixels
-    val form = path(px.form)
-    val formMirrored = path(px.form, mirrored = true)
+    private val font = DrawnFont(Lettering.of(context))
+    // In the clean art style a plain card with round corners (cardFrame.ts drawn()), the same mirrored.
+    val form = if (clean) soft(1f, 1f, RecapCardFrame.W.toFloat() - 2, RecapCardFrame.H.toFloat() - 2, 15f) else path(px.form)
+    val formMirrored = if (clean) form else path(px.form, mirrored = true)
     /** The picture's window, in its own units (0, 0 its top left). */
-    val photo = path(px.photo)
-    val brand = path(RecapPixelFont.rects("pokyh.com", 1.0).rects, dx = 27.0, dy = 13.0)
-    val back = RecapPixelFont.rects("POKYH", 3.0).let { path(it.rects, dx = (RecapCardFrame.W - it.width) / 2, dy = 156.0) }
+    val photo = if (clean) soft(0f, 0f, PHOTO_W, PHOTO_H, RecapCardFrame.PHOTO_R.toFloat()) else path(px.photo)
+    /** All of the card's room but the window: what is cut off it, softly. */
+    val offPhoto = Path(photo).apply { toggleInverseFillType() }
+    val brand = if (clean) font.line("pokyh.com", 27f, 13f, 1f) else path(RecapPixelFont.rects("pokyh.com", 1.0).rects, dx = 27.0, dy = 13.0)
+    val back = if (clean) font.line("POKYH", (RecapCardFrame.W.toFloat() - font.width("POKYH") * 3) / 2, 156f, 3f)
+    else RecapPixelFont.rects("POKYH", 3.0).let { path(it.rects, dx = (RecapCardFrame.W - it.width) / 2, dy = 156.0) }
     val lattice = Path().apply {
         val cells = listOf(0 to 0, 2 to 2, 4 to 4, 6 to 6, 6 to 2, 2 to 6)
         var ty = 0.0
@@ -183,13 +191,19 @@ internal class CardArt private constructor(context: Context) {
     private val ratings = HashMap<String, Path>()
 
     fun rating(text: String): Path = ratings.getOrPut(text) {
+        if (clean) return@getOrPut font.line(text, RecapCardFrame.PHOTO_X1.toFloat() - font.width(text) * 2, 10f, 2f)
         val shape = RecapPixelFont.rects(text, 2.0)
         path(shape.rects, dx = RecapCardFrame.PHOTO_X1 - shape.width, dy = 10.0)
     }
 
     companion object {
-        @Volatile private var shared: CardArt? = null
-        fun of(context: Context): CardArt = shared ?: synchronized(this) { shared ?: CardArt(context.applicationContext).also { shared = it } }
+        private const val PHOTO_W = (RecapCardFrame.PHOTO_X1 - RecapCardFrame.PHOTO_X0).toFloat()
+        private const val PHOTO_H = (RecapCardFrame.PHOTO_Y1 - RecapCardFrame.PHOTO_Y0).toFloat()
+
+        private val shared = HashMap<Boolean, CardArt>()
+        fun of(context: Context, clean: Boolean): CardArt = synchronized(shared) { shared.getOrPut(clean) { CardArt(context.applicationContext, clean) } }
+
+        private fun soft(x: Float, y: Float, w: Float, h: Float, r: Float) = Path().apply { addRoundRect(x, y, x + w, y + h, r, r, Path.Direction.CW) }
 
         fun path(rects: List<PixelRect>, mirrored: Boolean = false, dx: Double = 0.0, dy: Double = 0.0) = Path().apply {
             for (r in rects) {
@@ -243,8 +257,8 @@ internal class CardArt private constructor(context: Context) {
     }
 }
 
-/** A text paint in Plus Jakarta Sans at a weight. */
-private fun jakarta(art: CardArt, weight: Int, size: Float, color: Int, spacing: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+/** A text paint in Plus Jakarta Sans at a weight; its letters at their exact places, as the card is laid out in dp, where whole ones bunch them up. */
+private fun jakarta(art: CardArt, weight: Int, size: Float, color: Int, spacing: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
     typeface = art.jakarta
     fontVariationSettings = "'wght' $weight"
     textSize = size
@@ -318,7 +332,11 @@ private class CardWords(art: CardArt, info: CardInfo, w: Float) {
  */
 internal class CardPainter(private val art: CardArt, private val density: Float) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val plain = Paint()
+    // Pixels keep their edges; drawn lines are smooth.
+    private val plain = Paint(if (art.clean) Paint.ANTI_ALIAS_FLAG else 0)
+    /** A drawn card has a line round it. */
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = 0xFF3A3A49.toInt() }
+    private val cutOff = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
     private val image = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val faded = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val words = HashMap<Pair<CardInfo, Float>, CardWords>()
@@ -431,6 +449,7 @@ internal class CardPainter(private val art: CardArt, private val density: Float)
     private fun flat(canvas: Canvas, info: CardInfo, face: CardFace, c: CardWords, w: Float, h: Float, unit: Float) {
         grid(canvas, unit) {
             plain.color = RecapCardFrame.GROUND.toInt(); canvas.drawPath(art.form, plain)
+            if (art.clean) canvas.drawPath(art.form, rim)
             plain.color = RecapCardFrame.INK.toInt()
             canvas.drawPath(art.brand, plain)
             canvas.drawPath(art.rating(info.rating), plain)
@@ -455,9 +474,11 @@ internal class CardPainter(private val art: CardArt, private val density: Float)
         fill.shader = RadialGradient(w / 2, h * 0.4f, w * 0.49f, intArrayOf(CardArt.white(0.03), 0), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
-        canvas.scale(unit, unit)
-        plain.color = CardArt.white(0.05)
-        canvas.drawPath(art.lattice, plain)
+        if (!art.clean) {
+            canvas.scale(unit, unit)
+            plain.color = CardArt.white(0.05)
+            canvas.drawPath(art.lattice, plain)
+        }
         canvas.restore()
     }
 
@@ -476,9 +497,12 @@ internal class CardPainter(private val art: CardArt, private val density: Float)
         val ph = ((RecapCardFrame.PHOTO_Y1 - RecapCardFrame.PHOTO_Y0) * unit).toFloat()
         canvas.save()
         canvas.translate((RecapCardFrame.PHOTO_X0 * unit).toFloat(), (RecapCardFrame.PHOTO_Y0 * unit).toFloat())
-        canvas.scale(unit, unit)
-        canvas.clipPath(art.photo)
-        canvas.scale(1 / unit, 1 / unit)
+        // Round corners are cut off at the end, softly; a clip's edge is hard.
+        if (art.clean) canvas.saveLayer(0f, 0f, pw, ph, null) else {
+            canvas.scale(unit, unit)
+            canvas.clipPath(art.photo)
+            canvas.scale(1 / unit, 1 / unit)
+        }
         fill.shader = RadialGradient(pw * 0.5f, ph * 0.3f, max(pw, ph) * 1.05f, intArrayOf(0xFF23232E.toInt(), 0xFF121218.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, pw, ph, fill)
         fill.shader = null
@@ -504,6 +528,11 @@ internal class CardPainter(private val art: CardArt, private val density: Float)
         )
         canvas.drawRect(0f, 0f, pw, ph, fill)
         fill.shader = null
+        if (art.clean) {
+            canvas.scale(unit, unit)
+            canvas.drawPath(art.offPhoto, cutOff)
+            canvas.restore()
+        }
         canvas.restore()
     }
 
@@ -601,6 +630,7 @@ internal class CardPainter(private val art: CardArt, private val density: Float)
         val still = cached(backArt, w, w, h) { c ->
             grid(c, unit) {
                 plain.color = RecapCardFrame.GROUND.toInt(); c.drawPath(this.art.formMirrored, plain)
+                if (this.art.clean) c.drawPath(this.art.formMirrored, rim)
                 plain.color = RecapCardFrame.INK.toInt()
                 c.drawPath(this.art.back, plain)
             }
@@ -662,7 +692,8 @@ internal fun TypeCardView(info: CardInfo, face: CardFace, run: CardRun, label: S
     val context = LocalContext.current
     val reduced = rememberReducedMotion()
     val density = androidx.compose.ui.platform.LocalDensity.current.density
-    val painter = remember(density) { CardPainter(CardArt.of(context), density) }
+    val clean = isClean()
+    val painter = remember(density, clean) { CardPainter(CardArt.of(context, clean), density) }
     // Seconds since the card came; every frame while it moves.
     val clock = remember { mutableDoubleStateOf(0.0) }
     var landed by remember { mutableStateOf(run == CardRun.Still || reduced) }

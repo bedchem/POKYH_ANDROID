@@ -85,6 +85,7 @@ import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
 import dev.plattnericus.pokyh.ui.pixel.holidaySprite
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
+import kotlinx.datetime.number
 
 /**
  * The week grid — six day columns (Mo–Sa) against a time axis built from the week's own lesson
@@ -352,7 +353,7 @@ private fun WeekGridHeaderRow(
             }
             dates.firstOrNull()?.let { first ->
                 Text(
-                    text = strings().common.monthsShort[first.monthNumber - 1],
+                    text = strings().common.monthsShort[first.month.number - 1],
                     style = PokyhType.caption.semibold(),
                     color = colors.textSecondary,
                     maxLines = 1,
@@ -379,7 +380,7 @@ private fun WeekGridHeaderRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "${dates.getOrNull(d)?.dayOfMonth ?: ""}",
+                        text = "${dates.getOrNull(d)?.day ?: ""}",
                         style = PokyhType.caption.semibold(),
                         color = if (isToday) Brand.onAccent else colors.textPrimary,
                         maxLines = 1,

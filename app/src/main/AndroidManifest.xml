@@ -91,6 +91,15 @@
             </intent-filter>
         </activity>
 
+        <!-- The server's push; bound only by the library inside this app. -->
+        <service
+            android:name=".core.push.PokyhPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".core.notifications.ReminderAlarmReceiver"
             android:exported="false" />

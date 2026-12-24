@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.serialization.builtins.ListSerializer
 import dev.plattnericus.pokyh.core.i18n.I18n
@@ -714,7 +715,7 @@ class HomeViewModel @Inject constructor(
             MensaWeekDay(
                 date = date,
                 weekday = I18n.s.common.weekdays[date.dayOfWeek.ordinal],
-                dateLabel = "%02d.%02d.".format(date.dayOfMonth, date.monthNumber),
+                dateLabel = "%02d.%02d.".format(date.day, date.month.number),
                 isToday = date == today,
                 isPast = date < today,
                 dishes = byDay[date].orEmpty(),

@@ -33,10 +33,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
+import kotlin.time.Instant
 
 /**
  * Gemeinsame Mensa-Datums-Logik (`MensaSchedule` in MensaView.swift): ab dem aktuellen Datum
@@ -92,7 +93,7 @@ object MensaSchedule {
     /** "8. November" in the language in use. */
     fun breakDate(key: String): String {
         val d = parseDishDate(key) ?: return key
-        return dev.plattnericus.pokyh.core.i18n.I18n.s.common.dayMonth(d.dayOfMonth, d.monthNumber)
+        return dev.plattnericus.pokyh.core.i18n.I18n.s.common.dayMonth(d.day, d.month.number)
     }
 
     /** "Heute", "Morgen", or "Donnerstag, 30. Oktober" ("Do, 30. Okt." when short) in the language in use (the web's dayLabel). */
@@ -103,9 +104,9 @@ object MensaSchedule {
             today -> t.mensa.today
             tomorrow -> t.mensa.tomorrow
             else -> if (short) {
-                "${t.common.weekdaysShort[date.dayOfWeek.ordinal]}, ${t.common.dayMonthShort(date.dayOfMonth, date.monthNumber)}"
+                "${t.common.weekdaysShort[date.dayOfWeek.ordinal]}, ${t.common.dayMonthShort(date.day, date.month.number)}"
             } else {
-                "${t.common.weekdays[date.dayOfWeek.ordinal]}, ${t.common.dayMonth(date.dayOfMonth, date.monthNumber)}"
+                "${t.common.weekdays[date.dayOfWeek.ordinal]}, ${t.common.dayMonth(date.day, date.month.number)}"
             }
         }
     }

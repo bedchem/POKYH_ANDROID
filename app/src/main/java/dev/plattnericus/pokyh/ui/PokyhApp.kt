@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -30,12 +32,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import dev.plattnericus.pokyh.core.notifications.NoticePages
 import dev.plattnericus.pokyh.core.update.AppUpdater
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.update.UpdateDialogHost
@@ -192,11 +196,13 @@ fun PokyhApp(appState: AppState) {
         // signing in would otherwise keep anyone from ever reaching a place to send it from.
         CrashReportDialog()
 
-        // The privacy notice after a first sign-in, or "aktualisiert" (AppState.checkPrivacyNotice):
-        // a banner where the offline notice sits, which never shows at the same time — the
-        // check skips an offline session.
+        // What needs a yes and hasn't been answered yet: one sheet, once the sign-in and its confetti
+        // are over. It says what the privacy notice would, so that banner only comes without it: when
+        // the notice changed and there is nothing to ask.
         val privacyNotice by appState.privacyNotice.collectAsStateWithLifecycle()
-        if (phase == AppState.Phase.Authed && !showSuccessFlash) {
+        val question by appState.consentQuestion.collectAsStateWithLifecycle()
+        val settled = phase == AppState.Phase.Authed && !showSuccessFlash
+        if (settled && question == null) {
             dev.plattnericus.pokyh.ui.privacy.PrivacyNoticeHost(
                 appState,
                 modifier = Modifier
@@ -206,32 +212,29 @@ fun PokyhApp(appState: AppState) {
             )
         }
 
+        // Android's own question comes last, and only after a yes or when there was nothing to ask.
+        val mayAsk by appState.notifPermissionDue.collectAsStateWithLifecycle()
+        LaunchedEffect(settled, question, mayAsk) {
+            if (settled && question == null && mayAsk) appState.askForNotifPermission()
+        }
+
         // What moderators decided about the account (ui/moderation): a popup per measure to
         // confirm, a refused write explained. Before the announcements, which wait for it.
         if (phase == AppState.Phase.Authed && !showSuccessFlash) {
             dev.plattnericus.pokyh.ui.moderation.ModerationHost()
         }
 
-        // What needs a yes and hasn't been answered yet, once the notice has been read and nothing
-        // else is being asked.
-        val question by appState.consentQuestion.collectAsStateWithLifecycle()
-        val choosing by appState.choosingNotifications.collectAsStateWithLifecycle()
-        if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && !choosing && updateState == AppUpdater.State.Idle) {
+        if (settled && updateState == AppUpdater.State.Idle) {
             question?.let { dev.plattnericus.pokyh.ui.privacy.ConsentHost(appState, it) }
         }
 
         // Admin announcement popups (backend /popups/active). Held back while the sign-in
         // check, a notice, a question or the update prompt is on screen so they never stack.
-        if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && question == null && !choosing && updateState == AppUpdater.State.Idle) {
+        if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && question == null && updateState == AppUpdater.State.Idle) {
             dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost()
         } else if (phase == AppState.Phase.Login || phase == AppState.Phase.Lock) {
             // A sign-in that failed because WebUntis is down gets its explanation here.
             dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost(asks = false)
-        }
-
-        // Which notifications, once they were allowed; after the notices that have to be read first.
-        if (choosing && phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null) {
-            dev.plattnericus.pokyh.ui.settings.NotificationChooserSheet(onDismiss = appState::notificationChoicesClosed)
         }
 
         // A recap ("Dein Schuljahr") as a story over everything; it opens by itself once, when no
@@ -256,9 +259,7 @@ fun PokyhApp(appState: AppState) {
  * The authed tab shell. One shared [PokyhNavHost] whose start destination follows the selected
  * tab — the standard Compose "single NavHost behind a bottom bar" pattern.
  *
- * KNOWN SIMPLIFICATION: iOS gives each tab its own `NavigationStack` (an independent back stack
- * that survives switching tabs). This could be split into 5 stacks later if losing per-tab
- * navigation history on tab switch turns out to matter.
+ * Back goes one step back, over the tabs as well: [dev.plattnericus.pokyh.ui.navigation.TabTrail].
  */
 @Composable
 private fun AuthedShell(appState: AppState) {
@@ -293,23 +294,21 @@ private fun AuthedShell(appState: AppState) {
      */
     val startRoute = rememberSaveable { effectiveTab.route }
 
+    /** Which tabs one came through: back goes the same way (ui/navigation/TabTrail.kt). */
+    val trail = dev.plattnericus.pokyh.ui.navigation.rememberTabTrail(navController)
+    val tabThere: (AppTab) -> Boolean = { hasUntis || (it != AppTab.Timetable && it != AppTab.Grades) }
+
     /** The tab whose stack is currently on screen — the one being left when [effectiveTab] changes. */
     var shownTab by rememberSaveable { mutableStateOf(effectiveTab) }
 
     LaunchedEffect(effectiveTab) {
         val leaving = shownTab
         shownTab = effectiveTab
-        if (navController.currentDestination?.route == effectiveTab.route) return@LaunchedEffect
-        // Leave the old tab at its root before its state is saved. Otherwise whatever was pushed
-        // on top of it (Profil, Nachrichten, a subject) is saved with it and `restoreState`
-        // brings it straight back the next time that tab is tapped. The root's own state — its
-        // scroll position, its ViewModel — is still saved and restored.
-        if (leaving != effectiveTab) navController.popBackStack(leaving.route, inclusive = false)
-        navController.navigate(effectiveTab.route) {
-            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
+        // The same tab again (the phone was turned): what is open in it stays.
+        if (leaving == effectiveTab || navController.currentDestination?.route == effectiveTab.route) return@LaunchedEffect
+        // The old tab is kept with the pages opened in it (Profil, Nachrichten, a subject), for the
+        // way back. The new one shows its root, with its scroll position and its ViewModel.
+        trail.open(effectiveTab, from = leaving)
     }
 
     // A tapped notification's screen (a new grade's subject, a message, a reminder). This shell
@@ -364,6 +363,15 @@ private fun AuthedShell(appState: AppState) {
         }
     }
 
+    // Also when the app comes back to the page it was on.
+    androidx.lifecycle.compose.LifecycleResumeEffect(currentEntry, session?.username) {
+        currentEntry?.let { entry ->
+            @Suppress("DEPRECATION")
+            appState.pageOpened(NoticePages.page(entry.destination.route.orEmpty()) { entry.arguments?.get(it)?.toString() })
+        }
+        onPauseOrDispose {}
+    }
+
     val unreadMessages by appState.unreadMessages.collectAsStateWithLifecycle()
     val mensaAvailable by appState.mensaAvailable.collectAsStateWithLifecycle()
     val navItems = buildList {
@@ -377,9 +385,14 @@ private fun AuthedShell(appState: AppState) {
     // The tabs follow the window, as the web's frame does: a bar along the bottom on phones, a
     // floating one on mid-size windows, a side bar on wide ones (tablets on their side).
     val width = dev.plattnericus.pokyh.ui.theme.widthClass()
+    // The open tab tapped again: from a page opened in it back to its first page.
+    val onSelect: (AppTab) -> Unit = { tab ->
+        if (tab == effectiveTab) trail.toRoot(tab)
+        appState.selectTab(tab)
+    }
     Row(Modifier.fillMaxSize().background(PokyhTheme.colors.bg)) {
         if (width == dev.plattnericus.pokyh.ui.theme.WidthClass.Expanded) {
-            dev.plattnericus.pokyh.ui.navigation.PokyhSideNav(items = navItems, selected = effectiveTab, onSelect = { appState.selectTab(it) })
+            dev.plattnericus.pokyh.ui.navigation.PokyhSideNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
         }
         Scaffold(
             modifier = Modifier.weight(1f),
@@ -387,20 +400,41 @@ private fun AuthedShell(appState: AppState) {
             bottomBar = {
                 when (width) {
                     dev.plattnericus.pokyh.ui.theme.WidthClass.Compact ->
-                        PokyhBottomNav(items = navItems, selected = effectiveTab, onSelect = { appState.selectTab(it) })
+                        PokyhBottomNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
                     dev.plattnericus.pokyh.ui.theme.WidthClass.Medium ->
-                        dev.plattnericus.pokyh.ui.navigation.PokyhFloatingNav(items = navItems, selected = effectiveTab, onSelect = { appState.selectTab(it) })
+                        dev.plattnericus.pokyh.ui.navigation.PokyhFloatingNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
                     dev.plattnericus.pokyh.ui.theme.WidthClass.Expanded -> Unit
                 }
             },
         ) { innerPadding ->
+            val direction = LocalLayoutDirection.current
             PokyhNavHost(
                 navController = navController,
                 startDestination = startRoute,
                 // Consumed, not just applied: the tab screens are Scaffolds of their own, and an
                 // inner Scaffold still sees the raw navigation-bar inset and pads for it a second
                 // time — a bare strip of canvas between the content and the nav bar.
-                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding().fillMaxSize(),
+                modifier = Modifier
+                    .padding(
+                        start = innerPadding.calculateStartPadding(direction),
+                        end = innerPadding.calculateEndPadding(direction),
+                        bottom = innerPadding.calculateBottomPadding(),
+                    )
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding()
+                    .fillMaxSize()
+                    .clipToBounds(),
+                topInset = innerPadding.calculateTopPadding(),
+                trail = trail,
+                backLeads = trail.leads(effectiveTab, tabThere),
+                onTabBack = {
+                    trail.back(effectiveTab, tabThere)?.let { tab ->
+                        // Set first, so the effect above sees nothing left to navigate.
+                        shownTab = tab
+                        appState.returnToTab(tab)
+                    }
+                },
+                onTab = appState::selectTab,
             )
         }
     }

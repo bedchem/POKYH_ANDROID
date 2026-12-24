@@ -19,9 +19,10 @@ This repository is the native Android app, written in Kotlin with Jetpack Compos
 - **To-dos and class reminders:** shared with your class.
 - **Notifications:** for messages, grades, cancelled lessons, class register entries, to-dos,
   reminders, comments and announcements, each with its own switch. Tapping one opens it in the app.
-  The app looks for news itself, also while it is closed, in every account whose owner
-  agreed to it (`core/consent/Consents.kt`, `core/checks/AccountChecks.kt`); there is no push from
-  the server.
+  For accounts whose owner agreed (`core/consent/Consents.kt`), the server pushes messages, grades,
+  class register entries, to-dos and reminders, also while the app is closed (`core/push`: the
+  website's web push through Google Play services, no Firebase project). The rest, and everything
+  on phones without them, the app looks for itself (`core/checks/AccountChecks.kt`).
 - **Offline:** the app keeps working with the last loaded data and shows how old it is.
 - **Accounts and sign-in:** several accounts, fingerprint unlock, and signing in on a computer
   by scanning a QR code.

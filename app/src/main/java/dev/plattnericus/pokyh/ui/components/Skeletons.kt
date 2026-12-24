@@ -73,13 +73,13 @@ fun SkeletonBlock(
     shape: Shape = PokyhShapes.xs,
 ) {
     val sized = if (width != null) modifier.width(width) else modifier.fillMaxWidth()
-    Box(modifier = sized.height(height).insetSurface(shape).shimmer())
+    Box(modifier = sized.height(height).insetSurface(shape).shimmer(shape))
 }
 
 /** Circular placeholder for an avatar or icon tile. */
 @Composable
 fun SkeletonCircle(size: Dp = 44.dp, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.size(size).insetSurface(PokyhShapes.pill).shimmer())
+    Box(modifier = modifier.size(size).insetSurface(PokyhShapes.pill).shimmer(PokyhShapes.pill))
 }
 
 /** The two-line title/subtitle stack that most rows and cards lead with. */
@@ -134,7 +134,7 @@ fun TileRowSkeleton(modifier: Modifier = Modifier, rows: Int = 3) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.rowGap)) {
         repeat(rows) {
             PokyhTileRow {
-                Box(Modifier.width(4.dp).height(40.dp).insetSurface(PokyhShapes.xs).shimmer())
+                Box(Modifier.width(4.dp).height(40.dp).insetSurface(PokyhShapes.xs).shimmer(PokyhShapes.xs))
                 SkeletonTextPair(
                     modifier = Modifier.weight(1f),
                     titleWidth = SkeletonWidth.title,
@@ -150,7 +150,7 @@ fun TileRowSkeleton(modifier: Modifier = Modifier, rows: Int = 3) {
 @Composable
 fun MediaCardSkeleton(modifier: Modifier = Modifier, imageHeight: Dp = 150.dp) {
     PokyhBleedCard(modifier = modifier) {
-        Box(Modifier.fillMaxWidth().height(imageHeight).insetSurface(PokyhShapes.xs).shimmer())
+        Box(Modifier.fillMaxWidth().height(imageHeight).insetSurface(PokyhShapes.xs).shimmer(PokyhShapes.xs))
         Column(
             modifier = Modifier.padding(PokyhSpacing.card),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
@@ -190,7 +190,7 @@ fun MensaDayCardSkeleton(width: Dp, modifier: Modifier = Modifier, dishes: Int =
                 horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
                 verticalAlignment = Alignment.Top,
             ) {
-                Box(Modifier.size(46.dp).insetSurface(PokyhShapes.sm).shimmer())
+                Box(Modifier.size(46.dp).insetSurface(PokyhShapes.sm).shimmer(PokyhShapes.sm))
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
@@ -300,7 +300,7 @@ private fun SkeletonDayColumn(blocks: List<Pair<Float, Float>>, modifier: Modifi
                     .weight(height)
                     .padding(vertical = 1.dp)
                     .insetSurface(PokyhShapes.sm)
-                    .shimmer(),
+                    .shimmer(PokyhShapes.sm),
             )
             consumed = start + height
         }

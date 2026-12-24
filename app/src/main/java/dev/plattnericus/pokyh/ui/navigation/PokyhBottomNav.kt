@@ -1,7 +1,6 @@
 package dev.plattnericus.pokyh.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -44,9 +42,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
@@ -78,12 +77,12 @@ fun PokyhBottomNav(
     val tone = PokyhDecorative.periwinkle(colors.isDark)
     val index = items.indexOfFirst { it.tab == selected }
     // The pill's place, in tabs: animated so it glides rather than jumps (the web's GLIDE spring).
-    val at by animateFloatAsState(
+    val at = animateFloatAsState(
         targetValue = index.coerceAtLeast(0).toFloat(),
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
         label = "tabPill",
     )
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .shadow(14.dp, BarShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
@@ -91,13 +90,18 @@ fun PokyhBottomNav(
             .navigationBarsPadding()
             .padding(8.dp),
     ) {
-        val tabWidth = maxWidth / items.size.coerceAtLeast(1)
         if (index >= 0) {
             // The pill sits where the tab's own pill box is: centred, 3dp from the tab's top.
             Box(
                 Modifier
-                    .offset(x = tabWidth * at + (tabWidth - PillWidth) / 2, y = (TabHeight - PillHeight - 4.dp - 14.dp) / 2)
-                    .size(PillWidth, PillHeight)
+                    .layout { measurable, constraints ->
+                        val pill = measurable.measure(Constraints.fixed(PillWidth.roundToPx(), PillHeight.roundToPx()))
+                        val tab = constraints.maxWidth / items.size.coerceAtLeast(1).toFloat()
+                        val top = ((TabHeight - PillHeight - 4.dp - 14.dp) / 2).roundToPx()
+                        layout(constraints.maxWidth, pill.height) {
+                            pill.placeWithLayer(0, top) { translationX = tab * at.value + (tab - pill.width) / 2f }
+                        }
+                    }
                     .background(tone.fill, PokyhShapes.pill),
             )
         }

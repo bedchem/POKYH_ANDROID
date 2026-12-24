@@ -85,6 +85,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import dev.plattnericus.pokyh.ui.theme.wideContent
+import kotlinx.datetime.number
 
 /**
  * Mensa — dishes grouped by day. The one screen in the app built out of image cards rather than
@@ -298,7 +299,7 @@ private fun MensaPlan(
                 val title = when (w) {
                     thisWeek -> t.thisWeek
                     thisWeek + 1 -> t.nextWeek
-                    else -> t.fromDate(c.dayMonth(first.dayOfMonth, first.monthNumber))
+                    else -> t.fromDate(c.dayMonth(first.day, first.month.number))
                 }
                 Text(title, style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, modifier = Modifier.padding(top = 40.dp, bottom = 16.dp))
             }
@@ -512,7 +513,7 @@ private fun DishCard(
                 Spacer(Modifier.weight(1f))
                 val price = dish.price
                 if (price != null && price > 0) {
-                    Text(String.format("%.2f €", price), style = PokyhType.caption, color = colors.textSecondary)
+                    Text("${dev.plattnericus.pokyh.core.util.Fmt.fixed(price)} €", style = PokyhType.caption, color = colors.textSecondary)
                 }
             }
             Text(dish.name, style = PokyhType.title3, color = colors.textPrimary, modifier = Modifier.fillMaxWidth())

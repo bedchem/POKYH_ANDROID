@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.todos
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 import dev.plattnericus.pokyh.ui.components.strikeThrough
 import dev.plattnericus.pokyh.ui.components.CheckCircle
@@ -88,13 +90,14 @@ import androidx.compose.foundation.background
  * [PokyhFab]. Rows stand on their own surface rather than in a grouped card, because each one is
  * independently swipeable and a swipe out of a grouped card would tear the card. */
 @Composable
-fun TodosScreen(onNavigateBack: () -> Unit = {}, viewModel: TodosViewModel = hiltViewModel()) {
+fun TodosScreen(onNavigateBack: () -> Unit = {}, openNew: Boolean = false, viewModel: TodosViewModel = hiltViewModel()) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val backendStatus by viewModel.backendStatus.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val hasBackend = session?.apiToken != null
-    var showAdd by remember { mutableStateOf(false) }
+    // Asked for from the widget: once, not again after the phone was turned.
+    var showAdd by rememberSaveable { mutableStateOf(openNew) }
     var editingTodo by remember { mutableStateOf<ApiTodo?>(null) }
     val openCount = ui.todos.count { !it.done }
 
@@ -329,6 +332,7 @@ private fun AddTodoSheet(
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -420,8 +424,9 @@ private fun AddTodoSheet(
         val timeState = androidx.compose.material3.rememberTimePickerState(initialHour = dueMinute / 60, initialMinute = dueMinute % 60, is24Hour = true)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showTimePicker = false },
+            shape = PokyhShapes.xl,
             containerColor = PokyhTheme.colors.card,
-            title = { Text(strings().tasks.dueTime, style = PokyhType.headline, color = PokyhTheme.colors.textPrimary) },
+            title = { Text(strings().tasks.dueTime, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             text = { androidx.compose.material3.TimePicker(state = timeState) },
             confirmButton = {
                 PokyhTextButton(text = strings().tasks.apply, onClick = { dueMinute = timeState.hour * 60 + timeState.minute; showTimePicker = false })

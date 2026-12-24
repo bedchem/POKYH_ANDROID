@@ -98,6 +98,12 @@ import dev.plattnericus.pokyh.ui.pixel.PixelPalette
 import dev.plattnericus.pokyh.ui.pixel.Sprite
 import dev.plattnericus.pokyh.ui.pixel.Wear
 import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
+import dev.plattnericus.pokyh.ui.clean.CleanArt
+import dev.plattnericus.pokyh.ui.clean.Worn
+import dev.plattnericus.pokyh.ui.components.ArtSwitch
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -117,11 +123,11 @@ import kotlin.math.roundToInt
 //
 // And the story's last page, where it is made (web components/recap/RecapSummary.tsx).
 
-private const val CARD_W = 180
-private const val CARD_H = 320
+internal const val CARD_W = 180
+internal const val CARD_H = 320
 private const val GLYPH_H = RecapPixelFont.GLYPH_HEIGHT
 private const val LINE = GLYPH_H + 3
-private const val CARD_SLOTS = 5
+internal const val CARD_SLOTS = 5
 
 /** How many changes "Rückgängig" can take back. */
 private const val UNDO_STEPS = 50
@@ -129,7 +135,7 @@ private const val UNDO_STEPS = 50
 private val POSTER_COLORS = listOf(0xFFFF5D3A, 0xFF2F6BFF, 0xFF0F9D63, 0xFFFFBF1F, 0xFF8B3DFF, 0xFFFF4F9A, 0xFF1B1640).map { it.toInt() }
 
 /** The web's poses (components/recap/reactions.ts): the mascot's look and what it wears. */
-private enum class CardPose(val key: String, val pose: Mascot.Pose, val head: Wear.Item? = null, val face: Wear.Item? = null) {
+internal enum class CardPose(val key: String, val pose: Mascot.Pose, val head: Wear.Item? = null, val face: Wear.Item? = null) {
     Cool("poseCool", Mascot.Pose(Mascot.Eyes.Open, 1 to 0, Mascot.Mouth.Smile, Mascot.Arms.Thumb), face = Wear.Item.Shades),
     Legend("poseLegend", Mascot.Pose(Mascot.Eyes.Stars, 0 to 0, Mascot.Mouth.Grin, Mascot.Arms.Cheer), head = Wear.Item.Crown),
     Wave("poseWave", Mascot.Pose(Mascot.Eyes.Happy, 0 to 0, Mascot.Mouth.Grin, Mascot.Arms.Wave)),
@@ -141,6 +147,15 @@ private enum class CardPose(val key: String, val pose: Mascot.Pose, val head: We
     Sleepy("poseSleepy", Mascot.Pose(Mascot.Eyes.Closed, 0 to 0, Mascot.Mouth.O, Mascot.Arms.Down)),
     Angel("poseAngel", Mascot.Pose(Mascot.Eyes.Closed, 0 to 0, Mascot.Mouth.Smile, Mascot.Arms.Down)),
     ;
+
+    /** What the drawn one wears. */
+    val worn: Worn? get() = when (head ?: face) {
+        Wear.Item.PartyHat -> Worn.PartyHat
+        Wear.Item.GradCap -> Worn.GradCap
+        Wear.Item.Crown -> Worn.Crown
+        Wear.Item.Shades -> Worn.Shades
+        null -> null
+    }
 
     /** Its shadow, the mascot, the magnifier's glass, shades (never over shut eyes or hands), the hat. */
     val sprites: List<Sprite> by lazy {
@@ -157,7 +172,7 @@ private enum class CardPose(val key: String, val pose: Mascot.Pose, val head: We
     }
 }
 
-private data class PosterData(val title: String, val name: String, val items: List<Pair<String, String>>, val pose: CardPose, val color: Int)
+internal data class PosterData(val title: String, val name: String, val items: List<Pair<String, String>>, val pose: CardPose, val color: Int)
 
 /** A grid of pixels to draw on; see-through colours (the shadow, glass) lie over what is below. */
 private class PixelCanvas(val w: Int, val h: Int, fill: Int) {
@@ -238,9 +253,9 @@ private class PosterText(val c: PixelCanvas) {
 }
 
 /** Text on a poster colour (dark on the light ones), and its rows: the colour a step darker. */
-private class Inks(val ink: Int, val soft: Int, val box: Int)
+internal class Inks(val ink: Int, val soft: Int, val box: Int)
 
-private fun inks(color: Int): Inks {
+internal fun inks(color: Int): Inks {
     val r = (color shr 16) and 255
     val g = (color shr 8) and 255
     val b = color and 255
@@ -301,11 +316,29 @@ private fun drawPoster(d: PosterData): Bitmap {
     return c.bitmap()
 }
 
-/** The poster as the overview shows it: the first figures, the first pose and color. */
-internal fun posterPreview(title: String, name: String, figures: List<Pair<String, String>>): Bitmap =
-    drawPoster(PosterData(title, name, figures.take(CARD_SLOTS), CardPose.entries.first(), POSTER_COLORS.first()))
+/** The poster the overview shows: the first figures, the first pose and color. */
+internal fun firstPoster(title: String, name: String, figures: List<Pair<String, String>>) =
+    PosterData(title, name, figures.take(CARD_SLOTS), CardPose.entries.first(), POSTER_COLORS.first())
 
-private fun bigPng(d: PosterData): Bitmap = Bitmap.createScaledBitmap(drawPoster(d), CARD_W * 6, CARD_H * 6, false)
+/** The poster on the screen, in the art style chosen. */
+@Composable
+internal fun PosterPicture(d: PosterData, description: String, modifier: Modifier) {
+    ArtSwitch(
+        modifier.aspectRatio(CARD_W.toFloat() / CARD_H),
+        pixel = {
+            val picture = remember(d) { drawPoster(d).asImageBitmap() }
+            Image(picture, contentDescription = description, filterQuality = FilterQuality.None, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        },
+        clean = {
+            val context = LocalContext.current
+            CleanArt(remember(d) { cleanPoster(d, context) }, Modifier.fillMaxSize(), contentDescription = description, keepAspect = false, animate = false)
+        },
+    )
+}
+
+/** The picture to keep and to share: the poster at six times its size. */
+private fun bigPng(d: PosterData, clean: Boolean, context: Context): Bitmap =
+    if (clean) cleanPosterPicture(d, context, 6) else Bitmap.createScaledBitmap(drawPoster(d), CARD_W * 6, CARD_H * 6, false)
 
 /** A pose on its own, as its tile shows it: the web's PoseIcon (viewBox -4 -16 48 54). */
 private val poseIcons = HashMap<CardPose, ImageBitmap>()
@@ -429,7 +462,7 @@ internal fun PosterEditor(
     val order = (look.chosen ?: items.take(CARD_SLOTS).map { it.id }).filter { id -> items.any { it.id == id } }
     val shown = order.mapNotNull { id -> items.firstOrNull { it.id == id } }.take(CARD_SLOTS)
     val data = PosterData(title, if (look.showName) firstName else "", shown.map { t(it.label) to it.value }, look.pose, look.color)
-    val poster = remember(data) { drawPoster(data).asImageBitmap() }
+    val clean = isClean()
     val changed = look != start
 
     // Every change can be taken back, one at a time.
@@ -456,7 +489,7 @@ internal fun PosterEditor(
         if (busy) return
         busy = true
         scope.launch {
-            val png = withContext(Dispatchers.Default) { bigPng(data) }
+            val png = withContext(Dispatchers.Default) { bigPng(data, clean, context) }
             shareImage(context, png, shareText)
             busy = false
         }
@@ -465,7 +498,7 @@ internal fun PosterEditor(
         if (busy) return
         busy = true
         scope.launch {
-            val png = withContext(Dispatchers.Default) { bigPng(data) }
+            val png = withContext(Dispatchers.Default) { bigPng(data, clean, context) }
             // Where the gallery can't take it (older Android), the share sheet can save it.
             if (saveImage(context, png)) note = t("shareSaved") else shareImage(context, png, shareText)
             busy = false
@@ -516,13 +549,7 @@ internal fun PosterEditor(
 
     @Composable
     fun Poster(modifier: Modifier, cut: Dp) {
-        Image(
-            poster,
-            contentDescription = title,
-            filterQuality = FilterQuality.None,
-            contentScale = ContentScale.Fit,
-            modifier = modifier.then(posterLayer).clip(PixelCut(cut)),
-        )
+        PosterPicture(data, title, modifier.then(posterLayer).clip(storyCorners(cut, round = 22.dp)))
     }
 
     @Composable
@@ -531,7 +558,7 @@ internal fun PosterEditor(
         LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 600f)) }
         PressBox(
             Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.6f) / 0.4f).coerceIn(0f, 1f) }
-                .height(height.dp).background(colors.chip, PixelCut(3.dp)),
+                .height(height.dp).background(colors.chip, storyCorners(3.dp)),
             role = Role.Button, onClick = { change(start) },
         ) {
             Row(Modifier.padding(horizontal = 12.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -547,11 +574,11 @@ internal fun PosterEditor(
         Row(modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val canUndo = past.isNotEmpty()
             PressBox(
-                Modifier.size(height.dp).graphicsLayer { alpha = if (canUndo) 1f else 0.4f }.background(quiet, PixelCut(cut)),
+                Modifier.size(height.dp).graphicsLayer { alpha = if (canUndo) 1f else 0.4f }.background(quiet, storyCorners(cut)),
                 role = Role.Button, enabled = canUndo, label = t("customizeUndo"), onClick = { undo() },
             ) { Icon(PokyhIcons.recapUndo, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
             PressBox(
-                Modifier.weight(1f).fillMaxHeight().background(quiet, PixelCut(cut)),
+                Modifier.weight(1f).fillMaxHeight().background(quiet, storyCorners(cut)),
                 role = Role.Button, enabled = !busy, label = t("downloadPngLong"), onClick = { save() },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -560,7 +587,7 @@ internal fun PosterEditor(
                 }
             }
             PressBox(
-                Modifier.weight(1.5f).fillMaxHeight().background(colors.accent, PixelCut(cut)),
+                Modifier.weight(1.5f).fillMaxHeight().background(colors.accent, storyCorners(cut)),
                 role = Role.Button, enabled = !busy, onClick = { share() },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -755,7 +782,7 @@ private fun PressBox(
 private fun TabButton(label: String, extra: String?, on: Boolean, colors: StoryColors, height: Float, font: Float, modifier: Modifier, onClick: () -> Unit) {
     val density = LocalDensity.current
     PressBox(
-        modifier.height(height.dp).clip(PixelCut(3.dp)).background(if (on) colors.edge else colors.chip)
+        modifier.height(height.dp).clip(storyCorners(3.dp)).background(if (on) colors.edge else colors.chip)
             .drawBehind { if (on) drawRect(colors.accent, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx())) }
             .semantics { selected = on },
         role = Role.Tab, scale = 0.98f, onClick = onClick,
@@ -763,7 +790,7 @@ private fun TabButton(label: String, extra: String?, on: Boolean, colors: StoryC
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, style = heavy(font, density, line = 1.2f), color = if (on) Color.White else colors.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (extra != null) {
-                Text(extra, style = heavy(11.5f, density, line = 1.2f), color = colors.soft, maxLines = 1, modifier = Modifier.background(colors.bg).padding(horizontal = 6.dp, vertical = 1.dp))
+                Text(extra, style = heavy(11.5f, density, line = 1.2f), color = colors.soft, maxLines = 1, modifier = Modifier.background(colors.bg, countCorners()).padding(horizontal = 6.dp, vertical = 1.dp))
             }
         }
     }
@@ -774,7 +801,7 @@ private fun TabButton(label: String, extra: String?, on: Boolean, colors: StoryC
 private fun TileBox(on: Boolean, colors: StoryColors, modifier: Modifier, dim: Boolean = false, a11y: Modifier = Modifier, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
     val fg = if (on) colors.accentInk else Color.White
     PressBox(
-        modifier.graphicsLayer { alpha = if (dim) 0.45f else 1f }.background(if (on) colors.accent else colors.chip, PixelCut(3.dp)).then(a11y),
+        modifier.graphicsLayer { alpha = if (dim) 0.45f else 1f }.background(if (on) colors.accent else colors.chip, storyCorners(3.dp)).then(a11y),
         role = Role.Button, onClick = onClick,
     ) { content(fg) }
 }
@@ -789,9 +816,10 @@ private fun PoseTile(pose: CardPose, label: String, on: Boolean, colors: StoryCo
                 val loop = rememberInfiniteTransition(label = "bob")
                 loop.animateFloat(0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "bob").value
             } else 0f
-            Image(
-                poseIcon(pose), null, filterQuality = FilterQuality.None, contentScale = ContentScale.Fit,
-                modifier = Modifier.size(icon.dp).graphicsLayer { translationY = -bob * 1.5f * icon / 48 * density.density },
+            ArtSwitch(
+                Modifier.size(icon.dp).graphicsLayer { translationY = -bob * 1.5f * icon / 48 * density.density },
+                pixel = { Image(poseIcon(pose), null, filterQuality = FilterQuality.None, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) },
+                clean = { CleanArt(poseDrawing(pose), Modifier.fillMaxSize(), clip = false, keepAspect = false, animate = false) },
             )
             Text(label, style = heavy(font, density, line = 1.3f), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
@@ -802,23 +830,27 @@ private fun PoseTile(pose: CardPose, label: String, on: Boolean, colors: StoryCo
 @Composable
 private fun Swatch(color: Int, on: Boolean, colors: StoryColors, label: String, pad: Float, modifier: Modifier, onClick: () -> Unit) {
     TileBox(on, colors, modifier, a11y = Modifier.semantics { selected = on; role = Role.RadioButton; contentDescription = label }, onClick = onClick) {
-        Box(Modifier.fillMaxSize().padding(pad.dp).background(Color(color), PixelCut(2.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(pad.dp).background(Color(color), storyCorners(2.dp, round = 9.dp)), contentAlignment = Alignment.Center) {
             if (on) Icon(PokyhIcons.recapCheck, null, tint = Color(inks(color).ink), modifier = Modifier.size(20.dp))
         }
     }
 }
+
+/** The corners of a small count. */
+@Composable
+private fun countCorners() = if (isClean()) RoundedCornerShape(6.dp) else RectangleShape
 
 /** Its place on the poster (or an empty box). */
 @Composable
 private fun Badge(f: FigureEntry, fg: Color, colors: StoryColors) {
     val density = LocalDensity.current
     if (f.on) {
-        Box(Modifier.size(20.dp).background(colors.accentInk), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(20.dp).background(colors.accentInk, countCorners()), contentAlignment = Alignment.Center) {
             if (f.place != null) Text("${f.place}", style = heavy(11.5f, density, weight = FontWeight.Black, line = 1f), color = colors.accent)
             else Icon(PokyhIcons.recapCheck, null, tint = colors.accent, modifier = Modifier.size(11.dp))
         }
     } else {
-        Box(Modifier.size(20.dp).border(2.dp, fg.copy(alpha = 0.5f)))
+        Box(Modifier.size(20.dp).border(2.dp, fg.copy(alpha = 0.5f), countCorners()))
     }
 }
 
@@ -866,7 +898,7 @@ private fun GroupLabel(text: String, font: Float, colors: StoryColors, screenH: 
     Row(Modifier.fillMaxWidth().padding(bottom = (screenH * 0.01f).coerceIn(6f, 10f).dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text.uppercase(), style = heavy(font, density, tracking = 0.05f, line = 1.2f), color = colors.soft, modifier = Modifier.weight(1f).semantics { heading() })
         if (count != null) {
-            Text(count, style = heavy(font, density, line = 1.2f), color = colors.soft, modifier = Modifier.background(colors.chip).padding(horizontal = 7.dp, vertical = 2.dp))
+            Text(count, style = heavy(font, density, line = 1.2f), color = colors.soft, modifier = Modifier.background(colors.chip, countCorners()).padding(horizontal = 7.dp, vertical = 2.dp))
         }
     }
 }
@@ -886,7 +918,7 @@ private fun Note(text: String, colors: StoryColors, top: Float, font: Float) {
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.6f) / 0.4f).coerceIn(0f, 1f) }
-                .background(colors.accent, PixelCut(3.dp))
+                .background(colors.accent, storyCorners(3.dp))
                 .padding(horizontal = 14.dp, vertical = 8.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )

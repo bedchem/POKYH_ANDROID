@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.login
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ fun PasswordResetSheet(viewModel: LoginViewModel, initialUsername: String, onDis
         sheetState = sheetState,
         containerColor = PokyhTheme.colors.card,
         shape = PokyhShapes.topXxl,
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier

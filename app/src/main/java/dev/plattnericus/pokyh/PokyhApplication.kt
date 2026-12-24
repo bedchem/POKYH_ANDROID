@@ -8,6 +8,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.request.crossfade
 import dagger.hilt.android.HiltAndroidApp
 import dev.plattnericus.pokyh.core.diagnostics.CrashLog
 import dev.plattnericus.pokyh.core.notifications.NotificationSyncWorker
@@ -28,7 +32,7 @@ import javax.inject.Inject
  * app-lifecycle → [dev.plattnericus.pokyh.state.AppState] auto-lock).
  */
 @HiltAndroidApp
-class PokyhApplication : Application(), Configuration.Provider {
+class PokyhApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var pokyhNotifications: PokyhNotifications
@@ -36,6 +40,10 @@ class PokyhApplication : Application(), Configuration.Provider {
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
+    /** Pictures fade in when they arrive; one that is in memory already is simply there. */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context).crossfade(180).build()
 
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)

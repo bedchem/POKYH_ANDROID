@@ -111,6 +111,7 @@ import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
 import androidx.compose.foundation.layout.BoxWithConstraints
 import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import dev.plattnericus.pokyh.ui.theme.wideContent
+import kotlinx.datetime.number
 
 /**
  * `TimetableView` (TimetableView.swift), ported. Week/day segmented control, a `HorizontalPager`
@@ -455,7 +456,7 @@ private fun WeekPageContent(
                 OfflineStateView(title = strings().timetable.unknownTitle, message = strings().timetable.offlineUnknown, onRetry = onRetry)
             } else if (state.entries.isEmpty()) {
                 // A week without school: the holidays look like the time of year of the week shown.
-                HolidayWeek(month = dates.firstOrNull()?.monthNumber ?: 0, name = dev.plattnericus.pokyh.core.util.holidayNameOn(dayNums.firstOrNull() ?: 0))
+                HolidayWeek(month = dates.firstOrNull()?.month?.number ?: 0, name = dev.plattnericus.pokyh.core.util.holidayNameOn(dayNums.firstOrNull() ?: 0))
             } else {
                 val dayEntries = (0 until 6).map { d -> state.entries.filter { it.date == dayNums[d] } }
                 val anyDayHasEntries = dayEntries.any { it.isNotEmpty() }
@@ -607,7 +608,7 @@ private fun DayChipsRow(
         selectedIndex = selectedDay,
         onSelect = onSelect,
         weekdayLabel = { dayLabels.getOrElse(it) { "" } },
-        dayNumberLabel = { "${dates.getOrNull(it)?.dayOfMonth ?: ""}" },
+        dayNumberLabel = { "${dates.getOrNull(it)?.day ?: ""}" },
         isToday = { dayNums.getOrNull(it) == todayNum },
         modifier = Modifier
             .padding(horizontal = PokyhSpacing.screenH)

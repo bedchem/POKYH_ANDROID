@@ -34,9 +34,23 @@ class SmoothCornerShape(
     private val steps: Int = 10,
 ) : Shape {
 
+    /** The last outlines drawn: a card asks for the same one for its shadow, its fill and its clip. */
+    private val recent = object : LinkedHashMap<Pair<Size, Float>, Outline>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Size, Float>, Outline>) = size > 24
+    }
+
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val r = with(density) { radius.toPx() }.coerceAtMost(minOf(size.width, size.height) / 2f)
         if (r <= 0f) return Outline.Rectangle(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
+        return synchronized(recent) { recent.getOrPut(size to r) { trace(size, r) } }
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is SmoothCornerShape && other.radius == radius && other.exponent == exponent && other.steps == steps
+
+    override fun hashCode(): Int = (radius.hashCode() * 31 + exponent.hashCode()) * 31 + steps
+
+    private fun trace(size: Size, r: Float): Outline {
 
         val w = size.width
         val h = size.height
@@ -144,3 +158,15 @@ class TopSmoothCornerShape(private val radius: Dp) : Shape {
         return Outline.Generic(Path().apply { op(path, clip, androidx.compose.ui.graphics.PathOperation.Intersect) })
     }
 }
+
+/**
+ * What Material draws by itself — menus (extraSmall, 4dp by default), date pickers, dialogs — in
+ * the app's soft corners, so none of it looks like it came from another app.
+ */
+internal val PokyhMaterialShapes = androidx.compose.material3.Shapes(
+    extraSmall = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(PokyhRadius.xl),
+)

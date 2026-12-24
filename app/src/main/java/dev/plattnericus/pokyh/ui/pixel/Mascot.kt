@@ -166,7 +166,10 @@ object Mascot {
 
     private val cache = HashMap<Pose, Sprite>()
 
-    fun sprite(pose: Pose): Sprite = cache.getOrPut(pose) {
+    /** Built once per pose; the widgets ask for one off the screen's thread. */
+    fun sprite(pose: Pose): Sprite = synchronized(cache) { cache[pose] } ?: drawn(pose).also { synchronized(cache) { cache[pose] = it } }
+
+    private fun drawn(pose: Pose): Sprite = run {
         val s = Sprite()
         legs(s)
         val a = pose.arms
@@ -333,8 +336,8 @@ fun thinkingSprite(x: Int, y: Int): Sprite {
 
 // ── The mascot as it moves (the web's components/pixel/MascotFigure.tsx) ──────
 
-/** How the whole figure moves: breathing on the spot, a hop per key, a jump, a shake, fuming, buzzing. */
-enum class MascotMotion { Bob, Hop, Jump, Shake, Fume, Buzz }
+/** How the whole figure moves: breathing on the spot, a hop per key, a jump, a shake, fuming, buzzing, a somersault (the clean one only; the pixel one jumps). */
+enum class MascotMotion { Bob, Hop, Jump, Shake, Fume, Buzz, Flip }
 
 data class MascotLook(
     val pose: Mascot.Pose,
@@ -345,6 +348,8 @@ data class MascotLook(
     val think: Boolean = false,
     val anger: Boolean = false,
     val motion: MascotMotion = MascotMotion.Bob,
+    /** Bolts of energy round it (the clean one only). */
+    val zap: Boolean = false,
 )
 
 private val STEAM = steamSprite(1, -6)
@@ -367,7 +372,7 @@ fun mascotLayers(look: MascotLook, motionKey: Any, marksBeside: Boolean = true):
     val key = "motion:$motionKey"
     val motion = when (look.motion) {
         MascotMotion.Hop -> listOf(Px.msHop)
-        MascotMotion.Jump -> listOf(Px.msJump)
+        MascotMotion.Jump, MascotMotion.Flip -> listOf(Px.msJump)
         MascotMotion.Shake -> listOf(Px.msShake)
         MascotMotion.Fume -> listOf(Px.fume)
         MascotMotion.Buzz -> listOf(Px.buzz)

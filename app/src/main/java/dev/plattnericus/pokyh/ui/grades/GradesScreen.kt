@@ -127,8 +127,6 @@ fun GradesScreen(
 
     val g = strings().grades
     val dashboard = remember(subjects, g, dev.plattnericus.pokyh.core.util.GradeScales.current) { buildGradesDashboard(subjects, todayLocalDate()) }
-    // Each time the tab is shown: the new-grade notifications go.
-    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.onShown() }
 
     Scaffold(
         modifier = Modifier.wideContent(),

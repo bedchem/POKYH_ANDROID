@@ -6,6 +6,7 @@ import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.plattnericus.pokyh.core.consent.Consents
 import dev.plattnericus.pokyh.core.notifications.PokyhNotifications
+import dev.plattnericus.pokyh.core.push.PushRegistrar
 import dev.plattnericus.pokyh.core.util.SchoolDates
 import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.data.backend.BackendClient
@@ -23,14 +24,19 @@ import dev.plattnericus.pokyh.data.untis.UntisClient
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.toKotlinLocalDate
 
 /**
@@ -51,6 +57,7 @@ class AccountChecks @Inject constructor(
     private val backendClient: BackendClient,
     private val notifications: PokyhNotifications,
     private val widgets: WidgetDataBridge,
+    private val pushes: PushRegistrar,
 ) {
     private val running = Mutex()
 
@@ -81,28 +88,83 @@ class AccountChecks @Inject constructor(
         val name = account.username
         val school = account.school ?: School.Default
         val choices = prefsStore.notifyChoices.first()[name.lowercase()].orEmpty()
-        val wanted = CheckPart.behind { choices[it.wire] ?: true }
-        val due = CheckPlan.due(wanted, state.answered, now, atLeastMinutes = if (school.isRegister) CheckPlan.REGISTER_MINUTES else 0)
+        // A widget or the running lesson's notice needs the lessons, whether or not cancelled ones ring.
+        val wanted = CheckPart.behind { choices[it.wire] ?: it.onAtFirst } + if (widgets.needsLessons(name)) setOf(CheckPart.Lessons) else emptySet()
+        val due = CheckPlan.due(
+            wanted, state.answered, now, atLeastMinutes = if (school.isRegister) CheckPlan.REGISTER_MINUTES else 0,
+            pushed = pushes.tellsOf(name, school.isRegister),
+        )
         if (due.isEmpty()) return
         val password = credentialStore.getCredentials(name)?.second ?: return
 
-        val session = try {
-            untisClient.login(name, password, school = school)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            failed(name, e, now)
-            return
-        }
+        val session = signIn(name, password, school, now) ?: return
+        var left = false
         try {
-            val answered = read(session, name, password, due)
-            prefsStore.updateCheckState(name) { it.after(CheckState.Outcome.Looked, answered, now.toEpochMilli()) }
+            val answers = read(session, name, password, due)
+            prefsStore.updateCheckState(name) { it.after(CheckState.Outcome.Looked, answers.answered, now.toEpochMilli()) }
+            left = pushes.leaveSession(session, now.toEpochMilli()) { backendToken(session, name, password) }
         } catch (_: RegisterClient.Revoked) {
             signedOutElsewhere(name)
         } finally {
-            // One session less left open at the school's server.
-            runCatching { untisClient.signOut(session) }
+            // One session less left open at the school's server, unless POKYH's server has it now.
+            if (!left) runCatching { untisClient.signOut(session) }
         }
+    }
+
+    private suspend fun signIn(name: String, password: String, school: School, now: Instant): UserSession? = try {
+        untisClient.login(name, password, school = school)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        failed(name, e, now)
+        null
+    }
+
+    // ── Woken by the server's push (core/push/PushInbox.kt) ──────────────────
+
+    /**
+     * There is something new of this kind: looked at in the few seconds the push keeps the phone
+     * awake and online. False when that didn't work out, so nothing was said about it yet.
+     */
+    suspend fun lookNow(username: String, part: CheckPart): Boolean = awake(username) { session, name, password ->
+        val answers = read(session, name, password, setOf(part))
+        prefsStore.updateCheckState(name) { it.after(CheckState.Outcome.Looked, answers.answered, System.currentTimeMillis()) }
+        // Once more what the periodic look does: the server gets a session of its own now and then.
+        Woken(done = part in answers.read, keep = pushes.leaveSession(session, System.currentTimeMillis()) { backendToken(session, name, password) })
+    }
+
+    /** WebUntis has ended the session the server looked with: it gets a new one, made with the password only this phone has. */
+    suspend fun renewSession(username: String): Boolean = awake(username) { session, name, password ->
+        val done = backendToken(session, name, password)?.let { pushes.renewed(session, it) } == true
+        Woken(done, keep = done)
+    }
+
+    private class Woken(val done: Boolean, val keep: Boolean)
+
+    private suspend fun awake(username: String, work: suspend (UserSession, name: String, password: String) -> Woken): Boolean {
+        val account = prefsStore.accounts.first().firstOrNull { it.username.equals(username, ignoreCase = true) } ?: return false
+        val name = account.username
+        if (!Consents.coversPush(prefsStore.backgroundAnswers.first(), name)) return false
+        if (prefsStore.checkStates.first()[name.lowercase()]?.isPaused(System.currentTimeMillis()) == true) return false
+        val password = credentialStore.getCredentials(name)?.second ?: return false
+        var session: UserSession? = null
+        var woken: Woken? = null
+        try {
+            withTimeoutOrNull(AWAKE_MS) {
+                running.withLock {
+                    val s = signIn(name, password, account.school ?: School.Default, Instant.now()) ?: return@withLock
+                    session = s
+                    woken = work(s, name, password)
+                }
+            }
+        } catch (_: RegisterClient.Revoked) {
+            signedOutElsewhere(name)
+            // Signed out elsewhere: nothing more is said on this phone.
+            return true
+        } finally {
+            session?.takeIf { woken?.keep != true }?.let { s -> withContext(NonCancellable) { withTimeoutOrNull(SIGN_OUT_MS) { runCatching { untisClient.signOut(s) } } } }
+        }
+        return woken?.done == true
     }
 
     private suspend fun failed(name: String, e: Exception, now: Instant) {
@@ -120,14 +182,19 @@ class AccountChecks @Inject constructor(
         notifications.forget(name)
     }
 
+    /** [answered]: need not be asked again for a while, also because the school turned it down; [read]: really looked at. */
+    private class Answers(val answered: Set<CheckPart>, val read: Set<CheckPart>)
+
     /** Each part on its own: one that fails is asked again next time, the others count. */
-    private suspend fun read(session: UserSession, name: String, password: String, due: Set<CheckPart>): Set<CheckPart> = coroutineScope {
+    private suspend fun read(session: UserSession, name: String, password: String, due: Set<CheckPart>): Answers = coroutineScope {
+        val done = ConcurrentHashMap.newKeySet<CheckPart>()
         val person = session.studentId
         suspend fun part(which: CheckPart, applies: Boolean = true, work: suspend () -> Unit): CheckPart? {
             if (which !in due) return null
             if (!applies) return which
             return try {
                 work()
+                done += which
                 which
             } catch (e: CancellationException) {
                 throw e
@@ -144,13 +211,13 @@ class AccountChecks @Inject constructor(
         listOf(
             async { part(CheckPart.Messages, session.hasUntis) { untisClient.messages(session, MessageFolder.Inbox).let { notifications.checkInbox(it, name, discreet = true); widgets.publishMessages(it, name) } } },
             async { part(CheckPart.Lessons, session.hasUntis) { lessons(session).let { notifications.checkTimetable(it, name); widgets.publishTimetable(it, name) } } },
-            async { part(CheckPart.Grades, session.isStudent) { untisClient.grades(session, person, null).let { notifications.checkGrades(it, name, discreet = true); widgets.publishGrades(it, name) } } },
+            async { part(CheckPart.Grades, session.isStudent) { untisClient.grades(session, person, null).let { notifications.checkGrades(it, name); widgets.publishGrades(it, name) } } },
             async { part(CheckPart.Classreg, session.hasUntis && !session.isRegister) { notifications.checkClassreg(untisClient.classregEvents(session, person), name) } },
             async { token?.let { t -> part(CheckPart.Todos) { backendClient.todos(todoOwner, t).let { notifications.scheduleTodos(it, name); widgets.publishTodos(it, name) } } } },
             async { token?.let { t -> part(CheckPart.Reminders, classId != null && !session.isParent) { notifications.scheduleReminders(backendClient.reminders(classId.orEmpty(), t), name) } } },
             async { token?.let { t -> part(CheckPart.Social) { notifications.checkSocial(backendClient.social(t), name, discreet = true) } } },
             async { token?.let { t -> part(CheckPart.News) { notifications.checkNews(backendClient.activePopups(t), prefsStore.popupsSeen.first().keys, name) } } },
-        ).awaitAll().filterNotNull().toSet()
+        ).awaitAll().filterNotNull().toSet().let { Answers(it, done) }
     }
 
     /** This week's lessons and next week's, so one cancelled for Monday is known on Friday. */
@@ -173,6 +240,10 @@ class AccountChecks @Inject constructor(
     }
 
     companion object {
+        /** A push keeps a sleeping phone online for about ten seconds. */
+        private const val AWAKE_MS = 8_500L
+        private const val SIGN_OUT_MS = 1_500L
+
         internal fun outcomeOf(e: Throwable): CheckState.Outcome = when {
             e is TwoFactorRequiredException -> CheckState.Outcome.NeedsCode
             e is IOException || (e is AppError && e.isNetwork) -> CheckState.Outcome.Offline

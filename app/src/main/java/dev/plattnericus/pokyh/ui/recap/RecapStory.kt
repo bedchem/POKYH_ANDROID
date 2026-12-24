@@ -110,6 +110,12 @@ import dev.plattnericus.pokyh.core.recap.RecapStoryModel
 import dev.plattnericus.pokyh.core.recap.RecapStoryModel.Mood
 import dev.plattnericus.pokyh.core.recap.RecapStoryModel.Page
 import dev.plattnericus.pokyh.core.recap.RecapTerrain
+import dev.plattnericus.pokyh.core.util.Ease
+import dev.plattnericus.pokyh.ui.clean.CleanArt
+import dev.plattnericus.pokyh.ui.clean.Drawing
+import dev.plattnericus.pokyh.ui.clean.rememberCleanMascot
+import dev.plattnericus.pokyh.ui.components.ArtSwitch
+import androidx.compose.ui.graphics.RectangleShape
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.pixel.Mascot
@@ -258,13 +264,19 @@ fun RecapHeaderButton(viewModel: RecapViewModel = hiltViewModel()) {
                 )
             }
         }
-        PixelArt(
-            scene = PixelScene(Mascot.W + 4, Mascot.H + 6, mascotLayers(lookOf(Mood.Wave).copy(motion = MascotMotion.Bob), "banner", marksBeside = true), x0 = -2, y0 = -6),
-            modifier = Modifier.width(26.dp),
-            clip = false,
+        ArtSwitch(
+            Modifier.width(26.dp),
+            pixel = { PixelArt(PixelScene(Mascot.W + 4, Mascot.H + 6, mascotLayers(BANNER, "banner", marksBeside = true), x0 = -2, y0 = -6), Modifier.width(26.dp), clip = false) },
+            clean = {
+                val figure = rememberCleanMascot(BANNER, "banner")
+                CleanArt(remember(figure) { Drawing(Mascot.W + 4f, Mascot.H + 6f, figure, x0 = -2f, y0 = -6f) }, Modifier.width(26.dp), clip = false)
+            },
         )
     }
 }
+
+/** The small mascot on the header's button, waving. */
+private val BANNER = lookOf(Mood.Wave).copy(motion = MascotMotion.Bob)
 
 // ── The story ───────────────────────────────────────────────────────────────
 
@@ -686,7 +698,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
 
         if (overview && ready && !nothing) {
             val poster = remember(items, firstName, lang) {
-                posterPreview(recap.titleIn(lang.code), firstName, items.map { t(it.label) to it.value }).asImageBitmap()
+                firstPoster(recap.titleIn(lang.code), firstName, items.map { t(it.label) to it.value })
             }
             RecapOverview(
                 recap.titleIn(lang.code), poster, tiles, pictures, colors, screen, lang,
@@ -697,7 +709,7 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
             )
         }
 
-        if (!opened && !reduced) PixelIris(onDone = { opened = true })
+        if (!opened && !reduced) { if (isClean()) CleanIris(onDone = { opened = true }) else PixelIris(onDone = { opened = true }) }
 
         // Read out where the story is, page by page.
         Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = announce })
@@ -732,6 +744,7 @@ private fun IntroStart(colors: StoryColors, screen: Screen, lang: Lang, ready: B
         else -> recapText(lang, "loadingShort")
     }
     val disabled = !ready && !nothing
+    val cells = if (isClean()) CircleShape else RectangleShape
     val density = LocalDensity.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -744,7 +757,7 @@ private fun IntroStart(colors: StoryColors, screen: Screen, lang: Lang, ready: B
             Modifier
                 .offset { IntOffset(0, if (pressed) 2.dp.roundToPx() else 0) }
                 .size(min(380f, screen.w - 48).dp, 58.dp)
-                .background(if (disabled) colors.chip else colors.accent, PixelCut(4.dp))
+                .background(if (disabled) colors.chip else colors.accent, storyCorners(4.dp))
                 .clickable(interactionSource = source, indication = null, enabled = !disabled, role = Role.Button, onClick = onStart)
                 .testTag("recapStart")
                 .semantics { contentDescription = label },
@@ -756,7 +769,7 @@ private fun IntroStart(colors: StoryColors, screen: Screen, lang: Lang, ready: B
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(12.dp).padding(start = 10.dp, end = 10.dp, bottom = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    repeat(12) { i -> Box(Modifier.weight(1f).fillMaxHeight().background(if (i < lit) colors.accent else colors.ground)) }
+                    repeat(12) { i -> Box(Modifier.weight(1f).fillMaxHeight().background(if (i < lit) colors.accent else colors.ground, cells)) }
                 }
             }
         }
@@ -839,7 +852,7 @@ private fun ReplayButton(label: String, colors: StoryColors, onClick: () -> Unit
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.height(40.dp).background(colors.chip, PixelCut(3.dp)).padding(start = 12.dp, end = 14.dp),
+            Modifier.height(40.dp).background(colors.chip, storyCorners(3.dp)).padding(start = 12.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
@@ -856,7 +869,7 @@ private fun RoundButton(icon: ImageVector, label: String, colors: StoryColors, o
         Modifier.size(44.dp).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).background(colors.chip, PixelCut(3.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).background(colors.chip, storyCorners(3.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
@@ -1109,7 +1122,7 @@ private class OverviewTile(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecapOverview(
-    title: String, poster: ImageBitmap, tiles: List<OverviewTile>, pictures: Map<String, ImageBitmap>, colors: StoryColors, screen: Screen, lang: Lang,
+    title: String, poster: PosterData, tiles: List<OverviewTile>, pictures: Map<String, ImageBitmap>, colors: StoryColors, screen: Screen, lang: Lang,
     infoOf: (RecapStoryModel.StatusId, RecapStoryModel.Status) -> CardInfo, onTile: (Int) -> Unit, onCard: () -> Unit, onRestart: () -> Unit,
 ) {
     val reduced = rememberReducedMotion()
@@ -1129,12 +1142,12 @@ private fun RecapOverview(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(min(64f, max(24f, screen.w * 0.04f)).dp),
     ) {
-        Image(
-            poster, contentDescription = recapText(lang, "overviewCard"), filterQuality = FilterQuality.None, contentScale = ContentScale.Fit,
-            modifier = Modifier
+        PosterPicture(
+            poster, recapText(lang, "overviewCard"),
+            Modifier
                 .height(cardHeight.dp)
-                .aspectRatio(poster.width.toFloat() / poster.height)
-                .clip(PixelCut(4.dp))
+                .aspectRatio(CARD_W.toFloat() / CARD_H)
+                .clip(storyCorners(4.dp, round = 22.dp))
                 .clickable(role = Role.Button, onClick = onCard),
         )
         Column(Modifier.widthIn(max = 860.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1147,7 +1160,7 @@ private fun RecapOverview(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 50.dp).background(colors.accent, PixelCut(4.dp)).clickable(role = Role.Button, onClick = onRestart),
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).background(colors.accent, storyCorners(4.dp)).clickable(role = Role.Button, onClick = onRestart),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1164,7 +1177,7 @@ private fun TileView(tile: OverviewTile, picture: ImageBitmap?, width: Dp, color
     Column(
         Modifier
             .width(width)
-            .background(colors.chip, PixelCut(3.dp))
+            .background(colors.chip, storyCorners(3.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 11.dp),
@@ -1174,7 +1187,7 @@ private fun TileView(tile: OverviewTile, picture: ImageBitmap?, width: Dp, color
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 11f)
-                .clip(PixelCut(3.dp))
+                .clip(storyCorners(3.dp))
                 .background(tile.ground),
         ) {
             val status = tile.status

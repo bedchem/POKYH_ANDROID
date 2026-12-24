@@ -8,8 +8,10 @@ import android.os.SystemClock
 import dev.plattnericus.pokyh.core.consent.ConsentPurpose
 import dev.plattnericus.pokyh.core.consent.ConsentQuestion
 import dev.plattnericus.pokyh.core.consent.Consents
+import dev.plattnericus.pokyh.core.art.ArtStyle
 import dev.plattnericus.pokyh.core.checks.CheckState
 import dev.plattnericus.pokyh.core.notifications.PokyhNotifications
+import dev.plattnericus.pokyh.core.push.PushRegistrar
 import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.model.AppError
@@ -44,6 +46,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -77,6 +81,8 @@ class AppState @Inject constructor(
     private val serviceHealth: ServiceHealth,
     private val networkMonitor: NetworkMonitor,
     private val chatKeys: dev.plattnericus.pokyh.data.storage.ChatKeyStore,
+    private val artStyles: ArtStyles,
+    private val pushes: PushRegistrar,
 ) {
     /** `AppState.Phase` (Store.swift) — which top-level screen currently owns the UI. */
     sealed interface Phase {
@@ -235,6 +241,9 @@ class AppState @Inject constructor(
     private val _themeMode = MutableStateFlow(PokyhThemeMode.System)
     val themeMode: StateFlow<PokyhThemeMode> = _themeMode.asStateFlow()
 
+    /** The style the drawings come in ([ArtStyles]). */
+    val art: StateFlow<ArtStyles.Known> = artStyles.known
+
     /** Add-account / re-enter-password sheet, mirroring iOS's `showAddAccount`/`prefillUsername`. */
     private val _showAddAccount = MutableStateFlow(false)
     val showAddAccount: StateFlow<Boolean> = _showAddAccount.asStateFlow()
@@ -288,9 +297,7 @@ class AppState @Inject constructor(
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
 
-    /** One-shot signal for MainActivity to launch the POST_NOTIFICATIONS system prompt — flipped
-     * true by [onAuthenticated] the first time ever (mirrors iOS's `pokyh_notif_asked` UserDefaults
-     * flag/`requestNotificationPermissionIfNeeded`), back to false once MainActivity has acted on it. */
+    /** One-shot signal for MainActivity to launch the POST_NOTIFICATIONS system prompt, back to false once it has. */
     private val _requestNotifPermission = MutableStateFlow(false)
     val requestNotifPermission: StateFlow<Boolean> = _requestNotifPermission.asStateFlow()
 
@@ -298,17 +305,24 @@ class AppState @Inject constructor(
         _requestNotifPermission.value = false
     }
 
-    /** Notifications were just allowed: which ones, is asked once (ui/settings/NotificationSettings.kt). */
-    private val _choosingNotifications = MutableStateFlow(false)
-    val choosingNotifications: StateFlow<Boolean> = _choosingNotifications.asStateFlow()
+    /** Android's question is still to come: shown on the home screen once nothing else is being asked (ui/PokyhApp.kt). */
+    private val _notifPermissionDue = MutableStateFlow(false)
+    val notifPermissionDue: StateFlow<Boolean> = _notifPermissionDue.asStateFlow()
 
-    fun offerNotificationChoices() {
-        _choosingNotifications.value = true
+    fun askForNotifPermission() {
+        _notifPermissionDue.value = false
+        _requestNotifPermission.value = true
+        scope.launch { prefsStore.setNotifAsked(true) }
     }
 
-    fun notificationChoicesClosed() {
-        _choosingNotifications.value = false
+    /** A page is on the screen, just opened or come back to: its notifications have done their work. */
+    fun pageOpened(page: String) {
+        val name = _session.value?.username ?: return
+        scope.launch(Dispatchers.Default) { notifications.pageOpened(page, name) }
     }
+
+    /** Allowed just now: the server's push can start. */
+    fun notificationsAllowed() = pushes.follow(_session.value)
 
     init {
         // A request whose token ran out gets a fresh one and tries again (renewBackendToken).
@@ -324,6 +338,10 @@ class AppState @Inject constructor(
                 runCatching { widgetDataBridge.redrawAll() }
             }
         }
+        // The server's push follows the open account, its session and what it agreed to.
+        scope.launch {
+            combine(_session, prefsStore.backgroundAnswers.distinctUntilChanged()) { s, _ -> s }.collect { pushes.follow(it) }
+        }
         scope.launch { prefsStore.themeMode.collect { _themeMode.value = it } }
         scope.launch { prefsStore.defaultAccount.collect { _defaultUsername.value = it } }
         scope.launch {
@@ -338,10 +356,20 @@ class AppState @Inject constructor(
             // Wait for the first real snapshot before deciding Login vs. Lock, so a returning
             // user with saved accounts never flashes the Login screen first.
             val first = prefsStore.accounts.first()
+            // Known before the first drawing: the lock screen's mascot comes in the right style.
+            runCatching { artStyles.load(prefsStore.lastActive.first()) }
             _phase.value = if (first.isEmpty()) Phase.Login else Phase.Lock
             _isReady.value = true
             _accounts.value = first
             learnRoles(first)
+        }
+        scope.launch { artStyles.hearDefault() }
+        scope.launch {
+            _session.map { it?.username }.distinctUntilChanged().collect { if (it != null) artStyles.showFor(it) }
+        }
+        // Signed in with a POKYH token: the account's own style of the drawings.
+        scope.launch {
+            _session.map { s -> s?.username?.takeIf { s.apiToken != null } }.distinctUntilChanged().collect { if (it != null) syncArtStyle() }
         }
         // Back online while signed in on the stored session → sign in for real in the background,
         // so the POKYH token (and with it the outbox) comes back without the user doing anything.
@@ -353,7 +381,10 @@ class AppState @Inject constructor(
                 // the connection came back, until some screen happened to load again.
                 if (online && !wasOnline) serviceHealth.forgetOutages()
                 wasOnline = online
-                if (online) retryOfflineLogin()
+                if (online) {
+                    retryOfflineLogin()
+                    refreshArtStyle()
+                }
             }
         }
     }
@@ -731,6 +762,8 @@ class AppState @Inject constructor(
                 )
             }
             _consentQuestion.value = if (questions.isEmpty()) null else ConsentQuestion(s.username, questions)
+            // Nothing about notifications to ask here (two-factor accounts, POKYH-only ones, answered before): Android's own question, once.
+            if (ConsentPurpose.Background !in questions && !prefsStore.notifAsked.first()) _notifPermissionDue.value = true
         }
     }
 
@@ -751,8 +784,13 @@ class AppState @Inject constructor(
             }
         }
         if (ConsentPurpose.Background in question.purposes) {
-            prefsStore.answerBackground(listOf(question.username), ConsentPurpose.Background in agreed)
+            val yes = ConsentPurpose.Background in agreed
+            prefsStore.answerBackground(listOf(question.username), yes)
+            // Android only after a yes; it asks nobody who allowed them already.
+            if (yes) _notifPermissionDue.value = true
         }
+        // The sheet said what the privacy notice says and links to it. Not recorded now, its banner comes.
+        acknowledgePrivacyNotice()
         _consentQuestion.compareAndSet(question, null)
         return true
     }
@@ -775,12 +813,6 @@ class AppState @Inject constructor(
     // Store.swift `onAuthenticated()` — bewusst erst NACH dem Login (UI bereits aktiv), nicht
     // beim App-Start.
     private fun onAuthenticated() {
-        scope.launch {
-            if (!prefsStore.notifAsked.first()) {
-                prefsStore.setNotifAsked(true)
-                _requestNotifPermission.value = true
-            }
-        }
         scope.launch { syncNotifications() }
     }
 
@@ -1336,6 +1368,7 @@ class AppState @Inject constructor(
 
     /** Signs an account out (drops only its saved password) — the account stays listed. */
     fun logout(username: String) {
+        pushes.signedOut(username, _session.value?.takeIf { it.username == username }?.apiToken)
         scope.launch {
             credentialStore.deleteCredentials(username)
             chatKeys.forget(username)
@@ -1357,6 +1390,7 @@ class AppState @Inject constructor(
 
     /** Removes an account from the device entirely. */
     fun removeAccount(username: String) {
+        pushes.signedOut(username, _session.value?.takeIf { it.username == username }?.apiToken)
         scope.launch {
             credentialStore.deleteCredentials(username)
             credentialStore.deleteOfflineVerifier(username)
@@ -1367,6 +1401,7 @@ class AppState @Inject constructor(
             diskCache.forget(listOfNotNull(username, studentId?.toString()))
             widgetDataBridge.forget(username)
             prefsStore.forgetAccount(username)
+            artStyles.forget(username)
             prefsStore.setAccounts(_accounts.value.filterNot { it.username == username })
         }
         if (_session.value?.username == username) {
@@ -1423,6 +1458,7 @@ class AppState @Inject constructor(
      * so "Alle Daten löschen" left the user inside the app with no session behind it.
      */
     fun resetAfterDataWipe() {
+        _accounts.value.forEach { a -> pushes.signedOut(a.username, _session.value?.takeIf { it.username == a.username }?.apiToken) }
         offlineLogin = null
         _session.value = null
         _isOffline.value = false
@@ -1436,6 +1472,7 @@ class AppState @Inject constructor(
         _selectedTab.value = AppTab.Home
         serviceHealth.reset()
         _phase.value = Phase.Login
+        scope.launch { artStyles.reset() }
     }
 
     /** Widgets/notifications use the default account's data; `null` clears it (single-user case
@@ -1461,6 +1498,11 @@ class AppState @Inject constructor(
      * back to "today". */
     fun selectTab(tab: AppTab) {
         if (tab == AppTab.Timetable) _timetableHomeSignal.value += 1
+        _selectedTab.value = tab
+    }
+
+    /** Going back to a tab: it is shown as it was left, the timetable too. */
+    fun returnToTab(tab: AppTab) {
         _selectedTab.value = tab
     }
 
@@ -1493,6 +1535,30 @@ class AppState @Inject constructor(
     fun setThemeMode(mode: PokyhThemeMode) {
         _themeMode.value = mode
         scope.launch { prefsStore.setThemeMode(mode) }
+    }
+
+    // ── Style of the drawings ─────────────────────────────────────────────────
+
+    /** Shown at once and kept with the account; when that can't be reached it is told later ([ArtStyles.Known.unsaved]). */
+    fun chooseArtStyle(style: ArtStyle) {
+        val username = _session.value?.username ?: return
+        scope.launch { artStyles.choose(username, style) { withFreshApiToken(it) } }
+    }
+
+    private suspend fun syncArtStyle() {
+        val username = _session.value?.takeIf { it.apiToken != null }?.username ?: return
+        artStyles.sync(username) { withFreshApiToken(it) }
+    }
+
+    private var artAskedAt = 0L
+
+    /** Changed on the website meanwhile, or the default by the admins: asked again when the app comes back, at most once a minute. */
+    private fun refreshArtStyle() {
+        val now = SystemClock.elapsedRealtime()
+        if (artAskedAt != 0L && now - artAskedAt < ART_REFRESH_MS) return
+        artAskedAt = now
+        scope.launch { artStyles.hearDefault() }
+        scope.launch { syncArtStyle() }
     }
 
     // ── Auto-lock after time spent backgrounded ───────────────────────────────
@@ -1535,6 +1601,9 @@ class AppState @Inject constructor(
             // reloading before that just fails and leaves the old data (and a banner) up.
             scope.launch {
                 networkMonitor.awaitSettled()
+                refreshArtStyle()
+                // Notifications may have been switched in the system settings meanwhile.
+                pushes.follow(_session.value)
                 _resumeSignal.value += 1
                 retryOfflineLogin()
             }
@@ -1542,6 +1611,9 @@ class AppState @Inject constructor(
     }
 
     private companion object {
+        /** How often the style of the drawings is asked for again. */
+        const val ART_REFRESH_MS = 60_000L
+
         /** Time without a login answer before falling back to the offline snapshot. */
         const val OFFLINE_TIMEOUT_MS = 5_000L
 

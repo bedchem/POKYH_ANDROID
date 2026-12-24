@@ -178,8 +178,9 @@ private fun LoginForm(
             if (school != null) runCatching { passwordFocusRequester.requestFocus() }
         }
     }
-    LaunchedEffect(isAdditional, uiState.showAddAccount) {
-        if (isAdditional && !uiState.showAddAccount) onCancel()
+    val stillAsked by viewModel.showAddAccount.collectAsStateWithLifecycle()
+    LaunchedEffect(isAdditional, stillAsked) {
+        if (isAdditional && !stillAsked) onCancel()
     }
 
     // How the chosen school signs in (Office 365, a password, both), as on the web.

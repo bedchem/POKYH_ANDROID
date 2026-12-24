@@ -81,7 +81,7 @@ fun StarRating(
             label = "ratingSummary",
         ) { (avg, n) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
-                Text(String.format("%.1f", avg), style = PokyhType.headline, color = colors.textPrimary)
+                Text(dev.plattnericus.pokyh.core.util.Fmt.fixed(avg, 1), style = PokyhType.headline, color = colors.textPrimary)
                 Text("($n)", style = PokyhType.footnote, color = colors.textSecondary)
             }
         }
@@ -94,6 +94,7 @@ fun StarRating(
  */
 @Composable
 private fun RatingStar(filled: Boolean, index: Int, onRate: ((Int) -> Unit)?) {
+    val haptics = dev.plattnericus.pokyh.ui.theme.rememberHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val scale by animateFloatAsState(
         targetValue = if (filled) 1f else 0.88f,
@@ -113,7 +114,7 @@ private fun RatingStar(filled: Boolean, index: Int, onRate: ((Int) -> Unit)?) {
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(
                 if (onRate != null) {
-                    Modifier.clickable(interactionSource, indication = null) { onRate(index + 1) }
+                    Modifier.clickable(interactionSource, indication = null) { haptics.picked(); onRate(index + 1) }
                 } else {
                     Modifier
                 },
@@ -167,7 +168,7 @@ fun MiniStarsPlaceholder(modifier: Modifier = Modifier) {
                 Modifier
                     .size(MiniStarSize)
                     .insetSurface(PokyhShapes.xs)
-                    .shimmer(),
+                    .shimmer(PokyhShapes.xs),
             )
         }
         Spacer(Modifier.size(PokyhSpacing.xs))
@@ -176,7 +177,7 @@ fun MiniStarsPlaceholder(modifier: Modifier = Modifier) {
                 .width(22.dp)
                 .height(9.dp)
                 .insetSurface(PokyhShapes.xs)
-                .shimmer(),
+                .shimmer(PokyhShapes.xs),
         )
     }
 }

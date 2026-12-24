@@ -16,6 +16,7 @@ import dev.plattnericus.pokyh.ui.components.TabRootAvatarSize
 import dev.plattnericus.pokyh.ui.components.UntisAvatar
 import dev.plattnericus.pokyh.ui.components.UntisImageAuth
 import dev.plattnericus.pokyh.ui.components.avatarCacheKey
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
@@ -68,6 +69,7 @@ fun CurrentUserAvatar(
         return
     }
 
+    val tone = PokyhDecorative.periwinkle(PokyhTheme.colors.isDark)
     UntisAvatar(
         rawImageUrl = s.imageUrl,
         name = s.personName ?: s.username,
@@ -75,6 +77,8 @@ fun CurrentUserAvatar(
         cacheKey = avatarCacheKey(s.username),
         modifier = modifier,
         size = size,
+        color = tone.fill,
+        ink = tone.ink,
     )
 }
 

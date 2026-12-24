@@ -1,24 +1,11 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package dev.plattnericus.pokyh.ui.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,21 +16,18 @@ import dev.plattnericus.pokyh.core.consent.Consents
 import dev.plattnericus.pokyh.core.i18n.NotifyStrings
 import dev.plattnericus.pokyh.core.i18n.Strings
 import dev.plattnericus.pokyh.core.i18n.strings
+import dev.plattnericus.pokyh.core.notifications.DAY_BEFORE
 import dev.plattnericus.pokyh.core.notifications.NotificationKind
 import dev.plattnericus.pokyh.core.notifications.PokyhNotifications
 import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import dev.plattnericus.pokyh.state.AppState
-import dev.plattnericus.pokyh.ui.components.SettingsGroup
 import dev.plattnericus.pokyh.ui.components.SettingsItem
 import dev.plattnericus.pokyh.ui.components.WebButton
 import dev.plattnericus.pokyh.ui.components.WebButtonVariant
 import dev.plattnericus.pokyh.ui.components.WebSwitch
 import dev.plattnericus.pokyh.ui.privacy.BackgroundQuestionSheet
-import dev.plattnericus.pokyh.ui.theme.PokyhShapes
-import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
-import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -68,14 +52,15 @@ class NotificationSettingsViewModel @Inject constructor(
     private val widgets: WidgetDataBridge,
 ) : ViewModel() {
 
-    data class AccountRow(val username: String, val title: String, val on: Boolean, val state: CheckState) {
+    /** [pushes]: the server tells of it, so when the app itself looked last says nothing. */
+    data class AccountRow(val username: String, val title: String, val on: Boolean, val pushes: Boolean, val state: CheckState) {
         /** Can't be looked at at all, whatever the switch says. */
         val impossible: Boolean get() = state.problem == CheckState.Problem.NeedsCode || state.problem == CheckState.Problem.NoUntis
     }
 
     data class UiState(
         val kinds: List<Pair<NotificationKind, Boolean>> = emptyList(),
-        val dayBefore: Boolean = false,
+        val dayBefore: Boolean = true,
         val accounts: List<AccountRow> = emptyList(),
     ) {
         /** Offered while one of the two it is about is on. */
@@ -84,18 +69,19 @@ class NotificationSettingsViewModel @Inject constructor(
     }
 
     private val rows = combine(
-        appState.accounts, appState.accountsWithPassword, prefsStore.backgroundAnswers, prefsStore.checkStates,
-    ) { accounts, withPassword, answers, states ->
+        appState.accounts, appState.accountsWithPassword, prefsStore.backgroundAnswers, prefsStore.checkStates, prefsStore.pushAddresses,
+    ) { accounts, withPassword, answers, states, addresses ->
         accounts.filter { it.username in withPassword }.map {
-            AccountRow(it.username, it.title, Consents.covers(answers, it.username), states[it.username.lowercase()] ?: CheckState())
+            val id = it.username.lowercase()
+            AccountRow(it.username, it.title, Consents.covers(answers, id), pushes = addresses[id]?.handedOver != null, states[id] ?: CheckState())
         }
     }
 
     val ui: StateFlow<UiState> = combine(
-        appState.session, prefsStore.notifyChoices, prefsStore.dayBefore, rows,
+        appState.session, prefsStore.notifyChoices, prefsStore.dayBeforeOnPhone, rows,
     ) { session, choices, dayBefore, accounts ->
         val own = session?.let { choices[it.username.lowercase()] }.orEmpty()
-        UiState(NotificationKind.availableTo(session).map { it to (own[it.wire] ?: true) }, dayBefore, accounts)
+        UiState(NotificationKind.availableTo(session).map { it to (own[it.wire] ?: it.onAtFirst) }, prefsStore.dayBefore(own, dayBefore), accounts)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     /** What the account chose on another device or on the website. */
@@ -106,8 +92,9 @@ class NotificationSettingsViewModel @Inject constructor(
             val before = prefsStore.notifyChoices.first()[name.lowercase()].orEmpty()
             prefsStore.setWants(name, kinds)
             for ((wire, on) in kinds) {
-                if (on != (before[wire] ?: true)) NotificationKind.of(wire)?.let { notifications.choiceChanged(it, name, on) }
+                NotificationKind.of(wire)?.takeIf { on != (before[wire] ?: it.onAtFirst) }?.let { notifications.choiceChanged(it, name, on) }
             }
+            if (kinds[DAY_BEFORE] != null && kinds[DAY_BEFORE] != before[DAY_BEFORE]) reschedule()
         }
     }
 
@@ -122,10 +109,13 @@ class NotificationSettingsViewModel @Inject constructor(
         }
     }
 
+    /** To-dos and reminders a day ahead as well, on all the account's devices. */
     fun setDayBefore(on: Boolean) {
+        val name = appState.session.value?.username ?: return
         viewModelScope.launch {
-            prefsStore.setDayBefore(on)
+            prefsStore.setWants(name, mapOf(DAY_BEFORE to on))
             reschedule()
+            quietly { appState.withFreshApiToken { backendClient.setNotifyChoices(mapOf(DAY_BEFORE to on), it) } }
         }
     }
 
@@ -139,7 +129,11 @@ class NotificationSettingsViewModel @Inject constructor(
 
     /** The answer for these accounts: a yes comes from BackgroundQuestionSheet only, a no counts at once. */
     fun answerBackground(usernames: Collection<String>, agreed: Boolean) {
-        viewModelScope.launch { prefsStore.answerBackground(usernames, agreed) }
+        viewModelScope.launch {
+            prefsStore.answerBackground(usernames, agreed)
+            // Android's own "Allow" after the yes, as after the sign-in; it asks nobody who allowed them already.
+            if (agreed) appState.askForNotifPermission()
+        }
     }
 
     val lessonNotice: StateFlow<Boolean> = prefsStore.lessonNotice.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -234,8 +228,8 @@ private fun trouble(account: NotificationSettingsViewModel.AccountRow, t: Notify
     null -> t.paused.takeIf { account.on && account.state.isPaused(System.currentTimeMillis()) }
 }
 
-private fun lastLook(account: NotificationSettingsViewModel.AccountRow, s: Strings): String =
-    account.state.lastLook?.let { s.notify.lastLook(moment(it, s)) } ?: s.notify.neverLooked
+private fun lastLook(account: NotificationSettingsViewModel.AccountRow, s: Strings): String? =
+    if (account.pushes) null else account.state.lastLook?.let { s.notify.lastLook(moment(it, s)) } ?: s.notify.neverLooked
 
 /** "heute, 08:12": today and yesterday by name, older by date. */
 private fun moment(at: Long, s: Strings): String {
@@ -262,33 +256,4 @@ internal fun LessonNoticeItem(viewModel: NotificationSettingsViewModel = hiltVie
 @Composable
 internal fun NotificationTestButton(viewModel: NotificationSettingsViewModel = hiltViewModel()) {
     WebButton(strings().notify.testSend, onClick = viewModel::sendTest, variant = WebButtonVariant.Quiet)
-}
-
-/**
- * What to be told about, once right after notifications were allowed for the first time: the
- * settings' own switches. Each counts at once, so swiping it away loses nothing.
- */
-@Composable
-fun NotificationChooserSheet(onDismiss: () -> Unit) {
-    val t = strings()
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PokyhTheme.colors.card,
-        shape = PokyhShapes.topXxl,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = PokyhSpacing.screenH)
-                .padding(bottom = 24.dp),
-        ) {
-            SettingsGroup(title = t.settings.notifications) {
-                NotificationKindItems()
-            }
-            WebButton(t.common.done, onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 20.dp))
-        }
-    }
 }

@@ -6,10 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import dev.plattnericus.pokyh.R
+import androidx.core.os.bundleOf
 
 /**
  * Shows one to-do's or reminder's notification when its alarm ([PokyhNotifications.scheduleReminders])
@@ -29,17 +28,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val channel = intent.getStringExtra(EXTRA_CHANNEL) ?: PokyhNotifications.channel(NotificationKind.Reminders)
-        val notification = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setColor(PokyhNotifications.BRAND_ACCENT)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setSubText(intent.getStringExtra(EXTRA_WHOSE))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(NotificationRoute.contentIntent(context, id, route, account))
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
+        val tap = NotificationRoute.contentIntent(context, id, route, account)
+        val notification = PokyhNotifications.build(context, channel, NoticeText(title, body), intent.getStringExtra(EXTRA_WHOSE), tap, about = bundleOf(PokyhNotifications.EXTRA_PAGE to route))
         // A refused notification is a missed reminder, not a crash in the background.
         runCatching { NotificationManagerCompat.from(context).notify(intent.getStringExtra(EXTRA_TAG), id, notification) }
     }

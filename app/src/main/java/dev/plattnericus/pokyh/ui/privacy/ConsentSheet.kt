@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.privacy
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +44,7 @@ import dev.plattnericus.pokyh.core.consent.ConsentQuestion
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.network.Config
 import dev.plattnericus.pokyh.state.AppState
+import dev.plattnericus.pokyh.state.PrivacyNoticePrompt
 import dev.plattnericus.pokyh.ui.components.WebButton
 import dev.plattnericus.pokyh.ui.components.WebButtonVariant
 import dev.plattnericus.pokyh.ui.components.WebSwitch
@@ -53,11 +56,12 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType
 import kotlinx.coroutines.launch
 
 /**
- * The question after the first start with an account: the personal statistics and the checks in the
- * background, each with a switch of its own and none on beforehand. No and yes are the same size,
- * the same colour and equally close. The sheet can't be swiped away by accident: it stays until one
- * of them is tapped. Only when the answer could not be saved it closes without one, and asks again
- * after the next sign-in.
+ * The one question, on the home screen once the sign-in is over: notifications while the app is
+ * closed and the personal statistics, each with a switch of its own and none on beforehand. No and
+ * yes are the same size, the same colour and equally close. It stands for the privacy notice as well
+ * (AppState.answerConsents), so nobody taps through two of them. The sheet can't be swiped away by
+ * accident: it stays until one of them is tapped. Only when the answer could not be saved it closes
+ * without one, and asks again after the next sign-in.
  */
 @Composable
 fun ConsentHost(appState: AppState, question: ConsentQuestion, recaps: RecapViewModel = hiltViewModel()) {
@@ -65,12 +69,11 @@ fun ConsentHost(appState: AppState, question: ConsentQuestion, recaps: RecapView
     val recap by recaps.store.state.collectAsStateWithLifecycle()
     // Another account's question, or a recap being watched: not now.
     if (session?.username != question.username || recap.open != null) return
-    val t = strings().consent
     val scope = rememberCoroutineScope()
-    var chosen by remember(question) { mutableStateOf(emptySet<ConsentPurpose>()) }
     var saving by remember(question) { mutableStateOf(false) }
     var failed by remember(question) { mutableStateOf(false) }
-    val several = question.purposes.size > 1
+    // It stands for the notice, so it says when that changed.
+    val notice by appState.privacyNotice.collectAsStateWithLifecycle()
 
     fun answer(agreed: Set<ConsentPurpose>) {
         if (saving) return
@@ -82,19 +85,38 @@ fun ConsentHost(appState: AppState, question: ConsentQuestion, recaps: RecapView
         }
     }
 
+    ConsentSheet(
+        purposes = question.purposes,
+        policyChanged = notice?.kind == PrivacyNoticePrompt.Kind.Updated,
+        failed = failed,
+        saving = saving,
+        onAnswer = ::answer,
+        onDismiss = { appState.closeConsents(question) },
+    )
+}
+
+/** What [ConsentHost] shows. [policyChanged]: the yes or no confirms the new privacy notice too, so it says that it changed. */
+@Composable
+internal fun ConsentSheet(
+    purposes: List<ConsentPurpose>, policyChanged: Boolean, failed: Boolean, saving: Boolean,
+    onAnswer: (Set<ConsentPurpose>) -> Unit, onDismiss: () -> Unit,
+) {
+    val t = strings().consent
+    var chosen by remember(purposes) { mutableStateOf(emptySet<ConsentPurpose>()) }
+    val several = purposes.size > 1
     QuestionSheet(
         title = t.title,
-        lead = if (several) t.lead else t.leadOne,
         failed = if (failed) t.failed else null,
         saving = saving,
         mustAnswer = !failed,
         no = if (!several) t.decline else if (chosen.isEmpty()) t.declineAll else t.save,
         yes = if (several) t.acceptAll else t.accept,
-        onNo = { answer(chosen) },
-        onYes = { answer(question.purposes.toSet()) },
-        onDismiss = { appState.closeConsents(question) },
+        onNo = { onAnswer(chosen) },
+        onYes = { onAnswer(purposes.toSet()) },
+        onDismiss = onDismiss,
+        note = strings().system.privacyChanged.takeIf { policyChanged },
     ) {
-        question.purposes.forEach { purpose ->
+        purposes.forEach { purpose ->
             Purpose(
                 title = if (purpose == ConsentPurpose.Statistics) t.statsTitle else t.bgTitle,
                 text = if (purpose == ConsentPurpose.Statistics) t.stats else t.bg,
@@ -115,7 +137,6 @@ fun BackgroundQuestionSheet(accounts: List<Pair<String, String>>, onAgree: (Set<
     var chosen by remember(accounts) { mutableStateOf(setOfNotNull(single)) }
     QuestionSheet(
         title = t.bgTitle,
-        lead = t.leadOne,
         failed = null,
         saving = false,
         no = t.decline,
@@ -141,7 +162,6 @@ fun BackgroundQuestionSheet(accounts: List<Pair<String, String>>, onAgree: (Set<
 @Composable
 private fun QuestionSheet(
     title: String,
-    lead: String,
     failed: String?,
     saving: Boolean,
     no: String,
@@ -152,6 +172,8 @@ private fun QuestionSheet(
     yesEnabled: Boolean = true,
     /** Only an answer closes it: no swipe, no tap beside it, no back. */
     mustAnswer: Boolean = false,
+    /** Above the link to the privacy policy. */
+    note: String? = null,
     content: @Composable () -> Unit,
 ) {
     val t = strings().consent
@@ -163,7 +185,7 @@ private fun QuestionSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !held || it != SheetValue.Hidden }),
         sheetGesturesEnabled = !mustAnswer,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !mustAnswer),
-        dragHandle = if (mustAnswer) ({ Spacer(Modifier.height(PokyhSpacing.xxl)) }) else ({ BottomSheetDefaults.DragHandle() }),
+        dragHandle = if (mustAnswer) ({ Spacer(Modifier.height(PokyhSpacing.xxl)) }) else ({ SheetHandle() }),
         containerColor = colors.bg,
         shape = PokyhShapes.topXxl,
     ) {
@@ -174,15 +196,17 @@ private fun QuestionSheet(
                 verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
             ) {
                 Text(title, style = PokyhType.title2, color = colors.textPrimary, modifier = Modifier.semantics { heading() })
-                Text(lead, style = PokyhType.callout, color = colors.textSecondary)
                 content()
-                Text(t.age, style = PokyhType.footnote, color = colors.textSecondary)
-                Text(
-                    t.policy,
-                    style = PokyhType.footnote,
-                    color = colors.accentText,
-                    modifier = Modifier.clickable { links.openUri(Config.Site.privacy) }.padding(vertical = 6.dp),
-                )
+                Column {
+                    Text(t.lead, style = PokyhType.footnote, color = colors.textSecondary)
+                    if (note != null) Text(note, style = PokyhType.callout, color = colors.textPrimary, modifier = Modifier.padding(top = PokyhSpacing.md))
+                    Text(
+                        t.policy,
+                        style = PokyhType.footnote,
+                        color = colors.accentText,
+                        modifier = Modifier.clickable { links.openUri(Config.Site.privacy) }.padding(vertical = 6.dp),
+                    )
+                }
             }
             if (failed != null) {
                 Text(failed, style = PokyhType.footnote, color = colors.dangerText, modifier = Modifier.padding(bottom = PokyhSpacing.sm))
@@ -205,15 +229,26 @@ private fun Card(content: @Composable () -> Unit) {
 
 /** One purpose: what for, what happens, and its switch while there is more than one ([checked] null: none). */
 @Composable
-private fun Purpose(title: String?, text: String, points: List<String>, checked: Boolean?, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun Purpose(
+    title: String?, text: String, points: List<String>, checked: Boolean?, enabled: Boolean, onCheckedChange: (Boolean) -> Unit,
+) {
     val colors = PokyhTheme.colors
+    var opened by remember { mutableStateOf(false) }
     Card {
         when {
             title != null && checked != null -> Choice(title, checked, enabled, onCheckedChange)
             title != null -> Text(title, style = PokyhType.headline, color = colors.textPrimary)
         }
         Text(text, style = PokyhType.footnote, color = colors.textSecondary)
-        points.forEach { point ->
+        if (points.isNotEmpty() && !opened) {
+            Text(
+                strings().consent.more,
+                style = PokyhType.footnote,
+                color = colors.accentText,
+                modifier = Modifier.clickable(role = Role.Button) { opened = true }.padding(vertical = 6.dp),
+            )
+        }
+        if (opened) points.forEach { point ->
             Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                 Text("•", style = PokyhType.footnote, color = colors.accentText)
                 Text(point, style = PokyhType.footnote, color = colors.textSecondary)

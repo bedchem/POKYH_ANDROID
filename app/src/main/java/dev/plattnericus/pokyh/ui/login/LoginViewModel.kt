@@ -155,6 +155,9 @@ class LoginViewModel @Inject constructor(
         LoginUiState(busy = busy, statusText = statusText, error = error, showAddAccount = showAddAccount)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LoginUiState())
 
+    /** Straight from [AppState]: [uiState] still holds the last look's value when the sheet opens, and that said "closed". */
+    val showAddAccount: StateFlow<Boolean> = appState.showAddAccount
+
     /** LoginView.swift `app.prefillUsername` — set by [AppState] when a saved-account re-login
      * needs a fresh password (Konto-Wechsel/Lock-Fallback ohne gespeichertes Passwort). */
     val prefillUsername: StateFlow<String?> = appState.prefillUsername

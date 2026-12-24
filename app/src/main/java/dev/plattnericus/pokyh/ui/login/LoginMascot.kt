@@ -12,6 +12,10 @@ import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.LoginStrings
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.WordFilter
+import dev.plattnericus.pokyh.ui.clean.CleanMascotBeside
+import dev.plattnericus.pokyh.ui.clean.CleanMascotCentered
+import dev.plattnericus.pokyh.ui.clean.Speech
+import dev.plattnericus.pokyh.ui.components.ArtSwitch
 import dev.plattnericus.pokyh.ui.pixel.Mascot
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Arms
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Eyes
@@ -27,7 +31,6 @@ import dev.plattnericus.pokyh.ui.pixel.bubbleAbove
 import dev.plattnericus.pokyh.ui.pixel.mascotLayers
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -210,9 +213,25 @@ fun LoginMascotBadge(
         MascotMotion.Bob -> "bob"
         else -> "$motion${state.scene}${state.event?.n ?: 0}"
     }
+    val words = look.say?.let { text(t, it) }
+    val room = modifier.widthIn(max = maxWidth).then(if (onTap != null) Modifier.tappable(t.mascotTapLabel, onTap) else Modifier)
+    ArtSwitch(
+        room,
+        pixel = { PixelBadge(look, motionKey, words) },
+        clean = { CleanMascotBeside(look.figure, motionKey, look.speech(words), BADGE_W.toFloat()) },
+    )
+}
+
+/** What it says, for the clean drawing: the same sentence with another name stays the same bubble. */
+private fun Look.speech(words: String?): Speech? = if (say == null || words == null) null else Speech(sayKey(say), words)
+
+private fun Modifier.tappable(label: String, onTap: () -> Unit) =
+    clickable(interactionSource = null, indication = null, onClickLabel = label, onClick = onTap)
+
+@Composable
+private fun PixelBadge(look: Look, motionKey: String, words: String?) {
     // Built once per look: the sprites are new objects each time, and each new one is turned into
     // a bitmap again, so rebuilding them on every recomposition (each key, each frame) stuttered.
-    val words = look.say?.let { text(t, it) }
     val (top, layers) = remember(look, motionKey, words) {
         val speech = words?.let { bubble(it, Mascot.W - 2, 17, BADGE_W - Mascot.W - 4) }
         val top = minOf(TOP, speech?.let { it.top() - 1 } ?: 0)
@@ -221,21 +240,7 @@ fun LoginMascotBadge(
             if (speech != null) add(PixelLayer(speech, listOf(Px.pop), startKey = "say:${look.say?.let { sayKey(it) }}"))
         }
     }
-    val tap = if (onTap != null) {
-        Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClickLabel = t.mascotTapLabel,
-            onClick = onTap,
-        )
-    } else {
-        Modifier
-    }
-    PixelArt(
-        scene = PixelScene(BADGE_W, Mascot.H - top, layers, y0 = top),
-        modifier = modifier.widthIn(max = maxWidth).then(tap),
-        clip = false,
-    )
+    PixelArt(scene = PixelScene(BADGE_W, Mascot.H - top, layers, y0 = top), clip = false)
 }
 
 /** The centred drawing's width: the mascot in the middle, room either side for a bubble over its head. */
@@ -271,14 +276,19 @@ private fun CenteredMascot(look: Look, state: LoginMascotState, onTap: (() -> Un
         MascotMotion.Bob -> "bob"
         else -> "$motion${state.scene}${state.event?.n ?: 0}"
     }
-    val tap = if (onTap != null) {
-        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = t.mascotTapLabel, onClick = onTap)
-    } else {
-        Modifier
-    }
-    val signs = look.figure.anger || look.figure.mark != null || look.figure.think
-    // Built once per look (see LoginMascotBadge): new sprites would be turned into bitmaps again.
     val words = look.say?.let { text(t, it) }
+    val room = modifier.widthIn(max = maxWidth).then(if (onTap != null) Modifier.tappable(t.mascotTapLabel, onTap) else Modifier)
+    ArtSwitch(
+        room,
+        pixel = { PixelCentered(look, motionKey, words) },
+        clean = { CleanMascotCentered(look.figure, motionKey, look.speech(words), CENTERED_W.toFloat(), CENTERED_TOP.toFloat(), CENTERED_LINE.toFloat()) },
+    )
+}
+
+@Composable
+private fun PixelCentered(look: Look, motionKey: String, words: String?) {
+    val signs = look.figure.anger || look.figure.mark != null || look.figure.think
+    // Built once per look (see PixelBadge): new sprites would be turned into bitmaps again.
     val layers = remember(look, motionKey, words, signs) {
         val speech = words?.let { bubbleAbove(it, Mascot.W / 2, if (signs) TAIL_Y_SIGNS else TAIL_Y, CENTERED_LINE) }
         buildList {
@@ -286,11 +296,7 @@ private fun CenteredMascot(look: Look, state: LoginMascotState, onTap: (() -> Un
             if (speech != null) add(PixelLayer(speech, listOf(Px.pop), startKey = "say:${look.say?.let { sayKey(it) }}"))
         }
     }
-    PixelArt(
-        scene = PixelScene(CENTERED_W, Mascot.H - CENTERED_TOP, layers, x0 = Mascot.W / 2 - CENTERED_W / 2, y0 = CENTERED_TOP),
-        modifier = modifier.widthIn(max = maxWidth).then(tap),
-        clip = false,
-    )
+    PixelArt(scene = PixelScene(CENTERED_W, Mascot.H - CENTERED_TOP, layers, x0 = Mascot.W / 2 - CENTERED_W / 2, y0 = CENTERED_TOP), clip = false)
 }
 
 /**

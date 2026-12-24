@@ -9,10 +9,14 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.plattnericus.pokyh.core.art.ArtMemory
 import dev.plattnericus.pokyh.core.checks.CheckState
 import dev.plattnericus.pokyh.core.consent.BackgroundAnswer
 import dev.plattnericus.pokyh.core.consent.Consents
+import dev.plattnericus.pokyh.core.notifications.DAY_BEFORE
 import dev.plattnericus.pokyh.core.notifications.NotificationKind
+import dev.plattnericus.pokyh.core.notifications.PushNote
+import dev.plattnericus.pokyh.core.push.PushAddress
 import dev.plattnericus.pokyh.data.model.SavedAccount
 import dev.plattnericus.pokyh.ui.home.HomeLayout
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +59,7 @@ class PreferencesStore @Inject constructor(
         val LAST_ACTIVE = stringPreferencesKey("pokyh_last_active")
         val DEFAULT_ACCOUNT = stringPreferencesKey("pokyh_default_account")
         val THEME = stringPreferencesKey("pokyh_theme")
+        val ART = stringPreferencesKey("pokyh_art")
         val AVATAR_HUES = stringPreferencesKey("pokyh_avatar_hues")
         val GRADE_DRAFTS = stringPreferencesKey("pokyh_grade_drafts")
         val SCHEDULED_NOTICES = stringPreferencesKey("pokyh_scheduled_notices")
@@ -62,6 +67,8 @@ class PreferencesStore @Inject constructor(
         val NOTIFY_DAY_BEFORE = booleanPreferencesKey("pokyh_notify_daybefore")
         val BACKGROUND_ANSWERS = stringPreferencesKey("pokyh_background_answers")
         val CHECK_STATES = stringPreferencesKey("pokyh_background_checks")
+        val PUSH_ADDRESSES = stringPreferencesKey("pokyh_push_addresses")
+        val PUSH_NOTES = stringPreferencesKey("pokyh_push_notes")
 
         /** One list for the whole phone, before each account had its own. */
         val OLD_SEEN = listOf("pokyh_seen_message_ids", "pokyh_seen_grade_ids", "pokyh_seen_cancelled_lessons").map { stringPreferencesKey(it) }
@@ -133,6 +140,17 @@ class PreferencesStore @Inject constructor(
             PokyhThemeMode.System -> "system"
         },
     )
+
+    // ── Zeichenstil (state/ArtStyles.kt) ─────────────────────────────────────
+
+    /** POKYH's default style of the drawings and each account's own choice, as last heard. */
+    val artMemory: Flow<ArtMemory> = context.dataStore.data.map { prefs ->
+        prefs[ART]?.let { decodeOrNull(it, ArtMemory.serializer()) } ?: ArtMemory()
+    }
+
+    suspend fun setArtMemory(memory: ArtMemory) {
+        context.dataStore.edit { it[ART] = json.encodeToString(ArtMemory.serializer(), memory) }
+    }
 
     // ── Avatar-Farbtöne (Username → Hue 0..1) ──────────────────────────────
 
@@ -207,7 +225,7 @@ class PreferencesStore @Inject constructor(
     }
 
     suspend fun wants(kind: NotificationKind, account: String): Boolean =
-        notifyChoices.first()[account.lowercase()]?.get(kind.wire) ?: true
+        notifyChoices.first()[account.lowercase()]?.get(kind.wire) ?: kind.onAtFirst
 
     suspend fun setWants(account: String, choices: Map<String, Boolean>) {
         context.dataStore.edit { prefs ->
@@ -217,12 +235,13 @@ class PreferencesStore @Inject constructor(
         }
     }
 
-    /** To-dos and class reminders a day ahead as well. Off until switched on. */
-    val dayBefore: Flow<Boolean> = context.dataStore.data.map { it[NOTIFY_DAY_BEFORE] ?: false }
+    /** To-dos and reminders a day ahead as well: on until switched off, kept with the account like the kinds. */
+    fun dayBefore(choices: Map<String, Boolean>, before: Boolean?): Boolean = choices[DAY_BEFORE] ?: before ?: true
 
-    suspend fun setDayBefore(on: Boolean) {
-        context.dataStore.edit { it[NOTIFY_DAY_BEFORE] = on }
-    }
+    /** The switch from before it belonged to the account: a no given there still counts. */
+    val dayBeforeOnPhone: Flow<Boolean?> = context.dataStore.data.map { it[NOTIFY_DAY_BEFORE] }
+
+    suspend fun wantsDayBefore(account: String): Boolean = dayBefore(notifyChoices.first()[account.lowercase()].orEmpty(), dayBeforeOnPhone.first())
 
     /** The running lesson as a notification: off until it is switched on, as on iOS. */
     val lessonNotice: Flow<Boolean> = context.dataStore.data.map { it[LESSON_NOTICE] ?: false }
@@ -270,6 +289,35 @@ class PreferencesStore @Inject constructor(
         }
     }
 
+    // ── The server's push (core/push) ────────────────────────────────────────
+
+    /** This phone's address at the push service, one per account. */
+    val pushAddresses: Flow<Map<String, PushAddress>> = context.dataStore.data.map { prefs ->
+        prefs[PUSH_ADDRESSES]?.let { decodeOrNull(it, AddressesSerializer) } ?: emptyMap()
+    }
+
+    suspend fun setPushAddress(account: String, address: PushAddress?) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[PUSH_ADDRESSES]?.let { decodeOrNull(it, AddressesSerializer) } ?: emptyMap()
+            val key = account.lowercase()
+            prefs[PUSH_ADDRESSES] = json.encodeToString(AddressesSerializer, if (address == null) current - key else current + (key to address))
+        }
+    }
+
+    private fun noteKey(kind: NotificationKind, account: String) = "${kind.wire}|${account.lowercase()}"
+
+    /** Who rang last for this kind, the server's push or the phone itself. */
+    suspend fun pushNote(kind: NotificationKind, account: String): PushNote =
+        context.dataStore.data.first()[PUSH_NOTES]?.let { decodeOrNull(it, NotesSerializer) }?.get(noteKey(kind, account)) ?: PushNote()
+
+    suspend fun updatePushNote(kind: NotificationKind, account: String, transform: (PushNote) -> PushNote) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[PUSH_NOTES]?.let { decodeOrNull(it, NotesSerializer) } ?: emptyMap()
+            val key = noteKey(kind, account)
+            prefs[PUSH_NOTES] = json.encodeToString(NotesSerializer, current + (key to transform(current[key] ?: PushNote())))
+        }
+    }
+
     /** The account left this phone: nothing of what it saw or chose stays. */
     suspend fun forgetAccount(account: String) {
         val key = account.lowercase()
@@ -278,6 +326,8 @@ class PreferencesStore @Inject constructor(
             prefs[NOTIFY_CHOICES]?.let { decodeOrNull(it, ChoicesSerializer) }?.let { prefs[NOTIFY_CHOICES] = json.encodeToString(ChoicesSerializer, it - key) }
             prefs[BACKGROUND_ANSWERS]?.let { decodeOrNull(it, AnswersSerializer) }?.let { prefs[BACKGROUND_ANSWERS] = json.encodeToString(AnswersSerializer, it - key) }
             prefs[CHECK_STATES]?.let { decodeOrNull(it, CheckStatesSerializer) }?.let { prefs[CHECK_STATES] = json.encodeToString(CheckStatesSerializer, it - key) }
+            prefs[PUSH_ADDRESSES]?.let { decodeOrNull(it, AddressesSerializer) }?.let { prefs[PUSH_ADDRESSES] = json.encodeToString(AddressesSerializer, it - key) }
+            prefs[PUSH_NOTES]?.let { decodeOrNull(it, NotesSerializer) }?.let { notes -> prefs[PUSH_NOTES] = json.encodeToString(NotesSerializer, notes.filterKeys { !it.endsWith("|$key") }) }
         }
     }
 
@@ -371,6 +421,8 @@ private val MapStringBooleanSerializer = MapSerializer(serializer<String>(), ser
 private val AnswersSerializer = MapSerializer(serializer<String>(), BackgroundAnswer.serializer())
 private val ChoicesSerializer = MapSerializer(serializer<String>(), MapStringBooleanSerializer)
 private val CheckStatesSerializer = MapSerializer(serializer<String>(), CheckState.serializer())
+private val AddressesSerializer = MapSerializer(serializer<String>(), PushAddress.serializer())
+private val NotesSerializer = MapSerializer(serializer<String>(), PushNote.serializer())
 private val SetStringSerializer = SetSerializer(serializer<String>())
 
 /** Port of `GradeDraft` (GradeMath.swift) — local "what-if" grades per lesson (lessonId), kept

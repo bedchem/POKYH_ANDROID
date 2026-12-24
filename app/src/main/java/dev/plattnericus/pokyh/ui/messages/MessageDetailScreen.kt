@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -341,9 +342,10 @@ fun MessageDetailScreen(
         val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { linkWarning = null },
+            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xl,
             containerColor = PokyhTheme.colors.card,
             icon = { Icon(PokyhIcons.warningSign, contentDescription = null, tint = Brand.warning) },
-            title = { Text(strings().messages.externalLink, style = PokyhType.headline, color = PokyhTheme.colors.textPrimary) },
+            title = { Text(strings().messages.externalLink, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                     Text(strings().messages.leavingApp, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
@@ -376,8 +378,9 @@ fun MessageDetailScreen(
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
+            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xl,
             containerColor = PokyhTheme.colors.card,
-            title = { Text(strings().messages.deleteConfirm(1), style = PokyhType.headline, color = PokyhTheme.colors.textPrimary) },
+            title = { Text(strings().messages.deleteConfirm(1), style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             confirmButton = {
                 PokyhTextButton(text = strings().messages.delete, color = Brand.danger, onClick = {
                     confirmDelete = false
@@ -488,6 +491,7 @@ private fun ReadStatusSheet(list: List<dev.plattnericus.pokyh.data.model.ReadSta
         modifier = Modifier.sheetBelowStatusBar(),
         containerColor = PokyhTheme.colors.card,
         shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.topXxl,
+        dragHandle = { SheetHandle() },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
             Text(t.readStatusTitle, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)

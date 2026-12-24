@@ -3,16 +3,49 @@ package dev.plattnericus.pokyh.core.notifications
 import dev.plattnericus.pokyh.core.i18n.Lang
 import dev.plattnericus.pokyh.core.i18n.stringsFor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationRulesTest {
+    private fun plan(listed: String, seen: String? = "", shown: String? = null, told: Boolean = false) =
+        NoticeMerge.plan(listed.map(Char::toString), seen?.map(Char::toString), shown?.map(Char::toString), told)
+
+    private fun show(ids: String, quiet: Boolean) = NoticeMerge.Plan.Show(ids.map(Char::toString), quiet)
+
     @Test
-    fun `one says itself, several come as one, the first look says nothing`() {
-        assertEquals(NotificationBatch.Plan.None, NotificationBatch.plan(listOf(1, 2), firstLook = true))
-        assertEquals(NotificationBatch.Plan.None, NotificationBatch.plan(emptyList<Int>(), firstLook = false))
-        assertEquals(NotificationBatch.Plan.One(7), NotificationBatch.plan(listOf(7), firstLook = false))
-        assertEquals(NotificationBatch.Plan.Many(5, listOf(1, 2, 3)), NotificationBatch.plan(listOf(1, 2, 3, 4, 5), firstLook = false))
+    fun `what waits on the screen and what is new become one`() {
+        assertEquals(NoticeMerge.Plan.Leave, plan("ab", seen = null))
+        assertEquals(show("a", quiet = false), plan("a"))
+        assertEquals(NoticeMerge.Plan.Leave, plan("a", seen = "a"))
+        // Anna's message still shows and three more come: four in one, never two side by side.
+        assertEquals(show("dcba", quiet = false), plan("dcba", seen = "a", shown = "a"))
+        // Swiped away before: only the new ones.
+        assertEquals(show("b", quiet = false), plan("ba", seen = "a"))
+    }
+
+    @Test
+    fun `what was read elsewhere leaves the notification without a sound`() {
+        assertEquals(show("b", quiet = true), plan("b", seen = "ab", shown = "ab"))
+        assertEquals(NoticeMerge.Plan.Cancel, plan("", seen = "ab", shown = "ab"))
+        assertEquals(NoticeMerge.Plan.Leave, plan("ab", seen = "ab", shown = "ab"))
+    }
+
+    @Test
+    fun `a push that rang without names gets them quietly, and nothing rings twice`() {
+        assertEquals(show("a", quiet = true), plan("a", shown = "", told = true))
+        assertEquals(NoticeMerge.Plan.Leave, plan("a", told = true))
+        assertEquals(NoticeMerge.Plan.Cancel, plan("", shown = "", told = true))
+        val rang = PushNote(rangAt = 1_000_000)
+        assertTrue(rang.coversPush(NotificationKind.Messages, 1_000_000 + 5 * 60_000))
+        assertFalse(rang.coversPush(NotificationKind.Messages, 1_000_000 + 8 * 60_000))
+        assertTrue(rang.coversPush(NotificationKind.Grades, 1_000_000 + 30 * 60_000))
+        assertFalse(PushNote().coversPush(NotificationKind.Grades, 1))
+    }
+
+    @Test
+    fun `cancelled lessons wait to be switched on`() {
+        assertEquals(listOf(NotificationKind.Cancellations), NotificationKind.entries.filterNot { it.onAtFirst })
     }
 
     @Test
@@ -44,7 +77,6 @@ class NotificationRulesTest {
             for (kind in NotificationKind.entries) {
                 assertTrue("$lang $kind", t.title(kind).isNotBlank() && t.hint(kind).isNotBlank())
             }
-            assertEquals("A, B", t.andMore("A, B", 0))
             assertTrue(t.andMore("A, B", 2).contains("2"))
         }
         assertEquals(NotificationKind.entries.size, NotificationKind.entries.map { it.wire }.toSet().size)

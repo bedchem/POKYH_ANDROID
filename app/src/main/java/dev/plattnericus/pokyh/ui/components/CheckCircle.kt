@@ -34,6 +34,7 @@ import dev.plattnericus.pokyh.ui.theme.pressable
 @Composable
 fun CheckCircle(checked: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
+    val haptics = dev.plattnericus.pokyh.ui.theme.rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     val progress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
@@ -44,7 +45,7 @@ fun CheckCircle(checked: Boolean, label: String, onClick: () -> Unit, modifier: 
         modifier
             .size(32.dp)
             .pressable(interaction)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) { if (!checked) haptics.done(); onClick() }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

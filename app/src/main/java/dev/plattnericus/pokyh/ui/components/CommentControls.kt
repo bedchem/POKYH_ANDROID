@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -41,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,7 +97,7 @@ fun CommentSort(order: CommentOrder, onChange: (CommentOrder) -> Unit, modifier:
         ) {
             Icon(PokyhIcons.commentSort, contentDescription = title, tint = ink, modifier = Modifier.size(17.dp))
             Text(order.label(), style = webText(14f, weight = FontWeight.SemiBold), color = ink, maxLines = 1)
-            Icon(PokyhIcons.commentAnswers, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp).rotate(turn))
+            Icon(PokyhIcons.commentAnswers, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = turn })
         }
         DropdownMenu(
             expanded = open,
@@ -267,7 +267,7 @@ internal fun EmojiReact(reactions: List<ApiReaction>, value: String?, own: Decor
                             .clickable(onClickLabel = c.reactMore) { more = !more },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(PokyhIcons.commentMoreEmojis, contentDescription = c.reactMore, tint = if (more) colors.textPrimary else colors.textTertiary, modifier = Modifier.size(18.dp).rotate(turn))
+                        Icon(PokyhIcons.commentMoreEmojis, contentDescription = c.reactMore, tint = if (more) colors.textPrimary else colors.textTertiary, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
                     }
                 }
                 if (more) EmojiSearch(value, pick)

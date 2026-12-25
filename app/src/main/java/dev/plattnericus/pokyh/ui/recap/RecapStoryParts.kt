@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.recap
 
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import android.graphics.BitmapShader
 import android.graphics.Paint
 import android.graphics.Shader
@@ -367,7 +368,7 @@ internal fun TerrainBackdrop(waves: List<RecapTerrain.Wave>, index: Int, color: 
     }
     val plain = remember(color) { strokePaint(color.copy(alpha = color.alpha * 0.1f), 1f) }
     val strong = remember(color) { strokePaint(color.copy(alpha = color.alpha * 0.22f), 1.6f) }
-    Canvas(modifier.fillMaxSize()) {
+    Canvas(modifier.fillMaxSize().ownLayer()) {
         val w = size.width / density
         val h = size.height / density
         val t = if (flowing) clock.moment(frame.longValue, w.toDouble()) else clock.now
@@ -834,8 +835,11 @@ internal fun Modifier.heroEnter(enter: RecapMotion.Enter, run: Boolean, delay: D
         }
 }
 
+/** Out of focus is the dearest thing a phone can draw: only where it has that to spare ([RecapStory] asks once). */
+internal var storyBlurs = true
+
 private fun androidx.compose.ui.graphics.GraphicsLayerScope.blur(radius: Float) {
-    renderEffect = if (radius > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(radius, radius, TileMode.Decal) else null
+    renderEffect = if (storyBlurs && radius > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(radius, radius, TileMode.Decal) else null
 }
 
 /** rc-in: up 18 dp and in, the [i]th of a page's parts a little later. */

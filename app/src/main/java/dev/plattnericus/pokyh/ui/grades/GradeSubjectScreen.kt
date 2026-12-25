@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.grades
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +103,8 @@ fun GradeSubjectScreen(
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
+        PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(innerPadding)) {
             when {
                 loading -> ListSkeleton()
                 error != null -> ErrorStateView(message = error!!, onRetry = viewModel::retry)

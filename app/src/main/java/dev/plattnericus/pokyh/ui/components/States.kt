@@ -233,7 +233,7 @@ fun noClassMessage(feature: String, note: String?): String {
  * different fix and telling the user which one they're in is the whole point.
  */
 @Composable
-fun BackendUnavailableView(feature: String, status: BackendStatus, modifier: Modifier = Modifier) {
+fun BackendUnavailableView(feature: String, status: BackendStatus, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
     val s = strings().states
     val sprite = when (status) {
         is BackendStatus.Failed, is BackendStatus.Offline -> PixelSprite.Unplugged
@@ -270,6 +270,8 @@ fun BackendUnavailableView(feature: String, status: BackendStatus, modifier: Mod
                     Text(text = s.openAccount, style = PokyhType.caption, color = PokyhTheme.colors.accentText)
                 }
             }
+        } else if (onRetry != null && (status is BackendStatus.Failed || status is BackendStatus.Offline)) {
+            { RetryButton(onRetry) }
         } else {
             null
         },

@@ -40,7 +40,6 @@ captures/
 .cxx/
 *.jks
 *.keystore
-!debug.keystore
 .idea/deploymentTargetDropDown.xml
 .idea/deploymentTargetSelector.xml
 .idea/gradle.xml

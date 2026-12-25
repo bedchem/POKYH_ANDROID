@@ -10,12 +10,15 @@ import dev.plattnericus.pokyh.data.model.ApiTodo
 import dev.plattnericus.pokyh.data.model.DishCommentCounts
 import dev.plattnericus.pokyh.data.model.DishRatingEvent
 import dev.plattnericus.pokyh.data.model.DishRatingsResponse
+import dev.plattnericus.pokyh.core.status.PokyhService
+import dev.plattnericus.pokyh.core.status.ServiceWatch
 import dev.plattnericus.pokyh.data.network.Config
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -39,6 +42,7 @@ import javax.inject.Singleton
 class SseClient @Inject constructor(
     okHttpClient: OkHttpClient,
     private val backendClient: BackendClient,
+    private val watch: ServiceWatch,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -109,7 +113,8 @@ class SseClient @Inject constructor(
             } catch (_: Throwable) {
                 // fall through to the retry
             }
-            delay(backoffMs)
+            // At once when the server is back.
+            withTimeoutOrNull(backoffMs) { watch.back.first { it == PokyhService.BACKEND } }
             backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
         }
     }

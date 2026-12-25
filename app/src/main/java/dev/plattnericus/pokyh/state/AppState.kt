@@ -24,6 +24,7 @@ import dev.plattnericus.pokyh.core.status.PokyhService
 import dev.plattnericus.pokyh.core.status.NetworkMonitor
 import dev.plattnericus.pokyh.core.status.ServiceHealth
 import dev.plattnericus.pokyh.core.status.ServiceState
+import dev.plattnericus.pokyh.core.status.ServiceWatch
 import dev.plattnericus.pokyh.core.status.unreachable
 import dev.plattnericus.pokyh.data.storage.DiskCache
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
@@ -42,13 +43,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -80,6 +86,7 @@ class AppState @Inject constructor(
     private val widgetDataBridge: WidgetDataBridge,
     private val serviceHealth: ServiceHealth,
     private val networkMonitor: NetworkMonitor,
+    private val serviceWatch: ServiceWatch,
     private val chatKeys: dev.plattnericus.pokyh.data.storage.ChatKeyStore,
     private val artStyles: ArtStyles,
     private val pushes: PushRegistrar,
@@ -422,6 +429,78 @@ class AppState @Inject constructor(
                     refreshArtStyle()
                 }
             }
+        }
+    }
+
+    // ── A server comes back ─────────────────────────────────────────────────────
+
+    private val _serverBack = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** A server that gave no answer does again, or the POKYH account is there at last: what a page could not read is read now. */
+    val serverBack: SharedFlow<Unit> = _serverBack.asSharedFlow()
+
+    init {
+        scope.launch { serviceWatch.run() }
+        scope.launch {
+            serviceWatch.back.collect {
+                when {
+                    _session.value == null -> Unit
+                    // The sign-in first; it has its own signal ([connected]).
+                    onStoredCopy -> retryOfflineLogin()
+                    !joinBackend() -> _serverBack.tryEmit(Unit)
+                }
+            }
+        }
+        // Signed in without the POKYH server: asked again until the account is there.
+        scope.launch {
+            combine(_session, _backendStatus, _isOffline, _catchingUp) { s, status, offline, catching -> !offline && !catching && lacksBackend(s, status) }
+                .distinctUntilChanged()
+                .collectLatest { lacks ->
+                    var wait = RECONNECT_FIRST_MS
+                    while (lacks) {
+                        delay(wait)
+                        wait = (wait * 2).coerceAtMost(JOIN_MAX_MS)
+                        if (backgroundedAt == null && networkMonitor.usableNow()) joinBackend()
+                    }
+                }
+        }
+    }
+
+    /** Signed in for real, but the POKYH server did not answer then, or did not say who the account is. */
+    private fun lacksBackend(s: UserSession?, status: BackendStatus): Boolean =
+        s != null && !s.isStored && (if (s.apiToken == null) status is BackendStatus.Failed else s.stableUid == null)
+
+    private val joining = Mutex()
+
+    /**
+     * Gets the POKYH account of a session that has none ([lacksBackend]); true when it is there now. Before, to-dos,
+     * reminders and comments stayed "not reachable" until the app was started again.
+     */
+    private suspend fun joinBackend(): Boolean = joining.withLock {
+        val s = _session.value ?: return false
+        failedRenewal = null
+        if (deletingAccount || onStoredCopy || !lacksBackend(s, _backendStatus.value)) return false
+        val tokens = if (s.apiToken != null) null else renewalLock.withLock { freshBackendTokens(s) } ?: return false
+        val user = runCatching { backendClient.me(tokens?.first ?: s.apiToken.orEmpty()) }.getOrNull() ?: return false
+        val now = _session.value?.takeIf { it.username == s.username } ?: return false
+        _session.value = now.copy(
+            apiToken = tokens?.first ?: now.apiToken, apiRefresh = tokens?.second ?: now.apiRefresh,
+            stableUid = user.stableUid, classId = user.classId,
+        )
+        val classless = user.classId == null && (user.role ?: "student") == "student" && s.isStudent
+        _backendStatus.value = if (classless) BackendStatus.NoClass(if (user.classCheckPending) "pending" else user.classNote) else BackendStatus.Ok
+        _serverBack.tryEmit(Unit)
+        onAuthenticated()
+        true
+    }
+
+    /** Pulled down or "Erneut versuchen": what the sign-in lacks is fetched first, without waiting for its next try. */
+    suspend fun reconnect() {
+        if (onStoredCopy) {
+            retryOfflineLogin()
+            withTimeoutOrNull(RECONNECT_WAIT_MS) { reconnectJob?.join() }
+        } else {
+            joinBackend()
         }
     }
 
@@ -926,11 +1005,7 @@ class AppState @Inject constructor(
                 }
         }
         val token = s.apiToken
-        val classId = s.classId
-        if (token != null && classId != null) {
-            runCatching { backendClient.reminders(classId, token) }.getOrNull()
-                ?.let { runCatching { notifications.scheduleReminders(it, s.username) }.onFailure { e -> syncFailed("reminders", e) } }
-        }
+        scheduleReminders()
         if (token != null) {
             runCatching { backendClient.todos(s.username, token) }.getOrNull()
                 ?.let {
@@ -1014,12 +1089,12 @@ class AppState @Inject constructor(
      * only what goes past it (UntisViaBackend, the register), whose 401 leaves the token as it was.
      */
     /**
-     * Each time a session opened from the stored copy becomes a real one: what a page could not
-     * read until then is read now, without leaving the page.
+     * Each time a session opened from the stored copy becomes a real one, or a server is back
+     * ([serverBack]): what a page could not read until then is read now, without leaving the page.
      */
     val connected: Flow<Unit>
         get() = combine(_isOffline, _catchingUp) { offline, catching -> offline || catching }.distinctUntilChanged()
-            .drop(1).filter { stored -> !stored && _session.value != null }.map { }
+            .drop(1).filter { stored -> !stored && _session.value != null }.map { }.let { merge(it, serverBack) }
 
     /** Opened from the stored copy, with a connection: the real sign-in is on its way. */
     val isConnecting: Boolean get() = onStoredCopy && _session.value != null && networkMonitor.usableNow()
@@ -1553,6 +1628,57 @@ class AppState @Inject constructor(
         }
     }
 
+    /** Whose comments and reminders the signed-in account doesn't want to see (the authors' ids). */
+    val blockedPeople: kotlinx.coroutines.flow.Flow<Set<String>> =
+        combine(session, prefsStore.blockedPeople) { s, all -> all[s?.username?.lowercase()].orEmpty().toSet() }.distinctUntilChanged()
+
+    /** Someone the account has blocked; without a [name] if that was before names were kept. */
+    data class BlockedPerson(val id: String, val name: String?)
+
+    /** The same people with their names, the last one blocked first. */
+    val blockedList: Flow<List<BlockedPerson>> = combine(session, prefsStore.blockedPeople, prefsStore.blockedNames) { s, ids, names ->
+        val account = s?.username?.lowercase()
+        ids[account].orEmpty().asReversed().map { BlockedPerson(it, names[account]?.get(it)) }
+    }.distinctUntilChanged()
+
+    fun blockPerson(id: String, name: String) {
+        val account = _session.value?.username ?: return
+        scope.launch {
+            // The name first: the list never shows someone without one.
+            if (name.isNotBlank()) prefsStore.nameBlocked(account, mapOf(id to name))
+            prefsStore.blockPerson(account, id)
+            scheduleReminders()
+        }
+    }
+
+    fun unblock(id: String) {
+        val account = _session.value?.username ?: return
+        scope.launch { prefsStore.unblock(account, id); scheduleReminders() }
+    }
+
+    /** Looks for the names still missing in [blockedList] among the class's reminders. */
+    suspend fun findBlockedNames() {
+        val s = _session.value ?: return
+        val nameless = blockedList.first().filter { it.name == null }.map { it.id }.ifEmpty { return }
+        val found = runCatching { backendClient.reminders(s.classId ?: return, s.apiToken ?: return) }.getOrNull().orEmpty()
+            .filter { it.createdBy in nameless }.associate { it.createdBy to it.createdByUsername.ifEmpty { it.createdByName } }
+        if (found.isNotEmpty()) prefsStore.nameBlocked(s.username, found)
+    }
+
+    fun unblockEveryone() {
+        val account = _session.value?.username ?: return
+        scope.launch { prefsStore.unblockAll(account); scheduleReminders() }
+    }
+
+    /** The class reminders' alarms anew: those of blocked people stay quiet. */
+    private suspend fun scheduleReminders() {
+        val s = _session.value ?: return
+        val token = s.apiToken ?: return
+        val classId = s.classId ?: return
+        runCatching { backendClient.reminders(classId, token) }.getOrNull()
+            ?.let { runCatching { notifications.scheduleReminders(it, s.username) }.onFailure { e -> syncFailed("reminders", e) } }
+    }
+
     /** What came of [deleteAccount]. */
     sealed interface AccountDeletion {
         data object Deleted : AccountDeletion
@@ -1774,6 +1900,12 @@ class AppState @Inject constructor(
         /** Backoff for [keepReconnecting]: first retry, doubling up to the cap. */
         const val RECONNECT_FIRST_MS = 3_000L
         const val RECONNECT_MAX_MS = 60_000L
+
+        /** The same for [joinBackend]; [ServiceWatch] says sooner when the server is back. */
+        const val JOIN_MAX_MS = 5 * 60_000L
+
+        /** How long a page pulled down waits for the sign-in. */
+        const val RECONNECT_WAIT_MS = 15_000L
 
         /** How long a failed token renewal stands for the requests that failed with it. */
         const val RENEWAL_RETRY_MS = 30_000L

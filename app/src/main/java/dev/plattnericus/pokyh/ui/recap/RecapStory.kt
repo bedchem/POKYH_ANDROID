@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.recap
 
+import dev.plattnericus.pokyh.ui.theme.wideBy
 import dev.plattnericus.pokyh.ui.theme.activity
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import dev.plattnericus.pokyh.ui.theme.cardSurface
@@ -132,6 +133,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import dev.plattnericus.pokyh.ui.season.spare
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -303,6 +305,7 @@ private class Screen(val w: Float, val h: Float, val top: Float, val bottom: Flo
 @Composable
 private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appState: AppState) {
     val context = LocalContext.current
+    remember { storyBlurs = context.spare() }
     androidx.compose.runtime.DisposableEffect(Unit) {
         dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, "recap")
         onDispose { dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, appState.phase.value.toString().lowercase()) }
@@ -834,7 +837,7 @@ private fun Chrome(
             ) {
                 for (i in 0 until count) {
                     val wide by animateDpAsState(if (i == current) 14.dp else 4.dp, spring(0.6f, 400f), label = "dot")
-                    Box(Modifier.size(wide, 4.dp).clip(CircleShape).background(Color.White.copy(alpha = if (i < current) 0.7f else if (i == current) 1f else 0.28f)))
+                    Box(Modifier.height(4.dp).wideBy { wide }.clip(CircleShape).background(Color.White.copy(alpha = if (i < current) 0.7f else if (i == current) 1f else 0.28f)))
                 }
             }
         } else {

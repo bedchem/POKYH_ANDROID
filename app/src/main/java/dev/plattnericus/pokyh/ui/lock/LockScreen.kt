@@ -383,7 +383,8 @@ internal fun LockScreen(stage: Stage, viewModel: LockViewModel = hiltViewModel()
             body = p.removeAccountBody(acc.title),
             onDismiss = { accountToRemove = null },
             confirmLabel = p.removeAccountConfirm,
-            confirmColor = Brand.danger,
+            danger = true,
+            confirmIcon = PokyhIcons.delete,
             onConfirm = {
                 accountToRemove = null
                 if (passwordAccount == acc.username) {

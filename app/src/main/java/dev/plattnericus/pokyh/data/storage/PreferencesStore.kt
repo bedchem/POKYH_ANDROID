@@ -77,6 +77,9 @@ class PreferencesStore @Inject constructor(
         val POPUPS_SEEN = stringPreferencesKey("pokyh_popups_seen")
         val UPDATE_SNOOZED_UNTIL = longPreferencesKey("pokyh_update_snoozed_until")
         val GRADES_SORT = stringPreferencesKey("pokyh_grades_sort")
+        val BLOCKED_PEOPLE = stringPreferencesKey("pokyh_blocked_people")
+        val BLOCKED_NAMES = stringPreferencesKey("pokyh_blocked_names")
+        val HIDDEN_REMINDERS = stringPreferencesKey("pokyh_hidden_reminders")
 
         const val KEY_PREFIX = "pokyh_"
     }
@@ -315,6 +318,64 @@ class PreferencesStore @Inject constructor(
         }
     }
 
+    // ── Blocked people ──────────────────────────────────────────────────────
+
+    /** Whose comments and reminders each account hides (the authors' ids, by the account's name); only on this phone, as on iOS. */
+    val blockedPeople: Flow<Map<String, List<String>>> = context.dataStore.data.map { prefs ->
+        prefs[BLOCKED_PEOPLE]?.let { decodeOrNull(it, BlockedSerializer) } ?: emptyMap()
+    }
+
+    /** Their names, to let them in again one by one; missing for whoever was blocked before names were kept. */
+    val blockedNames: Flow<Map<String, Map<String, String>>> = context.dataStore.data.map { prefs ->
+        prefs[BLOCKED_NAMES]?.let { decodeOrNull(it, BlockedNamesSerializer) } ?: emptyMap()
+    }
+
+    suspend fun nameBlocked(account: String, names: Map<String, String>) {
+        val key = account.lowercase()
+        context.dataStore.edit { prefs ->
+            val all = prefs[BLOCKED_NAMES]?.let { decodeOrNull(it, BlockedNamesSerializer) } ?: emptyMap()
+            prefs[BLOCKED_NAMES] = json.encodeToString(BlockedNamesSerializer, all + (key to all[key].orEmpty() + names))
+        }
+    }
+
+    suspend fun unblock(account: String, person: String) {
+        val key = account.lowercase()
+        context.dataStore.edit { prefs ->
+            prefs[BLOCKED_PEOPLE]?.let { decodeOrNull(it, BlockedSerializer) }?.let { prefs[BLOCKED_PEOPLE] = json.encodeToString(BlockedSerializer, it + (key to it[key].orEmpty() - person)) }
+            prefs[BLOCKED_NAMES]?.let { decodeOrNull(it, BlockedNamesSerializer) }?.let { prefs[BLOCKED_NAMES] = json.encodeToString(BlockedNamesSerializer, it + (key to it[key].orEmpty() - person)) }
+        }
+    }
+
+    suspend fun blockPerson(account: String, person: String) {
+        val key = account.lowercase()
+        context.dataStore.edit { prefs ->
+            val all = prefs[BLOCKED_PEOPLE]?.let { decodeOrNull(it, BlockedSerializer) } ?: emptyMap()
+            prefs[BLOCKED_PEOPLE] = json.encodeToString(BlockedSerializer, all + (key to (all[key].orEmpty() + person).distinct()))
+        }
+    }
+
+    /**
+     * The reminders of the people [account] has blocked, as last read: the server doesn't know who is
+     * blocked and pushes them all the same, with nothing in them that says whose they are.
+     */
+    suspend fun setHiddenReminders(account: String, ids: List<String>) {
+        val key = account.lowercase()
+        context.dataStore.edit { prefs ->
+            val all = prefs[HIDDEN_REMINDERS]?.let { decodeOrNull(it, BlockedSerializer) } ?: emptyMap()
+            if (all[key].orEmpty() != ids) prefs[HIDDEN_REMINDERS] = json.encodeToString(BlockedSerializer, if (ids.isEmpty()) all - key else all + (key to ids))
+        }
+    }
+
+    suspend fun isHiddenReminder(account: String, id: String): Boolean =
+        context.dataStore.data.first()[HIDDEN_REMINDERS]?.let { decodeOrNull(it, BlockedSerializer) }?.get(account.lowercase()).orEmpty().contains(id)
+
+    suspend fun unblockAll(account: String) {
+        context.dataStore.edit { prefs ->
+            prefs[BLOCKED_PEOPLE]?.let { decodeOrNull(it, BlockedSerializer) }?.let { prefs[BLOCKED_PEOPLE] = json.encodeToString(BlockedSerializer, it - account.lowercase()) }
+            prefs[BLOCKED_NAMES]?.let { decodeOrNull(it, BlockedNamesSerializer) }?.let { prefs[BLOCKED_NAMES] = json.encodeToString(BlockedNamesSerializer, it - account.lowercase()) }
+        }
+    }
+
     /** The account left this phone: nothing of what it saw or chose stays. */
     suspend fun forgetAccount(account: String) {
         val key = account.lowercase()
@@ -325,6 +386,9 @@ class PreferencesStore @Inject constructor(
             prefs[CHECK_STATES]?.let { decodeOrNull(it, CheckStatesSerializer) }?.let { prefs[CHECK_STATES] = json.encodeToString(CheckStatesSerializer, it - key) }
             prefs[PUSH_ADDRESSES]?.let { decodeOrNull(it, AddressesSerializer) }?.let { prefs[PUSH_ADDRESSES] = json.encodeToString(AddressesSerializer, it - key) }
             prefs[PUSH_NOTES]?.let { decodeOrNull(it, NotesSerializer) }?.let { notes -> prefs[PUSH_NOTES] = json.encodeToString(NotesSerializer, notes.filterKeys { !it.endsWith("|$key") }) }
+            prefs[BLOCKED_PEOPLE]?.let { decodeOrNull(it, BlockedSerializer) }?.let { prefs[BLOCKED_PEOPLE] = json.encodeToString(BlockedSerializer, it - key) }
+            prefs[BLOCKED_NAMES]?.let { decodeOrNull(it, BlockedNamesSerializer) }?.let { prefs[BLOCKED_NAMES] = json.encodeToString(BlockedNamesSerializer, it - key) }
+            prefs[HIDDEN_REMINDERS]?.let { decodeOrNull(it, BlockedSerializer) }?.let { prefs[HIDDEN_REMINDERS] = json.encodeToString(BlockedSerializer, it - key) }
         }
     }
 
@@ -396,6 +460,8 @@ data class PopupSeenEntry(val slot: Int, val count: Int, val at: Long)
 
 private val MapStringPopupSeenSerializer = MapSerializer(serializer<String>(), PopupSeenEntry.serializer())
 private val ListStringSerializer = ListSerializer(serializer<String>())
+private val BlockedSerializer = MapSerializer(serializer<String>(), ListStringSerializer)
+private val BlockedNamesSerializer = MapSerializer(serializer<String>(), MapSerializer(serializer<String>(), serializer<String>()))
 private val MapStringBooleanSerializer = MapSerializer(serializer<String>(), serializer<Boolean>())
 private val AnswersSerializer = MapSerializer(serializer<String>(), BackgroundAnswer.serializer())
 private val ChoicesSerializer = MapSerializer(serializer<String>(), MapStringBooleanSerializer)

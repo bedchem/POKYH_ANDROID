@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.state.Pull
+import kotlinx.coroutines.Job
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,11 +76,17 @@ class DevicesViewModel @Inject constructor(
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
-    init { load() }
+    val pull = Pull(viewModelScope, appState) { load().join() }
 
-    fun load() {
+    init {
+        load()
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { load() } }
+    }
+
+    private fun load(): Job {
         _ui.update { it.copy(failed = false) }
-        viewModelScope.launch {
+        return viewModelScope.launch {
             appState.awaitApiToken()
             runCatching { appState.withFreshApiToken { backendClient.deviceSessions(it) } }
                 .onSuccess { list -> _ui.update { it.copy(devices = list) } }
@@ -120,8 +129,9 @@ fun DevicesScreen(onNavigateBack: () -> Unit, viewModel: DevicesViewModel = hilt
     PokyhPage(
         topBar = { PokyhTopBar(title = t.devicesTitle, nav = TopBarNav.Back(onNavigateBack)) },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+        val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
+        PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(padding)) { LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = PokyhSpacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
         ) {
@@ -130,7 +140,7 @@ fun DevicesScreen(onNavigateBack: () -> Unit, viewModel: DevicesViewModel = hilt
                 item(key = "failed") {
                     Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                         Text(t.devicesLoadError, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
-                        PokyhSecondaryButton(text = strings().common.retry, icon = PokyhIcons.refresh, onClick = viewModel::load)
+                        PokyhSecondaryButton(text = strings().common.retry, icon = PokyhIcons.refresh, onClick = viewModel.pull::down)
                     }
                 }
                 return@LazyColumn
@@ -196,7 +206,7 @@ fun DevicesScreen(onNavigateBack: () -> Unit, viewModel: DevicesViewModel = hilt
                     }
                 }
             }
-        }
+        } }
     }
 }
 

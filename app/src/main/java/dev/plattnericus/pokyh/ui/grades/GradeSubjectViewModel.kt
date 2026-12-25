@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.grades
 
+import dev.plattnericus.pokyh.state.Pull
+import kotlinx.coroutines.Job
 import dev.plattnericus.pokyh.core.util.SchoolDates
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -70,11 +72,13 @@ class GradeSubjectViewModel @Inject constructor(
         viewModelScope.launch { if (prefsStore.gradeDrafts.first().isNotEmpty()) prefsStore.setGradeDrafts(emptyMap()) }
     }
 
-    fun retry() = load()
+    val pull = Pull(viewModelScope, appState) { load()?.join() }
 
-    private fun load() {
-        val session = appState.session.value ?: run { _loading.value = false; return }
-        viewModelScope.launch {
+    fun retry() = pull.down()
+
+    private fun load(): Job? {
+        val session = appState.session.value ?: run { _loading.value = false; return null }
+        return viewModelScope.launch {
             _loading.value = _subject.value == null
             _error.value = null
             try {

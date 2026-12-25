@@ -2,13 +2,16 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.vector.ImageVector
 import dev.plattnericus.pokyh.ui.season.Santa
 import dev.plattnericus.pokyh.core.art.Season
 import dev.plattnericus.pokyh.core.art.LocalSeason
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 import dev.plattnericus.pokyh.data.model.byUse
 import dev.plattnericus.pokyh.data.model.ACCOUNTS_SHOWN
-import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import dev.plattnericus.pokyh.ui.theme.readableContent
@@ -72,6 +75,7 @@ import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.SettingsFoldItem
+import dev.plattnericus.pokyh.ui.components.AnswerRow
 import dev.plattnericus.pokyh.ui.components.SettingsGroup
 import dev.plattnericus.pokyh.ui.components.SettingsItem
 import dev.plattnericus.pokyh.ui.components.SettingsLinkItem
@@ -106,6 +110,7 @@ import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 fun ProfileScreen(
     onNavigateUp: () -> Unit,
     onConnectionStatus: () -> Unit,
+    onBlockedPeople: () -> Unit,
     onOpenStats: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
@@ -114,6 +119,7 @@ fun ProfileScreen(
     val t = strings().profile
     val session by viewModel.session.collectAsStateWithLifecycle()
     val backendStatus by viewModel.backendStatus.collectAsStateWithLifecycle()
+    val blocked by viewModel.appState.blockedList.collectAsStateWithLifecycle(emptyList())
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val accountsWithPassword by viewModel.accountsWithPassword.collectAsStateWithLifecycle()
     val defaultUsername by viewModel.defaultUsername.collectAsStateWithLifecycle()
@@ -210,6 +216,8 @@ fun ProfileScreen(
                         session = s,
                         backendStatus = backendStatus,
                         onOpenConnectionStatus = onConnectionStatus,
+                        blocked = blocked,
+                        onOpenBlocked = onBlockedPeople,
                         modifier = Modifier.fadeIn(delayMillis = 90),
                     )
                 }
@@ -230,7 +238,8 @@ fun ProfileScreen(
             body = t.removeAccountBody(acc.username),
             onDismiss = { accountToRemove = null },
             confirmLabel = t.removeAccountConfirm,
-            confirmColor = Brand.danger,
+            danger = true,
+            confirmIcon = PokyhIcons.delete,
             onConfirm = { viewModel.removeAccount(acc.username); accountToRemove = null },
         )
     }
@@ -328,7 +337,14 @@ private fun HeaderSection(session: UserSession, modifier: Modifier = Modifier) {
  * are in the header already; the IDs, which only support ever asks for, unfold on a tap.
  */
 @Composable
-private fun AccountGroup(session: UserSession, backendStatus: BackendStatus, onOpenConnectionStatus: () -> Unit, modifier: Modifier = Modifier) {
+private fun AccountGroup(
+    session: UserSession,
+    backendStatus: BackendStatus,
+    onOpenConnectionStatus: () -> Unit,
+    blocked: List<dev.plattnericus.pokyh.state.AppState.BlockedPerson>,
+    onOpenBlocked: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val t = strings().profile
     val dark = PokyhTheme.colors.isDark
     var open by rememberSaveable { mutableStateOf(false) }
@@ -349,6 +365,16 @@ private fun AccountGroup(session: UserSession, backendStatus: BackendStatus, onO
                 { StatusPill(backendStatus.uiLabel(), if (backendStatus is BackendStatus.Ok) PokyhDecorative.sage(dark) else PokyhDecorative.butter(dark)) }
             },
         )
+        // Always there, also while nobody is: comments and reminders come with a POKYH account.
+        if (backendStatus !is BackendStatus.NotStudent) {
+            SettingsLinkItem(
+                title = strings().common.blockedPeople,
+                onClick = onOpenBlocked,
+                trailing = if (blocked.isEmpty()) null else {
+                    { StatusPill(blocked.size.toString(), PokyhDecorative.periwinkle(dark)) }
+                },
+            )
+        }
         if (ids.isNotEmpty()) {
             SettingsFoldItem(title = t.technicalDetails, open = open, onToggle = { open = !open }) {
                 ids.forEach { (label, value) -> DetailItem(label, value, mono = true) }
@@ -511,7 +537,7 @@ private fun AllAccountsRow(count: Int, open: Boolean, onClick: () -> Unit) {
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(PokyhMotion.durationFast), label = "allAccounts")
     ListRow(if (open) strings().account.less else strings().login.lockAll(count), PokyhTheme.colors.textPrimary, onClick) {
         Box(Modifier.size(44.dp).background(PokyhTheme.colors.cardAlt, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(PokyhIcons.expandMenu, contentDescription = null, tint = PokyhTheme.colors.textSecondary, modifier = Modifier.size(20.dp).rotate(turn))
+            Icon(PokyhIcons.expandMenu, contentDescription = null, tint = PokyhTheme.colors.textSecondary, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn })
         }
     }
 }
@@ -630,6 +656,7 @@ private fun AccountOverflowMenu(
  * The app's one confirmation dialog shape. Stock [AlertDialog] shows generic Material chrome —
  * its own radius, its own container color, its own button typography — so it's re-skinned here
  * once with the app's shape, surface and text buttons, and every confirmation goes through it.
+ * One that takes something away ([danger]) has two real buttons instead, see [DangerDialog].
  */
 @Composable
 fun PokyhDialog(
@@ -638,17 +665,34 @@ fun PokyhDialog(
     onDismiss: () -> Unit,
     confirmLabel: String,
     onConfirm: () -> Unit,
-    confirmColor: Color = PokyhTheme.colors.accentText,
+    danger: Boolean = false,
+    confirmIcon: ImageVector? = null,
     dismissLabel: String? = I18n.s.common.cancel,
     extraAction: @Composable (() -> Unit)? = null,
+    confirmEnabled: Boolean = true,
+    /** Under the text, always in view: a field the question needs. */
+    content: @Composable (() -> Unit)? = null,
 ) {
+    if (danger) {
+        DangerDialog(title, body, onDismiss, confirmLabel, onConfirm, confirmIcon, dismissLabel ?: strings().common.cancel, confirmEnabled, content)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = PokyhShapes.xxl,
         containerColor = PokyhTheme.colors.surface,
         title = { Text(title, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
-        text = body?.let { { Text(it, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary, modifier = Modifier.verticalScroll(rememberScrollState())) } },
-        confirmButton = { PokyhTextButton(text = confirmLabel, color = confirmColor, onClick = onConfirm) },
+        text = if (body == null && content == null) null else {
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
+                    if (body != null) {
+                        Text(body, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary, modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
+                    }
+                    content?.invoke()
+                }
+            }
+        },
+        confirmButton = { PokyhTextButton(text = confirmLabel, enabled = confirmEnabled, onClick = onConfirm) },
         dismissButton = {
             Row {
                 if (extraAction != null) extraAction()
@@ -658,4 +702,43 @@ fun PokyhDialog(
             }
         },
     )
+}
+
+/**
+ * A question that takes something away, as the web's sheet asks it: wider than the system's dialog,
+ * so that leaving it and doing it fit beside each other ([AnswerRow]). It stays above the keyboard
+ * and scrolls as a whole where it is higher than what is left of the screen.
+ */
+@Composable
+private fun DangerDialog(
+    title: String,
+    body: String?,
+    onDismiss: () -> Unit,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    confirmIcon: ImageVector?,
+    dismissLabel: String,
+    confirmEnabled: Boolean,
+    content: @Composable (() -> Unit)?,
+) {
+    val colors = PokyhTheme.colors
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(
+            Modifier
+                .safeDrawingPadding()
+                .padding(horizontal = PokyhSpacing.lg, vertical = PokyhSpacing.sm)
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .clip(PokyhShapes.xxl)
+                .background(colors.surface)
+                .verticalScroll(rememberScrollState())
+                .padding(PokyhSpacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
+        ) {
+            Text(title, style = PokyhType.title3, color = colors.textPrimary)
+            if (body != null) Text(body, style = PokyhType.callout, color = colors.textSecondary)
+            content?.invoke()
+            AnswerRow(cancel = dismissLabel, onCancel = onDismiss, confirm = confirmLabel, onConfirm = onConfirm, icon = confirmIcon, enabled = confirmEnabled, modifier = Modifier.padding(top = PokyhSpacing.xs))
+        }
+    }
 }

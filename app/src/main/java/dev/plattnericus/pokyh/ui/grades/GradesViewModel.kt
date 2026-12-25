@@ -58,6 +58,7 @@ class GradesViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
                 load()?.join()
             } finally {
                 _refreshing.value = false

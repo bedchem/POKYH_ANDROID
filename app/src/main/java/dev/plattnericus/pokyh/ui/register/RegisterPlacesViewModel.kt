@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.register
 
+import dev.plattnericus.pokyh.state.Pull
+import kotlinx.coroutines.Job
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -80,10 +82,20 @@ class RegisterPlacesViewModel @Inject constructor(
 
     // ── Notebook ────────────────────────────────────────────────────────────────
 
-    fun loadNotebook(future: Boolean = _notebook.value.future) {
-        val session = appState.session.value ?: return
+    /** Which of the two places is open: this belongs to one page. */
+    private var openPlace: (() -> Job?)? = null
+    val pull = Pull(viewModelScope, appState) { openPlace?.invoke()?.join() }
+
+    init {
+        // Signed in for real, or a server that gave no answer does again.
+        viewModelScope.launch { appState.connected.collect { openPlace?.invoke() } }
+    }
+
+    fun loadNotebook(future: Boolean = _notebook.value.future): Job? {
+        openPlace = { loadNotebook() }
+        val session = appState.session.value ?: return null
         _notebook.update { it.copy(future = future, loading = it.days[future] == null, error = null) }
-        viewModelScope.launch {
+        return viewModelScope.launch {
             runCatching { untisClient.registerNotebook(session, future) }
                 .onSuccess { days -> _notebook.update { it.copy(days = it.days + (future to days), loading = if (it.future == future) false else it.loading) } }
                 .onFailure { e ->
@@ -155,10 +167,11 @@ class RegisterPlacesViewModel @Inject constructor(
 
     // ── Documents ───────────────────────────────────────────────────────────────
 
-    fun loadDocuments() {
-        val session = appState.session.value ?: return
+    fun loadDocuments(): Job? {
+        openPlace = ::loadDocuments
+        val session = appState.session.value ?: return null
         _documents.update { it.copy(loading = it.documents == null && it.certificate == null, error = null) }
-        viewModelScope.launch {
+        return viewModelScope.launch {
             // Each part on its own: a school without documents still shows the rest.
             val docs = async { runCatching { untisClient.registerDocuments(session) } }
             val card = async { runCatching { untisClient.registerCertificate(session) } }

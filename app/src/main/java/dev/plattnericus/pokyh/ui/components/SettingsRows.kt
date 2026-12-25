@@ -1,5 +1,9 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import dev.plattnericus.pokyh.ui.theme.pressable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -409,14 +413,15 @@ fun WebButton(
     val shape = PokyhShapes.pill
     Row(
         modifier
-            .height(if (small) 36.dp else 44.dp)
+            // Higher where the words need a second line (a small phone, large text).
+            .heightIn(min = if (small) 36.dp else 44.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .pressable(source)
             .clip(shape)
             .background(container)
             .pressHighlight(source, shape)
             .clickable(interactionSource = source, indication = null, enabled = enabled && !loading, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (small) 14.dp else 20.dp),
+            .padding(horizontal = if (small) 14.dp else 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
@@ -429,9 +434,59 @@ fun WebButton(
             text,
             style = PokyhType.body.copy(fontSize = if (small) 14.sp else 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em),
             color = content,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            modifier = Modifier.weight(1f, fill = false),
         )
         if (trailingIcon != null) Icon(trailingIcon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
+    }
+}
+
+/**
+ * The two answers to a question that takes something away, as wide as the dialog and as on the web:
+ * leaving it on the left, doing it on the right. Under each other where the words don't fit beside
+ * each other (a small phone, large text).
+ */
+@Composable
+fun AnswerRow(
+    cancel: String,
+    onCancel: () -> Unit,
+    confirm: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    loading: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Layout(
+        content = {
+            WebButton(cancel, onClick = onCancel, variant = WebButtonVariant.Quiet, enabled = !loading)
+            WebButton(confirm, onClick = onConfirm, variant = WebButtonVariant.Danger, icon = icon, loading = loading, enabled = enabled)
+        },
+        modifier = modifier.fillMaxWidth(),
+    ) { (leave, act), constraints ->
+        val gap = 8.dp.roundToPx()
+        val width = constraints.maxWidth
+        val half = (width - gap) / 2
+        val leaveNeeds = leave.maxIntrinsicWidth(Constraints.Infinity)
+        val actNeeds = act.maxIntrinsicWidth(Constraints.Infinity)
+        if (leaveNeeds + gap + actNeeds > width) {
+            val top = leave.measure(Constraints.fixedWidth(width))
+            val bottom = act.measure(Constraints.fixedWidth(width))
+            layout(width, top.height + gap + bottom.height) {
+                top.place(0, 0)
+                bottom.place(0, top.height + gap)
+            }
+        } else {
+            // Halves, unless one of them needs more than that.
+            val leaveWidth = if (leaveNeeds > half) leaveNeeds else minOf(half, width - gap - actNeeds)
+            val left = leave.measure(Constraints.fixedWidth(leaveWidth))
+            val right = act.measure(Constraints.fixedWidth(width - gap - leaveWidth))
+            layout(width, maxOf(left.height, right.height)) {
+                left.placeRelative(0, 0)
+                right.placeRelative(leaveWidth + gap, 0)
+            }
+        }
     }
 }
 

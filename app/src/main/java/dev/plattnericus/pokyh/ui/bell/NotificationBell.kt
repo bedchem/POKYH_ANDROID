@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.bell
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -36,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,7 +120,7 @@ fun NotificationBell(onNavigate: (String) -> Unit, viewModel: BellViewModel = hi
             tint = if (open) PokyhTheme.colors.accentText else PokyhTheme.colors.textPrimary,
             size = dev.plattnericus.pokyh.ui.components.HeaderControlSize,
             iconSize = 22.dp,
-            modifier = Modifier.rotate(ring.value),
+            modifier = Modifier.graphicsLayer { rotationZ = ring.value },
         )
         if (state.newCount > 0) {
             UnreadBadge(count = state.newCount, modifier = Modifier.align(Alignment.TopEnd).offset(x = (-1).dp, y = 1.dp))

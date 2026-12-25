@@ -20,10 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.ui.clean.Leave
@@ -31,6 +29,8 @@ import dev.plattnericus.pokyh.ui.clean.Moods
 import dev.plattnericus.pokyh.ui.clean.at
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
+import dev.plattnericus.pokyh.ui.theme.aroundCircle
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -146,7 +146,7 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
         modifier = if (stage.openedAt < 0) Modifier.clickable(interactionSource = null, indication = null) {} else Modifier,
         ground = false,
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().ownLayer()) {
             val at = stage.where(stage.now())
             val center = Offset(at?.x ?: center.x, at?.let { it.groundY - 14 * it.unit } ?: center.y)
             val wide = FastOutSlowInEasing.transform(hole)
@@ -156,7 +156,7 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
                 val far = hypot(maxOf(center.x, size.width - center.x), maxOf(center.y, size.height - center.y))
                 val r = far * wide
                 // A lighter rim runs ahead of the opening.
-                drawPath(Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addOval(Rect(center, r)) }, color)
+                aroundCircle(SolidColor(color), center, r)
                 drawCircle(Brand.accent.copy(alpha = 0.28f * (1 - wide)), radius = r + 9.dp.toPx(), center = center, style = Stroke(18.dp.toPx()))
             }
             if (sheet != null && fall.value < 1f) {

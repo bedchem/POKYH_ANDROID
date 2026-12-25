@@ -55,9 +55,23 @@ Gradle runs on JDK 21 (`gradle/gradle-daemon-jvm.properties`). Any installed JDK
 its own, and if there is none, Gradle downloads one, so there is no JDK path to set.
 
 For Google Play, build the bundle with `POKYH_STORE=play ./gradlew :app:bundleRelease`. That build
-has no in-app updater and no install permission, both of which Play doesn't allow. Play only
-accepts a bundle signed with an upload key, not the debug key (`POKYH_KEYSTORE_*` in
-`local.properties`).
+has no in-app updater, no install permission, no donation link and no link to this repository, which Play
+doesn't allow. It is signed with an upload key of its own (`POKYH_UPLOAD_*` in `local.properties`),
+never with the key of the GitHub releases, whose debug certificate Play refuses. Without an upload
+key the bundle stays unsigned and Gradle says so. Create one once, outside of the repository, and
+keep a copy of it and its password:
+
+```sh
+keytool -genkeypair -v -keystore pokyh-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Play signs what people install with a key of its own, so a phone with the app from GitHub has to
+remove it before installing the one from Play. For shared links to open the Play app too, add that
+key's SHA-256 (Play Console > App signing) to `ANDROID_CERT_SHA256` of the backend and to
+`public/.well-known/assetlinks.json` of the website.
+
+The privacy notice's section on deleting the account is the address Play Console asks for:
+`https://pokyh.com/de/legal/datenschutz/#konto-loeschen`.
 
 ## CI and releases
 

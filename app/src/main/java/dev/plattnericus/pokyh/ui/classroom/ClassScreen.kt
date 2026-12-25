@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.classroom
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PixelState
@@ -99,10 +100,10 @@ fun ClassScreen(
         // The web's class page (app/[lang]/(app)/class/page.tsx), one column on phones: the
         // register's last three months, the class duties, the open absences, then this and next
         // week's exams and homework.
-        Column(
+        val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
+        PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(innerPadding)) { Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .verticalScroll(scroll)
                 .padding(horizontal = PokyhSpacing.screenH)
                 .padding(top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
@@ -170,7 +171,7 @@ fun ClassScreen(
                     }
                 }
             }
-        }
+        } }
     }
 }
 

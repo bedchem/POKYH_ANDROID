@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.theme.tallAs
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.PokyhToggleChip
 import dev.plattnericus.pokyh.ui.components.YearMenu
@@ -319,7 +320,6 @@ private fun RateCard(
         rate < 15.0 -> PokyhDecorative.butter(colors.isDark).ink
         else -> Brand.danger
     }
-    val share by animateFloatAsState(targetValue = excusedShare, animationSpec = tween(700), label = "excusedShare")
     PokyhCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             PokyhLabel(t.rate, color = colors.textSecondary, modifier = Modifier.weight(1f))
@@ -360,19 +360,26 @@ private fun RateCard(
         }
         Spacer(Modifier.size(PokyhSpacing.xl))
         // Excused against unexcused: green for the excused share, red for the rest.
-        Row(
-            modifier = Modifier.fillMaxWidth().height(10.dp).clip(PokyhShapes.pill).background(colors.cardAlt),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            if (share > 0f) Box(Modifier.fillMaxHeight().weight(share.coerceAtLeast(0.001f)).clip(PokyhShapes.pill).background(Brand.success))
-            if (hasUnexcused) Box(Modifier.fillMaxHeight().weight((1f - share).coerceAtLeast(0.001f)).clip(PokyhShapes.pill).background(Brand.danger))
-        }
+        ExcusedBar(excusedShare, hasUnexcused)
         Spacer(Modifier.size(PokyhSpacing.lg))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
             Figure(t.totalMissed, totalLabel, dot = null, valueColor = colors.textPrimary, modifier = Modifier.weight(1f))
             Figure(t.excused, excusedLabel, dot = Brand.success, valueColor = colors.textPrimary, modifier = Modifier.weight(1f))
             Figure(t.unexcused, unexcusedLabel, dot = Brand.danger, valueColor = if (hasUnexcused) Brand.danger else colors.textPrimary, modifier = Modifier.weight(1f))
         }
+    }
+}
+
+/** By itself: while it grows only this is composed anew, not the card around it. */
+@Composable
+private fun ExcusedBar(excusedShare: Float, hasUnexcused: Boolean) {
+    val share by animateFloatAsState(targetValue = excusedShare, animationSpec = tween(700), label = "excusedShare")
+    Row(
+        modifier = Modifier.fillMaxWidth().height(10.dp).clip(PokyhShapes.pill).background(PokyhTheme.colors.cardAlt),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (share > 0f) Box(Modifier.fillMaxHeight().weight(share.coerceAtLeast(0.001f)).clip(PokyhShapes.pill).background(Brand.success))
+        if (hasUnexcused) Box(Modifier.fillMaxHeight().weight((1f - share).coerceAtLeast(0.001f)).clip(PokyhShapes.pill).background(Brand.danger))
     }
 }
 
@@ -447,7 +454,7 @@ private fun MonthBars(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .then(if (has) Modifier.fillMaxHeight(fraction * 0.82f) else Modifier.height(4.dp))
+                            .then(if (has) Modifier.tallAs { fraction * 0.82f } else Modifier.height(4.dp))
                             .clip(PokyhShapes.xs)
                             .background(if (has) Brand.accent else if (future) colors.cardAlt.copy(alpha = 0.5f) else colors.cardAlt),
                     )

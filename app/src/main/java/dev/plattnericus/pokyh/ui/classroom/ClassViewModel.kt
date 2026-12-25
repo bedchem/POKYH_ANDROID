@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.classroom
 
+import dev.plattnericus.pokyh.state.Pull
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -63,6 +66,8 @@ class ClassViewModel @Inject constructor(
     private val _overview = MutableStateFlow(ClassOverview())
     val overview: StateFlow<ClassOverview> = _overview.asStateFlow()
 
+    private var overviewRead = false
+
     val klasseName: String get() = appState.session.value?.klasseName.orEmpty()
     /** The Digitales Register keeps no class register entries and no class duties. */
     val isRegister: Boolean get() = appState.session.value?.isRegister == true
@@ -79,6 +84,8 @@ class ClassViewModel @Inject constructor(
         loadOverview()
     }
 
+    val pull = Pull(viewModelScope, appState) { listOfNotNull(load(), loadOverview()).joinAll() }
+
     private fun classKey(username: String) = "class-${username.lowercase()}"
 
     /** The stored copy of the account, no token: the class list as it was last loaded on this device. */
@@ -93,11 +100,11 @@ class ClassViewModel @Inject constructor(
         }
     }
 
-    private fun load() {
-        val session = appState.session.value ?: return
-        val token = session.apiToken ?: return
-        viewModelScope.launch {
-            _loading.value = true
+    private fun load(): Job? {
+        val session = appState.session.value ?: return null
+        val token = session.apiToken ?: return null
+        return viewModelScope.launch {
+            _loading.value = _klass.value == null
             _error.value = null
             try {
                 // myClass answers null for both "no class" and a failed request, so only a real
@@ -119,13 +126,14 @@ class ClassViewModel @Inject constructor(
      * The WebUntis half. Runs whether or not the POKYH backend is reachable — these come from
      * WebUntis, so they're available even for an account with no POKYH class.
      */
-    private fun loadOverview() {
-        val session = appState.session.value ?: return
-        if (!session.hasUntis) return
+    private fun loadOverview(): Job? {
+        val session = appState.session.value ?: return null
+        if (!session.hasUntis) return null
         val studentId = session.studentId
 
-        viewModelScope.launch {
-            _overview.value = _overview.value.copy(loading = true)
+        return viewModelScope.launch {
+            // What is there stays while it is read again.
+            if (!overviewRead) _overview.value = _overview.value.copy(loading = true)
             val today = todayLocalDate()
             // The school week: from Saturday 17:00 the coming one, as on the web.
             val thisMonday = dev.plattnericus.pokyh.core.util.schoolWeekMonday()
@@ -237,6 +245,7 @@ class ClassViewModel @Inject constructor(
                 )
             }
             _overview.value = result
+            overviewRead = true
         }
     }
 }

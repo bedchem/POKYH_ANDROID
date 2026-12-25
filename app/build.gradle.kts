@@ -120,6 +120,16 @@ android {
             keyAlias = prop("POKYH_KEY_ALIAS") ?: "androiddebugkey"
             keyPassword = prop("POKYH_KEY_PASSWORD") ?: "android"
         }
+        // The bundle for Google Play: signed with a key of its own that only proves who uploads it
+        // (Play signs what people install). Never the key above: Play refuses debug certificates.
+        prop("POKYH_UPLOAD_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }?.let { path ->
+            create("upload") {
+                storeFile = file(path)
+                storePassword = prop("POKYH_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = prop("POKYH_UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = prop("POKYH_UPLOAD_KEY_PASSWORD") ?: prop("POKYH_UPLOAD_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     // With the release key on this PC the test builds use it too, so all builds are signed alike.
@@ -130,7 +140,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (distribution == "play") signingConfigs.findByName("upload") else signingConfigs.getByName("release")
+            if (distribution == "play" && signingConfig == null) {
+                logger.warn("POKYH_STORE=play without POKYH_UPLOAD_KEYSTORE_PATH: the bundle stays unsigned, Google Play won't take it (README, Google Play).")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
@@ -183,6 +196,8 @@ dependencies {
     implementation(libs.core.ktx)
     implementation(libs.core.splashscreen)
     implementation(libs.activity.compose)
+    // A menu closing under a back gesture crashed with the 1.1.2 that Compose brings along ("This input is not added to any dispatcher").
+    implementation(libs.navigationevent)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

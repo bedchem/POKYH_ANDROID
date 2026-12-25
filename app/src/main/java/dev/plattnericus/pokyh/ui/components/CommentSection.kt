@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,13 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -190,6 +187,10 @@ fun CommentSection(
     comments: List<CommentUiItem>,
     currentUserId: String,
     modifier: Modifier = Modifier,
+    /** Whose comments this account doesn't want to see (the authors' ids). */
+    blocked: Set<String> = emptySet(),
+    /** Hides everything this comment's author writes, on this phone; without it nobody can be blocked. */
+    onBlock: ((CommentUiItem) -> Unit)? = null,
     isAdmin: Boolean = false,
     /** Posts a comment (an answer to [parentId]) and says how it went: the draft is only cleared once it worked. */
     onAdd: (body: String, parentId: String?, done: (CommentOutcome) -> Unit) -> Unit = { _, _, done -> done(CommentOutcome.Failed) },
@@ -202,8 +203,8 @@ fun CommentSection(
     onDislike: ((CommentUiItem, Boolean) -> Unit)? = null,
     /** Reacts to a comment with one emoji, or takes it back (anonymous as the heart). */
     onReact: ((CommentUiItem, String?) -> Unit)? = null,
-    /** Reports a comment to the moderators; false when the backend does not take it (then by mail). */
-    onReport: (suspend (comment: CommentUiItem, category: String, reason: String) -> CommentOutcome)? = null,
+    /** Reports a comment, or the person who wrote it, to the moderators; Unsupported when the backend does not take it (then by mail). */
+    onReport: (suspend (comment: CommentUiItem, category: String, reason: String, person: Boolean) -> CommentOutcome)? = null,
     /** Stars per account (stableUid → 1–5), shown beside the author's name — under a dish. */
     ratings: Map<String, Double> = emptyMap(),
     /** The thread is still loading: a spinner, not "no comments". */
@@ -234,9 +235,10 @@ fun CommentSection(
     val sorting = order ?: ownOrder
     // The hearts the comments are sorted by: taken when the list or the sorting changes, so giving
     // one does not move a comment away under the finger.
-    val ids = remember(comments) { comments.map { it.id } }
-    val counted = remember(ids, sorting) { comments.associate { it.id to (it.likes ?: 0) } }
-    val placedComments = remember(comments, sorting, counted) { threads(comments, sorting, counted) }
+    val seen = remember(comments, blocked) { if (blocked.isEmpty()) comments else comments.filter { it.authorId !in blocked || it.authorId == currentUserId } }
+    val ids = remember(seen) { seen.map { it.id } }
+    val counted = remember(ids, sorting) { seen.associate { it.id to (it.likes ?: 0) } }
+    val placedComments = remember(seen, sorting, counted) { threads(seen, sorting, counted) }
     // A shared link: its thread unfolded, the comment in view and marked for a moment.
     var marked by remember { mutableStateOf<String?>(null) }
     val shared by SharedLink.comment.collectAsStateWithLifecycle()
@@ -253,21 +255,24 @@ fun CommentSection(
         }
     }
     var editingId by remember { mutableStateOf<String?>(null) }
+    var blocking by remember { mutableStateOf<CommentUiItem?>(null) }
     val colors = PokyhTheme.colors
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val composer = remember { androidx.compose.ui.focus.FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    suspend fun mail(comment: CommentUiItem) =
+        reportByMail(context, comment.id, comment.authorName, comment.body, java.time.Instant.ofEpochMilli(comment.createdAtEpochMs), reportWhere)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (title != null) {
-            PokyhSectionHeader(title = title, trailing = if (comments.size < 2) null else { { CommentSort(sorting, { ownOrder = it }) } })
+            PokyhSectionHeader(title = title, trailing = if (seen.size < 2) null else { { CommentSort(sorting, { ownOrder = it }) } })
         }
         when {
             loading && comments.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.textTertiary)
             }
-            comments.isEmpty() -> PixelState(
+            seen.isEmpty() -> PixelState(
                 title = c.noComments,
                 sprite = PixelSprite.Chat,
                 note = c.noCommentsHint.takeIf { canWrite && currentUserId.isNotEmpty() },
@@ -312,7 +317,8 @@ fun CommentSection(
                                     done(outcome)
                                 }
                             },
-                            onReport = { if (onReport != null) reporting = comment else scope.launch { reportByMail(context, comment, reportWhere) } },
+                            onReport = { if (onReport != null) reporting = comment else scope.launch { mail(comment) } },
+                            onBlock = if (mine || onBlock == null || currentUserId.isEmpty()) null else { { blocking = comment } },
                             onDelete = { onDelete(comment) },
                         )
                     }
@@ -322,16 +328,29 @@ fun CommentSection(
 
         reporting?.let { comment ->
             ReportDialog(
+                Reportable.Comment,
                 onDismiss = { reporting = null },
-                onSend = { category, reason ->
-                    val outcome = onReport?.invoke(comment, category, reason) ?: CommentOutcome.Unsupported
+                onSend = { category, reason, person ->
+                    val outcome = onReport?.invoke(comment, category, reason, person) ?: CommentOutcome.Unsupported
                     when (outcome) {
                         CommentOutcome.Ok -> reported = reported + comment.id
-                        CommentOutcome.Unsupported -> reportByMail(context, comment, reportWhere)
+                        CommentOutcome.Unsupported -> mail(comment)
                         else -> Unit
                     }
                     outcome == CommentOutcome.Ok || outcome == CommentOutcome.Unsupported
                 },
+            )
+        }
+
+        blocking?.let { comment ->
+            dev.plattnericus.pokyh.ui.profile.PokyhDialog(
+                title = c.blockPersonTitle(comment.authorName),
+                body = c.blockPersonBody,
+                onDismiss = { blocking = null },
+                confirmLabel = c.blockPerson,
+                danger = true,
+                confirmIcon = PokyhIcons.commentBlock,
+                onConfirm = { blocking = null; onBlock?.invoke(comment) },
             )
         }
 
@@ -401,127 +420,6 @@ fun CommentSection(
 }
 
 private const val COMMENT_MAX = 2000
-
-/** What a report can say is wrong with a comment: the backend's reasons, in this order. */
-private val REPORT_REASONS = listOf("insult", "hate", "sexual", "personal", "spam", "other")
-
-/** Asks what is wrong with the comment and reports it to the moderators, as on the web. */
-@Composable
-private fun ReportDialog(onDismiss: () -> Unit, onSend: suspend (category: String, reason: String) -> Boolean) {
-    val c = strings().common
-    val colors = PokyhTheme.colors
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var category by remember { mutableStateOf<String?>(null) }
-    var reason by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var sendFailed by remember { mutableStateOf(false) }
-    val chosenTone = dev.plattnericus.pokyh.ui.theme.PokyhDecorative.periwinkle(colors.isDark)
-    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(dev.plattnericus.pokyh.ui.theme.PokyhShapes.xl)
-                .background(colors.card)
-                .verticalScroll(rememberScrollState())
-                .padding(PokyhSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-        ) {
-            Text(c.reportComment, style = PokyhType.headline, color = colors.textPrimary)
-            Text(c.reportText, style = PokyhType.footnote, color = colors.textSecondary)
-            Text(c.reportWhat, style = PokyhType.footnote, color = colors.textSecondary, modifier = Modifier.padding(top = PokyhSpacing.xs))
-            REPORT_REASONS.forEachIndexed { i, r ->
-                val selected = category == r
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(dev.plattnericus.pokyh.ui.theme.PokyhShapes.lg)
-                        .background(if (selected) chosenTone.fill else colors.nested)
-                        .selectable(selected = selected, enabled = !busy, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { category = r })
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-                ) {
-                    androidx.compose.material3.RadioButton(
-                        selected = selected,
-                        onClick = null,
-                        enabled = !busy,
-                        colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = chosenTone.ink, unselectedColor = colors.textTertiary),
-                    )
-                    Text(
-                        c.reportReasons[i],
-                        style = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                        color = if (selected) chosenTone.ink else colors.textPrimary,
-                    )
-                }
-            }
-            PokyhTextField(
-                value = reason,
-                onValueChange = { reason = it.take(500) },
-                placeholder = c.reportReason,
-                singleLine = false,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (sendFailed) Text(c.commentFailed, style = PokyhType.caption, color = Brand.danger)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = PokyhSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-            ) {
-                PokyhSecondaryButton(text = c.cancel, onClick = onDismiss, enabled = !busy, compact = true, modifier = Modifier.weight(1f))
-                PokyhDestructiveButton(
-                    text = c.reportSend,
-                    icon = PokyhIcons.report,
-                    compact = true,
-                    loading = busy,
-                    enabled = category != null,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        category?.let { chosen ->
-                            busy = true
-                            sendFailed = false
-                            scope.launch {
-                                if (onSend(chosen, reason.trim())) {
-                                    onDismiss()
-                                } else {
-                                    sendFailed = true
-                                    busy = false
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
-
-/**
- * A report where the backend takes none (an older one, no connection): the mail program opens with
- * the notice prepared, to POKYH's contact point; without the address, the imprint instead.
- */
-private suspend fun reportByMail(context: android.content.Context, comment: CommentUiItem, where: String) {
-    val t = I18n.s.common
-    val address = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runCatching {
-            val text = java.net.URL(dev.plattnericus.pokyh.data.network.Config.Site.legalContact).readText()
-            org.json.JSONObject(text).optString("email").takeIf { Regex("^[^\\s@]+@[^\\s@]+$").matches(it) }
-        }.getOrNull()
-    }
-    val date = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
-        .withLocale(I18n.lang.value.locale)
-        .format(java.time.Instant.ofEpochMilli(comment.createdAtEpochMs).atZone(java.time.ZoneId.systemDefault()))
-    val body = t.reportBody(where, comment.authorName, date, comment.id, if (comment.body.length > 400) comment.body.take(400) + "…" else comment.body)
-    val intent = if (address != null) {
-        android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:")).apply {
-            putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(address))
-            putExtra(android.content.Intent.EXTRA_SUBJECT, t.reportSubject)
-            putExtra(android.content.Intent.EXTRA_TEXT, body)
-        }
-    } else {
-        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(dev.plattnericus.pokyh.data.network.Config.Site.imprint))
-    }
-    runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-}
 
 /** A 2dp ring around the field, outside it, as the web's `box-shadow: 0 0 0 2px`. */
 /** The field new comments are written in: it grows with its text; the round button sends. */
@@ -623,6 +521,7 @@ private fun CommentRow(
     onCancelEdit: () -> Unit,
     onSaveEdit: (String, (CommentOutcome) -> Unit) -> Unit,
     onReport: () -> Unit,
+    onBlock: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
     val haptics = dev.plattnericus.pokyh.ui.theme.rememberHaptics()
@@ -698,7 +597,7 @@ private fun CommentRow(
                     )
                 }
                 // Everything that can be done with it, behind three dots.
-                if (!editing && !pending && (canReply || onShare != null || canEdit || canReport || canDelete)) Box {
+                if (!editing && !pending && (canReply || onShare != null || canEdit || canReport || onBlock != null || canDelete)) Box {
                     var open by remember { mutableStateOf(false) }
                     PokyhIconButton(
                         icon = PokyhIcons.commentMore,
@@ -725,6 +624,7 @@ private fun CommentRow(
                         if (onShare != null) CommentMenuItem(c.shareComment, PokyhIcons.commentShare, colors.textPrimary) { open = false; onShare() }
                         if (canEdit) CommentMenuItem(c.editComment, PokyhIcons.commentEdit, colors.textPrimary) { open = false; onStartEdit() }
                         if (canReport) CommentMenuItem(c.reportSend, PokyhIcons.commentReport, colors.textPrimary) { open = false; onReport() }
+                        if (onBlock != null) CommentMenuItem(c.blockPerson, PokyhIcons.commentBlock, colors.textPrimary) { open = false; onBlock() }
                         if (canDelete) CommentMenuItem(c.delete, PokyhIcons.commentDelete, danger) { open = false; onDelete() }
                     }
                 }
@@ -771,7 +671,7 @@ private fun CommentRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(PokyhIcons.commentAnswers, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(14.dp).rotate(turn))
+                        Icon(PokyhIcons.commentAnswers, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = turn })
                         Text(if (answers == 1) c.answersOne else c.answersMany(answers), style = webText(13.5f, weight = FontWeight.Bold), color = colors.accentText)
                     }
                 }
@@ -846,7 +746,7 @@ private fun EditorButton(text: String, icon: ImageVector, fill: Color, ink: Colo
 }
 
 @Composable
-private fun CommentMenuItem(text: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
+internal fun CommentMenuItem(text: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
     androidx.compose.material3.DropdownMenuItem(
         text = { Text(text, style = webText(14.5f, weight = FontWeight.SemiBold), color = color) },
         leadingIcon = { Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(17.dp)) },

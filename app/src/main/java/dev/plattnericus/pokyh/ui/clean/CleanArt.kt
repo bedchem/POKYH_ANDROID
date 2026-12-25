@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import kotlinx.coroutines.delay
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -85,7 +86,7 @@ internal fun CleanArt(
 
     val semantics = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
     val sized = if (keepAspect) modifier.aspectRatio(drawing.w / drawing.h) else modifier
-    Canvas(sized.then(semantics)) {
+    Canvas((if (running) sized.ownLayer() else sized).then(semantics)) {
         val now = clock.longValue
         val s = min(size.width / drawing.w, size.height / drawing.h)
         if (s <= 0f) return@Canvas

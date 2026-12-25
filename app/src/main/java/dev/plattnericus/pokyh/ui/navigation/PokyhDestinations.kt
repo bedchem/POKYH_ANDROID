@@ -34,6 +34,7 @@ object PokyhDestinations {
     const val PROFILE = "profile"
     const val PROFILE_STATS = "profile/stats"
     const val CONNECTION_STATUS = "connection_status"
+    const val BLOCKED_PEOPLE = "blocked_people"
 
     /** The selected school YEAR travels with the route: the detail screen loads its own grades
      * and would otherwise always fetch the current year, so opening a subject from 2024/25 found

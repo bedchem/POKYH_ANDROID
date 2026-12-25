@@ -143,6 +143,12 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch { appState.session.collect { s -> _state.update { it.copy(session = s) } } }
         viewModelScope.launch { loadAll() }
+        viewModelScope.launch {
+            appState.blockedPeople.collect {
+                blocked = it
+                if (_state.value.remindersLoaded) showReminders(readReminders)
+            }
+        }
         // "Nächste Schularbeit" moves on by itself once the shown exam has ended, without a reload.
         viewModelScope.launch {
             while (true) {
@@ -177,6 +183,8 @@ class HomeViewModel @Inject constructor(
                 _state.update { s -> s.copy(mensaWeek = s.mensaWeek.map { day -> day.copy(dishes = day.dishes.map { counts.on(it) }) }) }
             }
         }
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { loadAll(force = true) } }
         // An offline session that just got its token back: the POKYH widgets can load for real.
         viewModelScope.launch {
             appState.session.map { it?.apiToken != null }.distinctUntilChanged().collect { hasToken ->
@@ -253,10 +261,14 @@ class HomeViewModel @Inject constructor(
         it.copy(openTodos = todos.orEmpty().filter { t -> !t.done }, todosLoaded = true, todosUnavailable = todos == null)
     }
 
-    /** Only what is still to come, as on the web's tile. */
+    private var blocked: Set<String> = emptySet()
+    private var readReminders: List<ApiReminder>? = null
+
+    /** Only what is still to come, as on the web's tile, and nothing of blocked people. */
     private fun showReminders(reminders: List<ApiReminder>?) {
+        readReminders = reminders
         val now = java.time.Instant.now()
-        val ahead = visibleReminders(reminders.orEmpty())
+        val ahead = visibleReminders(reminders.orEmpty(), blocked)
             .filter { r -> dev.plattnericus.pokyh.ui.reminders.parseRemindAt(r.remindAt)?.let { !it.isBefore(now) } ?: true }
         _state.update { it.copy(upcomingReminders = ahead, remindersLoaded = true, remindersUnavailable = reminders == null) }
     }
@@ -271,6 +283,7 @@ class HomeViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
                 loadAll(force = true)
             } finally {
                 _refreshing.value = false

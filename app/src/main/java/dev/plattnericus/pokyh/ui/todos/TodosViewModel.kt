@@ -112,6 +112,11 @@ class TodosViewModel @Inject constructor(
         }
     }
 
+    init {
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { refresh() } }
+    }
+
     fun deletePending(item: OutboxItem) = outbox.remove(item.id)
 
     private fun cacheKey(username: String) = "todos-${username.lowercase()}"
@@ -147,6 +152,7 @@ class TodosViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
                 val s = session.value
                 val token = s?.apiToken
                 if (token != null) load(s.username, token)
@@ -158,9 +164,11 @@ class TodosViewModel @Inject constructor(
 
     /** Retry button — the manual fallback for a dead SSE stream. */
     fun refresh() {
-        val s = session.value ?: return
-        val token = s.apiToken ?: return
-        viewModelScope.launch { load(s.username, token) }
+        viewModelScope.launch {
+            appState.reconnect()
+            val s = session.value ?: return@launch
+            load(s.username, s.apiToken ?: return@launch)
+        }
     }
 
     /** Ticks it off (or opens it again) at once; put back if the server says no. */

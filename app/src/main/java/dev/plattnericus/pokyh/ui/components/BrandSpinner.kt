@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -50,7 +51,7 @@ fun BrandSpinner(
         animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "sweep",
     )
-    Canvas(modifier) {
+    Canvas(modifier.ownLayer()) {
         val stroke = strokeWidth.toPx()
         val inset = stroke / 2f
         val diameter = size.minDimension - stroke

@@ -46,6 +46,7 @@ class ClassregViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
                 load()?.join()
             } finally {
                 _refreshing.value = false
@@ -62,13 +63,14 @@ class ClassregViewModel @Inject constructor(
     init {
         load()
         viewModelScope.launch { schoolYears.load() }
-        viewModelScope.launch { appState.connected.collect { refresh(); schoolYears.load() } }
+        viewModelScope.launch { appState.connected.collect { load(); schoolYears.load() } }
     }
 
     /** Menu selection ("Button(\"\(y)/\(...)\") { year = y; Task { await load() } }"). */
     fun selectYear(y: Int) {
         if (y == _year.value) return
         _year.value = y
+        _events.value = emptyList()
         load()
     }
 
@@ -79,7 +81,7 @@ class ClassregViewModel @Inject constructor(
         return viewModelScope.launch {
             // An answer for a year no longer picked is dropped.
             val y = _year.value
-            if (!_refreshing.value) _loading.value = true
+            if (!_refreshing.value) _loading.value = _events.value.isEmpty()
             _error.value = null
             try {
                 val list = offlineStore.load(

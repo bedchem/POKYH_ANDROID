@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.recap
 
+import dev.plattnericus.pokyh.ui.theme.ownLayer
+import dev.plattnericus.pokyh.ui.theme.aroundCircle
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
@@ -308,12 +311,12 @@ internal fun CleanIris(onDone: () -> Unit, modifier: Modifier = Modifier) {
         delay(OPEN_MS + 50L)
         onDone()
     }
-    Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.semantics { hideFromAccessibility() }) {
+    Canvas(modifier.fillMaxSize().ownLayer().semantics { hideFromAccessibility() }) {
         val k = p.value.toFloat()
         // Slow to start, then quickly past the edges.
         val r = (hypot(size.width, size.height) / 2 + 40.dp.toPx()) * k * k * (1.6f - 0.6f * k)
-        drawRect(rgb(0x3D3488))
-        drawCircle(rgb(0xFFD166), r + min(26.dp.toPx(), r))
-        drawCircle(Color.Black, r, blendMode = BlendMode.Clear)
+        val rim = min(26.dp.toPx(), r)
+        aroundCircle(SolidColor(rgb(0x3D3488)), center, r + rim - 1)
+        if (rim > 0f) drawCircle(rgb(0xFFD166), r + rim / 2, style = Stroke(rim))
     }
 }

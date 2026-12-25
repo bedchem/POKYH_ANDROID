@@ -60,6 +60,7 @@ import dev.plattnericus.pokyh.ui.pixel.santaHatSprite
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.floatingSurface
 import kotlinx.coroutines.delay
@@ -83,7 +84,7 @@ private class Flake(var x: Float, var y: Float, val r: Int, val speed: Float, va
 private const val P = 2f
 
 /** A phone that has little to spare, or saves its battery, keeps its pages still. */
-private fun Context.spare(): Boolean =
+internal fun Context.spare(): Boolean =
     getSystemService(ActivityManager::class.java)?.isLowRamDevice != true && getSystemService(PowerManager::class.java)?.isPowerSaveMode != true
 
 /**
@@ -104,6 +105,7 @@ fun Snowfall(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         var last = 0L
         var late = 0
+        var asked = 0L
         while (true) {
             withFrameNanos { now ->
                 // Twice as long as asked for, again and again: this phone has better things to do.
@@ -112,11 +114,16 @@ fun Snowfall(modifier: Modifier = Modifier) {
                 clock.longValue = now
             }
             if (late > 24) { falls = false; break }
+            // The battery saver switched on meanwhile.
+            if (last - asked > 5_000_000_000L) {
+                asked = last
+                if (!context.spare()) { falls = false; break }
+            }
             delay(22)
         }
     }
     val drawn = remember { longArrayOf(0L) }
-    Canvas(modifier.fillMaxSize()) {
+    Canvas(modifier.fillMaxSize().ownLayer()) {
         val now = clock.longValue
         val dt = if (drawn[0] == 0L) 0f else ((now - drawn[0]) / 1e9f).coerceIn(0f, 0.08f)
         drawn[0] = now
@@ -267,7 +274,7 @@ private fun Sky() {
             }
             Santa.land()
         }
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().ownLayer()) {
             val time = t
             val color = if (dark) Color.White else Color(0xFFC9D3EE)
             for (f in spray) {

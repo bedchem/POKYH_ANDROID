@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.core.status
 
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import dev.plattnericus.pokyh.data.network.Config
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -37,20 +39,28 @@ class ServiceHealthInterceptor @Inject constructor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val service = serviceFor(chain.request().url.host)
             ?: return chain.proceed(chain.request())
+        val started = System.nanoTime()
         try {
             val response = chain.proceed(chain.request())
             // Any HTTP answer, even an error page, means the phone itself is online.
             network.reportReachable()
             if (response.code >= 500) {
                 health.reportDown(service, dev.plattnericus.pokyh.core.i18n.I18n.s.system.serverError(response.code))
+                // What stands before the server answers for it: it is not there. A 500 comes from the server itself.
+                if (response.code in 502..504 || response.code in 520..530) health.reportLost(service, homeOf(service, chain.request().url))
             } else {
                 health.reportOk(service)
             }
             return response
         } catch (e: IOException) {
+            val cancelled = chain.call().isCanceled()
+            // A call that ran out of its time is cancelled too, by OkHttp.
+            val limit = chain.call().timeout().timeoutNanos()
+            val ranOut = cancelled && limit > 0 && System.nanoTime() - started >= limit / 10 * 9
+            if (!cancelled || ranOut) health.reportLost(service, homeOf(service, chain.request().url))
             // Cancelled, or failed because the phone has no network (or Android is still blocking
             // it right after a return from the background): not the server's fault.
-            if (!chain.call().isCanceled() && network.failureMeansServerDown()) health.reportDown(service, describe(e))
+            if (!cancelled && network.failureMeansServerDown()) health.reportDown(service, describe(e))
             throw e
         }
     }
@@ -61,6 +71,11 @@ class ServiceHealthInterceptor @Inject constructor(
         // Every school's WebUntis server, not only the default one's.
         else -> if (host.endsWith(".webuntis.com")) PokyhService.UNTIS else null
     }
+
+    /** The smallest page of a server: whether it answers at all. */
+    private fun homeOf(service: PokyhService, url: HttpUrl): HttpUrl =
+        if (service == PokyhService.BACKEND) (Config.backendURL + "/health").toHttpUrl()
+        else url.newBuilder().encodedPath("/WebUntis/").query(null).fragment(null).build()
 
     private fun describe(e: IOException): String = when (e) {
         is UnknownHostException -> dev.plattnericus.pokyh.core.i18n.I18n.s.system.noConn

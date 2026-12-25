@@ -20,6 +20,8 @@ object Config {
         /** What a moderator's warning, mute or ban points to. */
         val terms get() = legal("nutzungsbedingungen")
         val imprint get() = legal("impressum")
+        /** How to delete the POKYH account without the app: a section of the privacy notice (Google Play asks for it). */
+        val deleteAccount get() = legal("datenschutz") + "#konto-loeschen"
         val faq get() = "$url/$lang/faq/"
 
         /** The privacy notice's current version, from where its text is (AppState.checkPrivacyNotice). */

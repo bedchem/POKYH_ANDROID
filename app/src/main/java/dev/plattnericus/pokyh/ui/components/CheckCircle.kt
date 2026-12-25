@@ -49,19 +49,21 @@ fun CheckCircle(checked: Boolean, label: String, onClick: () -> Unit, modifier: 
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
+        val tick = remember { Path() }
+        val drawn = remember { Path() }
+        val measure = remember { PathMeasure() }
         Canvas(Modifier.size(24.dp)) {
             // The icons' own 256 grid.
             val u = size.width / 256f
             drawCircle(colors.textTertiary.copy(alpha = 1f - progress), radius = 96 * u, style = Stroke(16 * u))
             if (progress <= 0f) return@Canvas
             drawCircle(Brand.success.copy(alpha = progress), radius = 104 * u * (0.6f + 0.4f * progress))
-            val tick = Path().apply {
-                moveTo(88 * u, 132 * u)
-                lineTo(114 * u, 158 * u)
-                lineTo(170 * u, 102 * u)
-            }
-            val measure = PathMeasure().apply { setPath(tick, false) }
-            val drawn = Path()
+            tick.rewind()
+            tick.moveTo(88 * u, 132 * u)
+            tick.lineTo(114 * u, 158 * u)
+            tick.lineTo(170 * u, 102 * u)
+            measure.setPath(tick, false)
+            drawn.rewind()
             measure.getSegment(0f, measure.length * progress, drawn, true)
             drawPath(drawn, colors.card, style = Stroke(16 * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }

@@ -15,6 +15,7 @@ import dev.plattnericus.pokyh.data.storage.OfflineStore
 import dev.plattnericus.pokyh.data.sync.Outbox
 import dev.plattnericus.pokyh.data.sync.OutboxItem
 import dev.plattnericus.pokyh.state.AppState
+import dev.plattnericus.pokyh.ui.components.CommentOutcome
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,6 +121,11 @@ class RemindersViewModel @Inject constructor(
         }
     }
 
+    init {
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { refresh() } }
+    }
+
     fun deletePending(item: OutboxItem) = outbox.remove(item.id)
 
     private fun cacheKey(username: String) = "reminders-${username.lowercase()}"
@@ -164,6 +170,18 @@ class RemindersViewModel @Inject constructor(
             .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) } }
     }
 
+    val blockedPeople = appState.blockedPeople
+
+    fun blockPerson(reminder: ApiReminder) = appState.blockPerson(reminder.createdBy, reminder.createdByUsername.ifEmpty { reminder.createdByName })
+
+    /** Reports the reminder itself, or the person who wrote it, to the moderators and says how it went. */
+    suspend fun report(reminder: ApiReminder, category: String, reason: String, person: Boolean): CommentOutcome {
+        val s = appState.session.value
+        val token = s?.apiToken ?: return CommentOutcome.Failed
+        val classId = s.classId ?: return CommentOutcome.Failed
+        return CommentOutcome.of(runCatching { backendClient.reportReminder(classId, reminder.id, category, reason, person, token) })
+    }
+
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
@@ -173,6 +191,7 @@ class RemindersViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
                 val s = session.value
                 val token = s?.apiToken
                 val classId = s?.classId
@@ -185,10 +204,11 @@ class RemindersViewModel @Inject constructor(
 
     /** Retry button — the manual fallback for a dead SSE stream. */
     fun refresh() {
-        val s = session.value ?: return
-        val token = s.apiToken ?: return
-        val classId = s.classId ?: return
-        viewModelScope.launch { load(classId, token) }
+        viewModelScope.launch {
+            appState.reconnect()
+            val s = session.value ?: return@launch
+            load(s.classId ?: return@launch, s.apiToken ?: return@launch)
+        }
     }
 
     fun addReminder(title: String, body: String, remindAt: String, onDone: () -> Unit) {

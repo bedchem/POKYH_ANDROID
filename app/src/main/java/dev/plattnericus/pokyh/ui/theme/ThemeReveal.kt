@@ -39,7 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -62,10 +65,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** As long as on the website (ThemeProvider.toggleWithRipple). */
 private const val REVEAL_MS = 700
-
-/** While a [ThemeReveal] plays the colours change at once: the circle shows the new ones, finished. */
-internal var themeChangesAtOnce by mutableStateOf(false)
-    private set
 
 val LocalThemeReveal = staticCompositionLocalOf<ThemeRevealState?> { null }
 
@@ -112,7 +111,8 @@ fun ThemeReveal(content: @Composable () -> Unit) {
             ) { content() }
             if (reveal.circles.isNotEmpty()) {
                 val hole = remember { Path() }
-                Canvas(Modifier.matchParentSize()) {
+                // By itself: otherwise every frame records the whole page under it, too.
+                Canvas(Modifier.matchParentSize().ownLayer()) {
                     fun open(circle: ThemeCircle): Path {
                         val centre = circle.centre - reveal.origin
                         val far = hypot(maxOf(centre.x, size.width - centre.x), maxOf(centre.y, size.height - centre.y))
@@ -123,6 +123,12 @@ fun ThemeReveal(content: @Composable () -> Unit) {
                     // In the newest circle is the page itself. Around it, from the oldest on: the page as
                     // it was, and in each circle the page as it was before the next.
                     val circles = reveal.circles
+                    circles.singleOrNull()?.let { only ->
+                        val centre = only.centre - reveal.origin
+                        val far = hypot(maxOf(centre.x, size.width - centre.x), maxOf(centre.y, size.height - centre.y))
+                        aroundCircle(only.before.brush, centre, far * only.progress.value)
+                        return@Canvas
+                    }
                     clipPath(open(circles.last()), ClipOp.Difference) {
                         circles.forEachIndexed { i, circle ->
                             if (i == 0) drawImage(circle.before.image, topLeft = circle.before.at)
@@ -136,7 +142,12 @@ fun ThemeReveal(content: @Composable () -> Unit) {
 }
 
 /** The page in one theme, and where it lies in the box around it. */
-internal class ThemePicture(val image: ImageBitmap, val at: Offset)
+internal class ThemePicture(val image: ImageBitmap, val at: Offset) {
+    /** The picture as a colour to draw with, where it lies. */
+    val brush: Brush by lazy {
+        ShaderBrush(ImageShader(image).apply { setLocalMatrix(android.graphics.Matrix().apply { setTranslate(at.x, at.y) }) })
+    }
+}
 
 /** One circle: the page as it looked before, where it opens, and how far it is. */
 internal class ThemeCircle(val before: ThemePicture, val centre: Offset) {
@@ -167,7 +178,6 @@ class ThemeRevealState internal constructor(private val scope: CoroutineScope, p
                     val picture = pictures[theme] ?: picture()?.also { pictures[theme] = it }
                     if (picture != null) {
                         mine = ThemeCircle(picture, from).also { circles += it }
-                        themeChangesAtOnce = true
                         // First the picture is up, then everything under it changes, then the circle opens.
                         withFrameNanos {}
                     }
@@ -179,10 +189,7 @@ class ThemeRevealState internal constructor(private val scope: CoroutineScope, p
                 // It covers all there was before it.
                 val at = circles.indexOf(mine)
                 if (at >= 0) circles.removeRange(0, at + 1)
-                if (circles.isEmpty()) {
-                    pictures.clear()
-                    themeChangesAtOnce = false
-                }
+                if (circles.isEmpty()) pictures.clear()
             }
         }
     }

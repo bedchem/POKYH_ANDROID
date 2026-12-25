@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.grades
 
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.onPlaced
@@ -52,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.I18n
@@ -221,7 +221,7 @@ private fun WebSelect(label: String, options: List<Pair<String, Boolean>>, onPic
             text = label,
             onClick = { open = true },
             modifier = Modifier.widthIn(min = minWidth),
-            trailing = { Icon(PokyhIcons.expandMenu, contentDescription = null, tint = PokyhTheme.colors.textPrimary, modifier = Modifier.size(14.dp).rotate(caret)) },
+            trailing = { Icon(PokyhIcons.expandMenu, contentDescription = null, tint = PokyhTheme.colors.textPrimary, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = caret }) },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, (text, selected) ->
@@ -365,7 +365,7 @@ private fun SubjectExpandableRow(
                 imageVector = PokyhIcons.expandMenu,
                 contentDescription = if (isExpanded) strings().grades.collapse else strings().grades.expand,
                 tint = colors.textTertiary,
-                modifier = Modifier.size(18.dp).rotate(chevronRotation),
+                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = chevronRotation },
             )
         }
 

@@ -13,6 +13,13 @@ POKYH_SERVER_KEY=
 # POKYH_KEY_ALIAS=
 # POKYH_KEY_PASSWORD=
 
+## The upload key for Google Play (optional; only for POKYH_STORE=play, see the README). A key of
+## its own, never the one above. The alias defaults to "upload", the key password to the keystore's.
+# POKYH_UPLOAD_KEYSTORE_PATH=
+# POKYH_UPLOAD_KEYSTORE_PASSWORD=
+# POKYH_UPLOAD_KEY_ALIAS=
+# POKYH_UPLOAD_KEY_PASSWORD=
+
 ## Release version (optional). The release workflow sets it from the release tag (v2.2.0 -> 2.2.0);
 ## without it the version in app/build.gradle.kts is used. Format X.Y.Z, minor and patch 0-99.
 # POKYH_VERSION_NAME=

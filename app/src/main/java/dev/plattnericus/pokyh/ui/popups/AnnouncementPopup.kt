@@ -1,5 +1,9 @@
 package dev.plattnericus.pokyh.ui.popups
 
+import dev.plattnericus.pokyh.ui.theme.wideBy
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.plattnericus.pokyh.ui.theme.ownLayer
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.widthIn
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -50,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
@@ -201,8 +204,8 @@ private fun AnnouncementPopupDialog(
         ),
     ) {
         Box(Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth()) {
-            StackLayer(visible = waiting >= 2, inset = PokyhSpacing.huge, top = 0.dp, alpha = 0.55f)
-            StackLayer(visible = waiting >= 1, inset = PokyhSpacing.xl, top = LayerPeek, alpha = 1f)
+            StackLayer(visible = waiting >= 2, inset = PokyhSpacing.huge, top = 0.dp, strength = 0.55f)
+            StackLayer(visible = waiting >= 1, inset = PokyhSpacing.xl, top = LayerPeek, strength = 1f)
 
             Column(
                 modifier = Modifier
@@ -233,7 +236,7 @@ private fun AnnouncementPopupDialog(
                     }
                     Crossfade(targetState = locked, animationSpec = tween(PokyhMotion.durationFast), label = "popupClose") { isLocked ->
                         if (isLocked) {
-                            CountdownRing(elapsedMs = elapsed, totalMs = MIN_VIEW_MS)
+                            CountdownRing(elapsedMs = { elapsed }, totalMs = MIN_VIEW_MS)
                         } else {
                             PokyhIconButton(
                                 icon = PokyhIcons.close,
@@ -301,9 +304,9 @@ private fun AnimatedContentTransitionScope<Int>.stepTransition(): ContentTransfo
 
 /** One of the waiting popups behind the card: narrower, in the card's quieter tone. */
 @Composable
-private fun BoxScope.StackLayer(visible: Boolean, inset: Dp, top: Dp, alpha: Float) {
+private fun BoxScope.StackLayer(visible: Boolean, inset: Dp, top: Dp, strength: Float) {
     val shown by animateFloatAsState(
-        targetValue = if (visible) alpha else 0f,
+        targetValue = if (visible) strength else 0f,
         animationSpec = tween(PokyhMotion.durationStandard),
         label = "stackLayer",
     )
@@ -314,7 +317,7 @@ private fun BoxScope.StackLayer(visible: Boolean, inset: Dp, top: Dp, alpha: Flo
             .padding(horizontal = inset)
             .fillMaxWidth()
             .height(PokyhSpacing.huge)
-            .alpha(shown)
+            .graphicsLayer { alpha = shown }
             .background(PokyhTheme.colors.cardAlt, PokyhShapes.xl),
     )
 }
@@ -324,10 +327,10 @@ private fun BoxScope.StackLayer(visible: Boolean, inset: Dp, top: Dp, alpha: Flo
  * remaining time.
  */
 @Composable
-private fun CountdownRing(elapsedMs: Long, totalMs: Long) {
+private fun CountdownRing(elapsedMs: () -> Long, totalMs: Long) {
     val colors = PokyhTheme.colors
-    val seconds = ((totalMs - elapsedMs + 999) / 1000).toInt().coerceAtLeast(1)
-    val remaining = 1f - elapsedMs.toFloat() / totalMs
+    // Composed once a second; the ring itself is only drawn.
+    val seconds by remember(totalMs, elapsedMs) { derivedStateOf { ((totalMs - elapsedMs() + 999) / 1000).toInt().coerceAtLeast(1) } }
     val track = colors.textTertiary.copy(alpha = 0.25f)
     Box(
         Modifier
@@ -336,7 +339,8 @@ private fun CountdownRing(elapsedMs: Long, totalMs: Long) {
             .semantics { contentDescription = dev.plattnericus.pokyh.core.i18n.I18n.s.system.closeIn(seconds) },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.matchParentSize().padding(3.dp)) {
+        Canvas(Modifier.matchParentSize().padding(3.dp).ownLayer()) {
+            val remaining = 1f - elapsedMs().toFloat() / totalMs
             val stroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
             drawArc(track, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
             drawArc(Brand.accent, startAngle = -90f, sweepAngle = 360f * remaining, useCenter = false, style = stroke)
@@ -382,7 +386,7 @@ private fun PopupDots(count: Int, current: Int, canSelect: (Int) -> Boolean, onS
                     .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(width = width, height = 7.dp).background(color, PokyhShapes.pill))
+                Box(Modifier.height(7.dp).wideBy { width }.background(color, PokyhShapes.pill))
             }
         }
     }

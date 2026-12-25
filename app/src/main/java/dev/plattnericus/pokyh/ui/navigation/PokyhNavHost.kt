@@ -323,6 +323,7 @@ private fun Pages(navController: NavHostController, startDestination: String, mo
             dev.plattnericus.pokyh.ui.profile.ProfileScreen(
                 onNavigateUp = { navController.popBackStack() },
                 onConnectionStatus = { navController.navigate(PokyhDestinations.CONNECTION_STATUS) },
+                onBlockedPeople = { navController.navigate(PokyhDestinations.BLOCKED_PEOPLE) },
                 onOpenStats = { navController.navigate(PokyhDestinations.PROFILE_STATS) },
                 onOpenSettings = { navController.navigate(PokyhDestinations.SETTINGS) },
                 onOpenPrivacy = { navController.navigate(PokyhDestinations.settingsPage(dev.plattnericus.pokyh.ui.settings.SettingsPage.Privacy)) },
@@ -330,6 +331,11 @@ private fun Pages(navController: NavHostController, startDestination: String, mo
         }
         page(PokyhDestinations.PROFILE_STATS) {
             dev.plattnericus.pokyh.ui.profile.StatsScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+        page(PokyhDestinations.BLOCKED_PEOPLE) {
+            dev.plattnericus.pokyh.ui.profile.BlockedPeopleScreen(
                 onNavigateBack = { navController.popBackStack() },
             )
         }

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.moderation
 
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.Animatable
@@ -33,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -192,7 +192,7 @@ private fun NoticeDialog(measure: ApiMeasure, step: Int, total: Int, onConfirm: 
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    Modifier.size(72.dp).scale(pop.value).background(look.wash, CircleShape),
+                    Modifier.size(72.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.background(look.wash, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(look.icon, contentDescription = null, tint = look.ink, modifier = Modifier.size(36.dp))

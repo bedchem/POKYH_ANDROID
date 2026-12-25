@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.state.Pull
 import kotlinx.coroutines.isActive
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -375,7 +376,20 @@ class TimetableViewModel @Inject constructor(
         }
     }
 
-    fun retryWeek(offset: Int) = ensureWeek(offset, force = true)
+    fun retryWeek(offset: Int) {
+        viewModelScope.launch {
+            appState.reconnect()
+            ensureWeek(offset, force = true)
+        }
+    }
+
+    val pull = Pull(viewModelScope, appState) {
+        val offset = _ui.value.weekOffset
+        loadWeekAbsences(offset)
+        loadAbsences(schoolYearOf(offset))
+        // Whoever stands before an error sees it go away or stay; a week on screen stays there meanwhile.
+        fetchWeek(offset, silent = true)
+    }
 
     /**
      * The Abwesenheiten of one week, straight from WebUntis.

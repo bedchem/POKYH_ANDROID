@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.theme.wideAs
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -198,7 +199,7 @@ private fun ResultCard(stats: AbsenceStats?, limit: Double?, tooMany: Boolean, m
         val fill by animateFloatAsState((stats.absentPct / span).toFloat().coerceIn(0f, 1f), tween(500), label = "calcBar")
         BoxWithConstraints(Modifier.fillMaxWidth().height(20.dp)) {
             Box(Modifier.fillMaxWidth().height(12.dp).offset(y = 4.dp).clip(PokyhShapes.pill).background(colors.cardAlt)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(fill).clip(PokyhShapes.pill).background(tone))
+                Box(Modifier.fillMaxHeight().wideAs { fill }.clip(PokyhShapes.pill).background(tone))
             }
             if (limit != null) {
                 val at = (limit / span).toFloat().coerceIn(0f, 1f)

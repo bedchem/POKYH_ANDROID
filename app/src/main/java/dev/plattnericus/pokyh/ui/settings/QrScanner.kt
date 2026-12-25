@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -190,7 +192,8 @@ private fun CameraReader(onCode: (String) -> Unit) {
 /** The picture dimmed around a square in the middle, its corners marked, where the code goes. */
 @Composable
 private fun Viewfinder() {
-    Canvas(Modifier.fillMaxSize()) {
+    // Kept as a picture: under it the camera shows a new one all the time.
+    Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val side = minOf(size.width, size.height) * 0.68f
         val left = (size.width - side) / 2
         val top = (size.height - side) / 2 - size.height * 0.04f

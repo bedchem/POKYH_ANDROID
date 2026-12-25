@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,10 +17,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.plattnericus.pokyh.ui.components.BackendUnavailableView
+import dev.plattnericus.pokyh.data.network.Config
 import dev.plattnericus.pokyh.ui.components.CommentSection
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
@@ -46,7 +50,8 @@ fun ReminderDetailScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val hasBackend = session?.apiToken != null
     val reminder = ui.reminder
-    var editing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    val blocked by viewModel.blockedPeople.collectAsStateWithLifecycle(emptySet())
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val saveError by viewModel.saveError.collectAsStateWithLifecycle()
     if (editing && reminder != null) {
@@ -68,10 +73,11 @@ fun ReminderDetailScreen(
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
+        PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(innerPadding)) {
             when {
                 ui.loading && reminder == null -> ListSkeleton()
-                !hasBackend -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus)
+                !hasBackend -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus, onRetry = viewModel::refresh)
                 ui.error != null && reminder == null ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)
                 reminder == null ->
@@ -151,10 +157,12 @@ fun ReminderDetailScreen(
                         onLike = viewModel::likeComment,
                         onDislike = viewModel::dislikeComment,
                         onReact = viewModel::reactToComment,
-                        onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
-                        reportWhere = ui.reminder?.let { dev.plattnericus.pokyh.data.network.Config.Site.reminder(it.id) } ?: dev.plattnericus.pokyh.data.network.Config.Site.url,
+                        onReport = viewModel::reportComment,
+                        blocked = blocked,
+                        onBlock = viewModel::blockPerson,
+                        reportWhere = ui.reminder?.let { Config.Site.reminder(it.id) } ?: Config.Site.url,
                         shareText = ui.reminder?.title,
-                        shareUrl = ui.reminder?.let { dev.plattnericus.pokyh.data.network.Config.Site.reminder(it.id) },
+                        shareUrl = ui.reminder?.let { Config.Site.reminder(it.id) },
                         modifier = Modifier.fadeIn(delayMillis = 40),
                     )
                 }

@@ -2,6 +2,7 @@ package dev.plattnericus.pokyh.core.bell
 
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -95,10 +96,14 @@ class BellStore @Inject constructor(
             appState.session.map { it?.username to (it?.apiToken != null) }.distinctUntilChanged().drop(1)
                 .collect { (_, hasToken) -> if (hasToken && owner.isNotEmpty()) start() }
         }
+        // A server that gave no answer does again: what it did not say is asked once more.
+        scope.launch { appState.serverBack.collect { if (owner.isNotEmpty()) start() } }
         // It did not come: what this phone knows is all there is.
         scope.launch {
             appState.isOffline.collect { offline -> if (offline) appState.session.value?.takeIf { owner.isNotEmpty() }?.let(::pull) }
         }
+        // Someone was blocked or let in again: their reminders go or come back.
+        scope.launch { appState.blockedPeople.drop(1).collect { if (owner.isNotEmpty()) recount() } }
         // The inbox changes when messages are read in the app (web: "pokyh-messages-updated").
         scope.launch {
             appState.readMessages.collect { ids ->
@@ -233,8 +238,9 @@ class BellStore @Inject constructor(
         }
         val classId = session.classId
         if (classId != null && due(BellFeed.Source.Reminders, force)) scope.launch {
-            runCatching { backendClient.reminders(classId, token) }
-                .onSuccess { list ->
+            runCatching { backendClient.reminders(classId, token) to appState.blockedPeople.first() }
+                .onSuccess { (all, blocked) ->
+                    val list = all.filter { it.createdBy !in blocked }
                     patch(who, { i ->
                         i.copy(reminders = list.map {
                             BellFeed.ReminderIn(

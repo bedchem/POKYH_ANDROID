@@ -1,7 +1,5 @@
 package dev.plattnericus.pokyh.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -35,15 +33,15 @@ fun PokyhThemeMode.resolveIsDark(): Boolean = when (this) {
  * POKYH-colored screen. Neutral-axis roles come straight from [PokyhColors]; the container and
  * inverse roles are a hand-picked complementary set built from [Brand.accent]/[Brand.accentSoft].
  *
- * Switching "Erscheinungsbild" at runtime crossfades the neutral ramp over
- * [ThemeCrossfadeDurationMillis] rather than hard-cutting — see [animatedColors].
+ * Light and dark change all at once; tapped, the new one comes as a circle ([ThemeReveal]).
  */
 @Composable
 fun PokyhAppTheme(themeMode: PokyhThemeMode, content: @Composable () -> Unit) {
     val isDark = themeMode.resolveIsDark()
     val target = if (isDark) DarkPokyhColors else LightPokyhColors
     val inverse = if (isDark) LightPokyhColors else DarkPokyhColors
-    val pokyhColors = animatedColors(target)
+    // Not faded: every page would be composed anew for a dozen frames.
+    val pokyhColors = target
 
     val colorScheme = if (isDark) {
         darkColorScheme(
@@ -143,36 +141,3 @@ fun PokyhAppTheme(themeMode: PokyhThemeMode, content: @Composable () -> Unit) {
     }
 }
 
-/**
- * Crossfades the neutral ramp toward [target] so flipping the theme at runtime reads as the page
- * changing tone rather than as a hard cut. Only the neutral tokens animate — [Brand] colors are
- * theme-independent, and `isDark` flips immediately (it drives shadow math, not a color).
- * A change someone taps comes as a circle instead, see [ThemeReveal].
- */
-@Composable
-private fun animatedColors(target: PokyhColors): PokyhColors {
-    if (themeChangesAtOnce) return target
-    val spec = tween<Color>(durationMillis = ThemeCrossfadeDurationMillis)
-
-    @Composable
-    fun fade(color: Color, label: String): Color {
-        val animated by animateColorAsState(targetValue = color, animationSpec = spec, label = label)
-        return animated
-    }
-
-    return target.copy(
-        bg = fade(target.bg, "bg"),
-        surface = fade(target.surface, "surface"),
-        card = fade(target.card, "card"),
-        cardAlt = fade(target.cardAlt, "cardAlt"),
-        menu = fade(target.menu, "menu"),
-        nav = fade(target.nav, "nav"),
-        border = fade(target.border, "border"),
-        separator = fade(target.separator, "separator"),
-        line = fade(target.line, "line"),
-        textPrimary = fade(target.textPrimary, "textPrimary"),
-        textSecondary = fade(target.textSecondary, "textSecondary"),
-        textTertiary = fade(target.textTertiary, "textTertiary"),
-        accentTint = fade(target.accentTint, "accentTint"),
-    )
-}

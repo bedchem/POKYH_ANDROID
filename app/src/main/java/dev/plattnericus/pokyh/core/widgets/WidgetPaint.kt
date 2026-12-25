@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.widgets
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -59,6 +60,8 @@ internal object WidgetPaint {
         }
     }
 
+    // Lint wants LineBreaker's constants: the same values, in a class only Android 10 and later have.
+    @SuppressLint("WrongConstant")
     private fun layout(text: CharSequence, paint: TextPaint, width: Int, lines: Int): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
             .setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)

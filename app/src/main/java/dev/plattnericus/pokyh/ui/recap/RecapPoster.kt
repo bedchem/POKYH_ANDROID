@@ -813,12 +813,9 @@ private fun PoseTile(pose: CardPose, label: String, on: Boolean, colors: StoryCo
     val density = LocalDensity.current
     TileBox(on, colors, modifier, a11y = Modifier.semantics { selected = on; role = Role.RadioButton }, onClick = onClick) { fg ->
         Column(Modifier.padding(pad), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-            val bob = if (on && !reduced) {
-                val loop = rememberInfiniteTransition(label = "bob")
-                loop.animateFloat(0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "bob").value
-            } else 0f
+            val bob = if (on && !reduced) rememberInfiniteTransition(label = "bob").animateFloat(0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "bob") else null
             ArtSwitch(
-                Modifier.size(icon.dp).graphicsLayer { translationY = -bob * 1.5f * icon / 48 * density.density },
+                Modifier.size(icon.dp).graphicsLayer { translationY = -(bob?.value ?: 0f) * 1.5f * icon / 48 * density.density },
                 pixel = { Image(poseIcon(pose), null, filterQuality = FilterQuality.None, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) },
                 clean = { CleanArt(poseDrawing(pose), Modifier.fillMaxSize(), clip = false, keepAspect = false, animate = false) },
             )

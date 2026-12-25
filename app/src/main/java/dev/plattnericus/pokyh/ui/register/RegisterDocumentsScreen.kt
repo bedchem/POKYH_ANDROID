@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.register
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,8 +77,9 @@ fun RegisterDocumentsScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlace
     PokyhPage(
         topBar = { PokyhTopBar(title = t.documents, eyebrow = t.docSubtitle, nav = TopBarNav.Back(onNavigateBack)) },
     ) { inner ->
-        Column(
-            Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
+        val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
+        PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(inner)) { Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
         ) {
@@ -94,7 +96,7 @@ fun RegisterDocumentsScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlace
 
             when {
                 st.loading -> ListSkeleton(rows = 3)
-                st.error != null -> ErrorStateView(message = st.error!!, onRetry = viewModel::loadDocuments)
+                st.error != null -> ErrorStateView(message = st.error!!, onRetry = viewModel.pull::down)
                 else -> {
                     st.certificate?.let { html ->
                         Text(t.certificate, style = PokyhType.callout.copy(fontWeight = FontWeight.Bold), color = PokyhTheme.colors.textPrimary, modifier = Modifier.padding(top = PokyhSpacing.sm))
@@ -111,7 +113,7 @@ fun RegisterDocumentsScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlace
                     }
                 }
             }
-        }
+        } }
     }
 
     viewing?.let { file ->

@@ -32,10 +32,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.plattnericus.pokyh.core.i18n.strings
@@ -182,21 +188,40 @@ internal fun SchoolLine(school: School) {
     }
 }
 
-/** Age and the legal links, small, where the data is entered (Art. 13 DSGVO). */
+/**
+ * What signing in means (an account on the POKYH server, the terms), age and the legal links,
+ * small, where the data is entered (Art. 13 DSGVO; Google Play wants the terms accepted before
+ * anyone writes something others see).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FinePrint(modifier: Modifier = Modifier) {
     val t = strings().login
     val uri = LocalUriHandler.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), modifier = modifier.fillMaxWidth()) {
-        Text(t.ageShort, style = PokyhType.caption, color = PokyhTheme.colors.textTertiary, modifier = Modifier.padding(vertical = 4.dp))
-        listOf(t.privacyShort to Config.Site.privacy, t.imprint to Config.Site.imprint, t.termsShort to Config.Site.terms).forEach { (label, url) ->
-            Text(
-                label,
-                style = PokyhType.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = PokyhTheme.colors.textTertiary,
-                modifier = Modifier.clip(PokyhShapes.xs).clickable { uri.openUri(url) }.padding(vertical = 4.dp),
-            )
+    val quiet = PokyhTheme.colors.textTertiary
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val (accept, terms) = t.acceptTerms
+        Text(
+            buildAnnotatedString {
+                append(accept)
+                withLink(LinkAnnotation.Url(Config.Site.terms, TextLinkStyles(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)))) { append(terms) }
+                append(".")
+            },
+            style = PokyhType.caption,
+            color = quiet,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+            Text(t.ageShort, style = PokyhType.caption, color = quiet, modifier = Modifier.padding(vertical = 4.dp))
+            listOf(t.privacyShort to Config.Site.privacy, t.imprint to Config.Site.imprint).forEach { (label, url) ->
+                Text(
+                    label,
+                    style = PokyhType.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = quiet,
+                    modifier = Modifier.clip(PokyhShapes.xs).clickable { uri.openUri(url) }.padding(vertical = 4.dp),
+                )
+            }
         }
     }
 }

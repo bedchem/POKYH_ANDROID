@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.theme
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -14,7 +15,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 
 /**
@@ -65,6 +74,45 @@ fun Modifier.pressHighlight(
 
 /** Gives way under the finger and comes back without a bounce, by the same distance whatever its size. */
 fun Modifier.pressable(interactionSource: MutableInteractionSource): Modifier = this then PressScaleElement(interactionSource)
+
+/**
+ * A layer of its own: what moves in here is recorded again by itself, and not with all of the page
+ * around it. For everything that draws a new picture every frame. Costs nothing on the screen: it is
+ * not painted into a picture first.
+ */
+fun Modifier.ownLayer(): Modifier = graphicsLayer()
+
+/** As wide as [share] of the room (0…1), asked while laying out: a growing bar composes nothing anew. */
+fun Modifier.wideAs(share: () -> Float): Modifier = layout { measurable, constraints ->
+    val width = (constraints.maxWidth * share().coerceIn(0f, 1f)).roundToInt()
+    val child = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(width, child.height) { child.place(0, 0) }
+}
+
+/** [width] wide, asked while laying out: see [wideAs]. */
+fun Modifier.wideBy(width: () -> Dp): Modifier = layout { measurable, constraints ->
+    val child = measurable.measure(constraints.copy(minWidth = width().roundToPx(), maxWidth = width().roundToPx()))
+    layout(child.width, child.height) { child.place(0, 0) }
+}
+
+/** As tall as [share] of the room (0…1): see [wideAs]. */
+fun Modifier.tallAs(share: () -> Float): Modifier = layout { measurable, constraints ->
+    val height = (constraints.maxHeight * share().coerceIn(0f, 1f)).roundToInt()
+    val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+    layout(child.width, height) { child.place(0, 0) }
+}
+
+/**
+ * Draws all of this but a circle: what a page opens in, for a frame of an animation. As a ring, wide
+ * enough to reach the farthest corner, which a phone's graphics draw as easily as a dot. A surface with a hole
+ * cut out of it is a new shape every frame, painted anew as large as the screen.
+ */
+internal fun DrawScope.aroundCircle(brush: Brush, center: Offset, radius: Float) {
+    val far = hypot(maxOf(center.x, size.width - center.x), maxOf(center.y, size.height - center.y)) + 2f
+    if (radius >= far) return
+    val wide = far - radius
+    drawCircle(brush, radius = radius + wide / 2, center = center, style = Stroke(wide))
+}
 
 /** The longest a block waits its turn: deep in a long list the stagger would leave a hole. */
 private const val MAX_STAGGER = 120
@@ -129,6 +177,8 @@ fun Modifier.fadeIn(delayMillis: Int = 0): Modifier {
     val progress = rememberEntrance(durationMillis = 280, delayMillis = delayMillis)
     return this
         .graphicsLayer {
+            // Each part by itself, not all into a picture first: a page is full of these.
+            compositingStrategy = CompositingStrategy.ModulateAlpha
             alpha = progress.value
             translationY = (1f - progress.value) * 10.dp.toPx()
         }
@@ -145,6 +195,7 @@ fun Modifier.popIn(): Modifier {
     )
     LaunchedEffect(Unit) { shown = 1f }
     return this.graphicsLayer {
+        compositingStrategy = CompositingStrategy.ModulateAlpha
         alpha = progress
         scaleX = 0.9f + progress * 0.1f
         scaleY = 0.9f + progress * 0.1f
@@ -167,6 +218,3 @@ fun Modifier.popIn(): Modifier {
 fun Modifier.shimmer(shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape): Modifier =
     this then ShimmerElement(shape)
 
-/** Theme light/dark crossfade duration — wired up in the redesign's motion pass to crossfade
- * colors when the Profile "Erscheinungsbild" setting changes at runtime, instead of hard-cutting. */
-val ThemeCrossfadeDurationMillis = 220

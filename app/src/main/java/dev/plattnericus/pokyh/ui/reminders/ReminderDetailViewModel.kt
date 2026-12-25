@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.state.Pull
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -121,15 +122,22 @@ class ReminderDetailViewModel @Inject constructor(
             .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toCommentUiItem() }) } }
     }
 
+    val pull = Pull(viewModelScope, appState) { read() }
+
+    init {
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { read() } }
+    }
+
     /** Retry button — the manual fallback for a dead SSE stream / failed initial load. */
-    fun refresh() {
+    fun refresh() = pull.down()
+
+    private suspend fun read() {
         val s = appState.session.value ?: return
         val token = s.apiToken ?: return
         val classId = s.classId ?: return
-        viewModelScope.launch {
-            loadReminder(classId, token)
-            loadComments(classId, token)
-        }
+        loadReminder(classId, token)
+        loadComments(classId, token)
     }
 
     fun addComment(body: String, parentId: String?, done: (CommentOutcome) -> Unit) {
@@ -192,12 +200,16 @@ class ReminderDetailViewModel @Inject constructor(
         }
     }
 
-    /** Reports a comment to the moderators and says how it went. */
-    suspend fun reportComment(comment: CommentUiItem, category: String, reason: String): CommentOutcome {
+    val blockedPeople = appState.blockedPeople
+
+    fun blockPerson(comment: CommentUiItem) = appState.blockPerson(comment.authorId, comment.authorName)
+
+    /** Reports a comment, or the person who wrote it, to the moderators and says how it went. */
+    suspend fun reportComment(comment: CommentUiItem, category: String, reason: String, person: Boolean): CommentOutcome {
         val s = appState.session.value
         val token = s?.apiToken ?: return CommentOutcome.Failed
         val classId = s.classId ?: return CommentOutcome.Failed
-        return CommentOutcome.of(runCatching { backendClient.reportReminderComment(classId, reminderId, comment.id, category, reason, token) })
+        return CommentOutcome.of(runCatching { backendClient.reportReminderComment(classId, reminderId, comment.id, category, reason, person, token) })
     }
 
     fun editComment(comment: CommentUiItem, body: String, done: (CommentOutcome) -> Unit) {

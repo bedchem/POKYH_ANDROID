@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import okhttp3.HttpUrl
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -53,8 +54,17 @@ class ServiceHealth @Inject constructor() {
 
     private val failures = mutableMapOf<PokyhService, Int>()
 
+    private val _lost = MutableStateFlow<Map<PokyhService, HttpUrl>>(emptyMap())
+    /** Services that gave no answer the last time, with the address that says whether they do again ([ServiceWatch]). */
+    val lost: StateFlow<Map<PokyhService, HttpUrl>> = _lost.asStateFlow()
+
+    /** No answer, whoever's fault it was. Unlike [reportDown] nothing is claimed about the server. */
+    fun reportLost(service: PokyhService, address: HttpUrl) =
+        _lost.update { if (service in it) it else it + (service to address) }
+
     fun reportOk(service: PokyhService) {
         synchronized(failures) { failures[service] = 0 }
+        _lost.update { it - service }
         _states.update { current ->
             val previous = current[service] ?: ServiceState()
             current + (service to previous.copy(reachable = true, lastOkAt = System.currentTimeMillis(), message = null))
@@ -101,6 +111,7 @@ class ServiceHealth @Inject constructor() {
     /** Forget everything — on sign-out, so the next account starts without the last one's outage. */
     fun reset() {
         synchronized(failures) { failures.clear() }
+        _lost.value = emptyMap()
         _states.value = PokyhService.entries.associateWith { ServiceState() }
     }
 

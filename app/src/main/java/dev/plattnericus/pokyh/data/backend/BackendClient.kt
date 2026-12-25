@@ -485,13 +485,26 @@ class BackendClient @Inject constructor(
         )
     }
 
-    /** Reports a comment to the school's moderators. */
-    suspend fun reportReminderComment(classId: String, reminderId: String, commentId: String, category: String, reason: String, token: String) {
+    /** Reports a class reminder itself, or ([person]) whoever wrote it, to the school's moderators. */
+    suspend fun reportReminder(classId: String, reminderId: String, category: String, reason: String, person: Boolean, token: String) {
+        request(
+            Config.Routes.reminders(classId) + "/" + reminderId + "/report",
+            method = "POST",
+            token = token,
+            jsonBody = report(category, reason, person),
+        )
+    }
+
+    private fun report(category: String, reason: String, person: Boolean): String =
+        buildJsonObject { put("category", category); put("reason", reason); put("about", if (person) "person" else "content") }.toString()
+
+    /** Reports a comment, or ([person]) whoever wrote it, to the school's moderators. */
+    suspend fun reportReminderComment(classId: String, reminderId: String, commentId: String, category: String, reason: String, person: Boolean, token: String) {
         request(
             Config.Routes.reminders(classId) + "/" + reminderId + "/comments/" + commentId + "/report",
             method = "POST",
             token = token,
-            jsonBody = buildJsonObject { put("category", category); put("reason", reason) }.toString(),
+            jsonBody = report(category, reason, person),
         )
     }
 
@@ -563,13 +576,13 @@ class BackendClient @Inject constructor(
         )
     }
 
-    /** Reports a comment to the school's moderators. */
-    suspend fun reportDishComment(dishId: String, commentId: String, category: String, reason: String, token: String) {
+    /** Reports a comment, or ([person]) whoever wrote it, to the school's moderators. */
+    suspend fun reportDishComment(dishId: String, commentId: String, category: String, reason: String, person: Boolean, token: String) {
         request(
             Config.Routes.dishComments + "/" + dishId.urlEncoded() + "/" + commentId + "/report",
             method = "POST",
             token = token,
-            jsonBody = buildJsonObject { put("category", category); put("reason", reason) }.toString(),
+            jsonBody = report(category, reason, person),
         )
     }
 

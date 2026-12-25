@@ -87,6 +87,7 @@ import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -246,7 +247,7 @@ private fun Spotlight(stage: Stage, dark: Boolean) {
     val lit = stage.seat !is Seat.Field && stage.seat != Seat.Logo
     val seen = remember { Animatable(if (lit) 1f else 0f) }
     LaunchedEffect(lit) { seen.animateTo(if (lit) 1f else 0f, tween(300)) }
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().ownLayer()) {
         val p = stage.where(stage.now()) ?: return@Canvas
         if (seen.value <= 0.01f || p.unit < 2f * density) return@Canvas
         // It keeps its place when the mascot ducks.
@@ -267,7 +268,7 @@ internal fun Figure(stage: Stage, dark: Boolean) {
     val stance = remember { Stance() }
     // The system's own picture of it has no hat: it is put on as it wakes.
     val hat = animateFloatAsState(if (LocalSeason.current == Season.Christmas && !stage.starting) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "hat")
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().ownLayer()) {
         val t = stage.now()
         val p = stage.where(t) ?: return@Canvas
         val out = stage.leaving(t)
@@ -298,6 +299,7 @@ private fun PixelFigure(stage: Stage) {
     Box(
         Modifier
             .fillMaxSize()
+            .ownLayer()
             .drawWithContent {
                 val p = stage.where(stage.now())
                 if (p != null && !p.ground && p.cut < Perch.STANDING) clipRect(bottom = p.y) { this@drawWithContent.drawContent() } else drawContent()

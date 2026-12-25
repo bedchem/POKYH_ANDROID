@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.register
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,8 +87,9 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
     PokyhPage(
         topBar = { PokyhTopBar(title = t.notebook, eyebrow = t.docSubtitle, nav = TopBarNav.Back(onNavigateBack)) },
     ) { inner ->
-        Column(
-            Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
+        val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
+        PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(inner)) { Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
         ) {
@@ -132,7 +134,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
 
             when {
                 st.loading -> ListSkeleton(rows = 5)
-                st.error != null && st.days[st.future] == null -> ErrorStateView(message = st.error!!, onRetry = { viewModel.loadNotebook() })
+                st.error != null && st.days[st.future] == null -> ErrorStateView(message = st.error!!, onRetry = viewModel.pull::down)
                 st.shown.isEmpty() -> EmptyStateView(
                     title = if (st.future) t.emptyUpcoming else t.emptyPast,
                     subtitle = if (st.future) t.emptyUpcomingText else t.emptyPastText,
@@ -153,7 +155,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
                     }
                 }
             }
-        }
+        } }
     }
 
     viewing?.let { file ->

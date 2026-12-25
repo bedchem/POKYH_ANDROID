@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +18,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.network.Config
@@ -24,8 +27,8 @@ import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.state.AppState.AccountDeletion
 import dev.plattnericus.pokyh.ui.components.PokyhDestructiveButton
 import dev.plattnericus.pokyh.ui.components.PokyhSectionHeader
+import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.components.SettingsType
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -66,9 +69,40 @@ internal fun SignOutButton(onSignOut: () -> Unit, modifier: Modifier = Modifier)
     )
 }
 
+/** What has to be typed before the account can be deleted, the same in every language and on the website. */
+private const val DELETE_WORD = "DELETE"
+
+/** Says what goes and what stays; the button works once [DELETE_WORD] is typed. */
+@Composable
+internal fun DeleteAccountDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val t = strings().account
+    var typed by remember { mutableStateOf("") }
+    PokyhDialog(
+        title = t.deleteAccountTitle,
+        body = t.deleteAccountBody,
+        onDismiss = onDismiss,
+        confirmLabel = t.deleteAccountConfirm,
+        danger = true,
+        confirmIcon = PokyhIcons.delete,
+        confirmEnabled = typed.trim().equals(DELETE_WORD, ignoreCase = true),
+        content = {
+            PokyhTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                label = t.deleteAccountType(DELETE_WORD),
+                placeholder = DELETE_WORD,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        onConfirm = onConfirm,
+    )
+}
+
 /**
  * The danger zone: deleting the POKYH account for good. What goes and what stays is said in the
- * question it asks. A server from before deleting existed sends the person to the website instead.
+ * question it asks, and nobody gets past it by tapping: [DELETE_WORD] has to be typed, as on GitHub.
+ * A server from before deleting existed sends the person to the website instead.
  */
 @Composable
 internal fun DangerZone(appState: AppState, onDeleted: () -> Unit, modifier: Modifier = Modifier) {
@@ -103,12 +137,8 @@ internal fun DangerZone(appState: AppState, onDeleted: () -> Unit, modifier: Mod
     }
 
     if (confirming) {
-        PokyhDialog(
-            title = t.deleteAccountTitle,
-            body = t.deleteAccountBody,
+        DeleteAccountDialog(
             onDismiss = { confirming = false },
-            confirmLabel = t.deleteAccountConfirm,
-            confirmColor = Brand.danger,
             onConfirm = {
                 confirming = false
                 working = true
@@ -140,7 +170,7 @@ internal fun DangerZone(appState: AppState, onDeleted: () -> Unit, modifier: Mod
             body = t.deleteAccountNotAvailable,
             onDismiss = { notAvailable = false },
             confirmLabel = t.deleteAccountOpenWebsite,
-            onConfirm = { notAvailable = false; links.openUri(Config.Site.url) },
+            onConfirm = { notAvailable = false; links.openUri(Config.Site.deleteAccount) },
             dismissLabel = strings().common.ok,
         )
     }

@@ -133,6 +133,9 @@ class AbsencesViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
+                checkCanReport()
+                loadExcuses()
                 load()?.join()
             } finally {
                 _refreshing.value = false
@@ -199,6 +202,8 @@ class AbsencesViewModel @Inject constructor(
     init {
         checkCanReport()
         loadExcuses()
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { load(); checkCanReport(); loadExcuses() } }
         // Opened while the unlock was still offline (the saved session has no WebUntis token, so
         // the list, the report button and the excuses all came back empty): once the background
         // sign-in brings the token, load them for real instead of waiting for an app restart.

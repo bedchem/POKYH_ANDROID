@@ -244,6 +244,7 @@ class PokyhNotifications @Inject constructor(
     suspend fun postDue(due: PushNews.Due, account: String) {
         val kind = due.kind
         if (!wants(kind, account) || (due.dayBefore && !prefsStore.wantsDayBefore(account))) return
+        if (kind == NotificationKind.Reminders && prefsStore.isHiddenReminder(account, due.id)) return
         val key = NoticeSchedule.key(kind, account, due.id, due.dayBefore)
         val alarms = context.getSystemService(AlarmManager::class.java)
         if (alarms != null && alarmSet(key)) {
@@ -300,10 +301,16 @@ class PokyhNotifications @Inject constructor(
 
     // ── To-dos and reminders: alarms, so they fire with the app closed ────────
 
-    suspend fun scheduleReminders(reminders: List<ApiReminder>, account: String) = schedule(
-        NotificationKind.Reminders, account,
-        reminders.mapNotNull { r -> parseRemindAt(r.remindAt)?.let { DueNotice(r.id, r.title, r.body, it.toEpochMilli()) } },
-    )
+    /** Those of blocked people stay quiet, here and when the server pushes them ([postDue]). */
+    suspend fun scheduleReminders(reminders: List<ApiReminder>, account: String) {
+        val blocked = prefsStore.blockedPeople.first()[account.lowercase()].orEmpty()
+        val (hidden, wanted) = reminders.partition { it.createdBy in blocked }
+        prefsStore.setHiddenReminders(account, hidden.map { it.id })
+        schedule(
+            NotificationKind.Reminders, account,
+            wanted.mapNotNull { r -> parseRemindAt(r.remindAt)?.let { DueNotice(r.id, r.title, r.body, it.toEpochMilli()) } },
+        )
+    }
 
     /** To-dos with a time; open ones only. */
     suspend fun scheduleTodos(todos: List<ApiTodo>, account: String) = schedule(

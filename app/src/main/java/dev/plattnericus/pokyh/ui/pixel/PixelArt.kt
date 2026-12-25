@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import java.util.WeakHashMap
 import kotlinx.coroutines.delay
 import kotlin.math.floor
@@ -133,7 +134,7 @@ fun PixelArt(
 
     val semantics = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
     val sized = if (keepAspect) modifier.aspectRatio(scene.w.toFloat() / scene.h) else modifier
-    Canvas(sized.then(semantics)) {
+    Canvas((if (running) sized.ownLayer() else sized).then(semantics)) {
         val t = if (running) clock.longValue else shownAt
         drawPixelScene(scene, dark, reduced, clip) { layer ->
             val start = layer.startKey?.let { starts[it] } ?: shownAt

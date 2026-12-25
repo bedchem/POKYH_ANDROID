@@ -17,13 +17,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SwipeToDismissBox
@@ -42,26 +47,37 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.plattnericus.pokyh.data.model.ApiReminder
+import dev.plattnericus.pokyh.core.i18n.I18n
+import dev.plattnericus.pokyh.data.network.Config
+import dev.plattnericus.pokyh.ui.components.shareLink
 import dev.plattnericus.pokyh.ui.components.BackendUnavailableView
+import dev.plattnericus.pokyh.ui.components.CommentMenuItem
+import dev.plattnericus.pokyh.ui.components.CommentOutcome
 import dev.plattnericus.pokyh.ui.components.EmptyStateView
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
 import dev.plattnericus.pokyh.ui.components.PendingSyncRow
 import dev.plattnericus.pokyh.ui.components.PokyhFab
+import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhLabel
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.components.PokyhTileRow
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
+import dev.plattnericus.pokyh.ui.components.ReportDialog
+import dev.plattnericus.pokyh.ui.components.Reportable
 import dev.plattnericus.pokyh.ui.components.SwipeToDeleteBackground
 import dev.plattnericus.pokyh.ui.components.TopBarNav
+import dev.plattnericus.pokyh.ui.components.reportByMail
 import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
+import dev.plattnericus.pokyh.ui.profile.PokyhDialog
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -96,9 +112,14 @@ fun RemindersScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val hasBackend = session?.apiToken != null
+    val context = LocalContext.current
     val hasClass = session?.classId != null
     var showAdd by remember { mutableStateOf(false) }
-    val visible = remember(ui.reminders) { visibleReminders(ui.reminders) }
+    val blocked by viewModel.blockedPeople.collectAsStateWithLifecycle(emptySet())
+    val visible = remember(ui.reminders, blocked) { visibleReminders(ui.reminders, blocked) }
+    var reporting by remember { mutableStateOf<ApiReminder?>(null) }
+    var reported by remember { mutableStateOf(emptySet<String>()) }
+    var blocking by remember { mutableStateOf<ApiReminder?>(null) }
 
     PokyhPage(
         topBar = {
@@ -120,7 +141,7 @@ fun RemindersScreen(
             val waiting = (hasBackend || ui.offline || ui.offlineCopy) && ui.loading && ui.reminders.isEmpty()
             LoadingFade(waiting) { ListSkeleton() }
             when {
-                !hasBackend && !ui.offline && !ui.offlineCopy -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus)
+                !hasBackend && !ui.offline && !ui.offlineCopy -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus, onRetry = viewModel::refresh)
                 waiting -> Unit
                 ui.error != null && ui.reminders.isEmpty() && ui.pending.isEmpty() ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)
@@ -177,6 +198,10 @@ fun RemindersScreen(
                                 canDelete = mine || ui.isAdmin,
                                 onClick = { onReminderClick(reminder.id) },
                                 onDelete = { viewModel.delete(reminder) },
+                                reported = reminder.id in reported,
+                                onShare = { shareLink(context, I18n.s.common.shareReminder(reminder.title), Config.Site.reminder(reminder.id)) },
+                                onReport = if (mine || !hasBackend || reminder.id in reported) null else ({ reporting = reminder }),
+                                onBlock = if (mine || reminder.createdBy.isEmpty()) null else ({ blocking = reminder }),
                             )
                         }
                     }
@@ -185,6 +210,37 @@ fun RemindersScreen(
                 }
             }
         }
+    }
+
+    reporting?.let { reminder ->
+        ReportDialog(
+            Reportable.Reminder,
+            onDismiss = { reporting = null },
+            onSend = { category, reason, person ->
+                val outcome = viewModel.report(reminder, category, reason, person)
+                when (outcome) {
+                    CommentOutcome.Ok -> reported = reported + reminder.id
+                    // A server from before reminders could be reported.
+                    CommentOutcome.Unsupported -> reportByMail(
+                        context, reminder.id, reminder.createdByUsername.ifEmpty { reminder.createdByName },
+                        listOf(reminder.title, reminder.body).filter { it.isNotBlank() }.joinToString("\n"), null, Config.Site.reminder(reminder.id),
+                    )
+                    else -> Unit
+                }
+                outcome == CommentOutcome.Ok || outcome == CommentOutcome.Unsupported
+            },
+        )
+    }
+    blocking?.let { reminder ->
+        PokyhDialog(
+            title = strings().common.blockPersonTitle(reminder.createdByUsername.ifEmpty { reminder.createdByName }),
+            body = strings().common.blockPersonBody,
+            onDismiss = { blocking = null },
+            confirmLabel = strings().common.blockPerson,
+            danger = true,
+            confirmIcon = PokyhIcons.commentBlock,
+            onConfirm = { blocking = null; viewModel.blockPerson(reminder) },
+        )
     }
 
     if (showAdd) {
@@ -198,9 +254,21 @@ fun RemindersScreen(
 }
 
 @Composable
-private fun ReminderSwipeRow(reminder: ApiReminder, mine: Boolean, overdue: Boolean, canDelete: Boolean, onClick: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+private fun ReminderSwipeRow(
+    reminder: ApiReminder,
+    mine: Boolean,
+    overdue: Boolean,
+    canDelete: Boolean,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    reported: Boolean,
+    onShare: () -> Unit,
+    onReport: (() -> Unit)?,
+    onBlock: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     if (!canDelete) {
-        Box(modifier.fadeIn()) { ReminderRow(reminder = reminder, mine = mine, overdue = overdue, onClick = onClick) }
+        Box(modifier.fadeIn()) { ReminderRow(reminder, mine, overdue, onClick, onShare, reported, onReport, onBlock) }
         return
     }
     val dismissState = rememberSwipeToDismissBoxState(
@@ -218,12 +286,22 @@ private fun ReminderSwipeRow(reminder: ApiReminder, mine: Boolean, overdue: Bool
         modifier = modifier.fadeIn(),
         backgroundContent = { SwipeToDeleteBackground(dismissState.dismissDirection) },
     ) {
-        ReminderRow(reminder = reminder, mine = mine, overdue = overdue, onClick = onClick)
+        ReminderRow(reminder, mine, overdue, onClick, onShare, reported, onReport, onBlock)
     }
 }
 
+/** Three dots in the corner, over the countdown: share it ([onShare]); someone else's also report it ([onReport]) or block whoever wrote it ([onBlock]). */
 @Composable
-private fun ReminderRow(reminder: ApiReminder, mine: Boolean, overdue: Boolean, onClick: () -> Unit) {
+internal fun ReminderRow(
+    reminder: ApiReminder,
+    mine: Boolean,
+    overdue: Boolean,
+    onClick: () -> Unit,
+    onShare: () -> Unit,
+    reported: Boolean = false,
+    onReport: (() -> Unit)? = null,
+    onBlock: (() -> Unit)? = null,
+) {
     val colors = PokyhTheme.colors
     val at = parseRemindAt(reminder.remindAt)
     // The web's row: the time, the title with its text and who added it, the countdown on the right.
@@ -232,7 +310,8 @@ private fun ReminderRow(reminder: ApiReminder, mine: Boolean, overdue: Boolean, 
             at?.atZone(ZoneId.systemDefault())?.format(TimeFormatter).orEmpty(),
             style = PokyhType.footnote.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
             color = colors.textPrimary,
-            modifier = Modifier.width(46.dp).padding(top = 2.dp),
+            softWrap = false,
+            modifier = Modifier.widthIn(min = 46.dp).padding(top = 2.dp),
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
             Text(reminder.title, style = PokyhType.headline, color = colors.textPrimary)
@@ -250,8 +329,42 @@ private fun ReminderRow(reminder: ApiReminder, mine: Boolean, overdue: Boolean, 
                 style = PokyhType.caption,
                 color = colors.textTertiary,
             )
+            if (reported) Text(strings().common.reported, style = PokyhType.caption, color = colors.textSecondary)
         }
-        if (at != null) CountdownPill(at, overdue)
+        Column(horizontalAlignment = Alignment.End) {
+            ReminderMenu(onShare, onReport, onBlock)
+            if (at != null) CountdownPill(at, overdue)
+        }
+    }
+}
+
+@Composable
+private fun ReminderMenu(onShare: () -> Unit, onReport: (() -> Unit)?, onBlock: (() -> Unit)?) {
+    val colors = PokyhTheme.colors
+    val c = strings().common
+    var open by remember { mutableStateOf(false) }
+    // In the row's corner, level with the title: the button's own margin reaches into the row's padding.
+    Box(Modifier.offset(x = 8.dp, y = (-3).dp).height(30.dp).wrapContentHeight(unbounded = true)) {
+        PokyhIconButton(
+            icon = PokyhIcons.commentMore,
+            contentDescription = c.commentActions,
+            onClick = { open = true },
+            tint = if (open) colors.textPrimary else colors.textTertiary,
+            containerColor = colors.cardAlt.takeIf { open },
+            size = 40.dp,
+            iconSize = 22.dp,
+        )
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = PokyhShapes.md,
+            containerColor = colors.menu,
+            modifier = Modifier.widthIn(min = 180.dp),
+        ) {
+            CommentMenuItem(c.shareComment, PokyhIcons.commentShare, colors.textPrimary) { open = false; onShare() }
+            if (onReport != null) CommentMenuItem(c.reportSend, PokyhIcons.commentReport, colors.textPrimary) { open = false; onReport() }
+            if (onBlock != null) CommentMenuItem(c.blockPerson, PokyhIcons.commentBlock, colors.textPrimary) { open = false; onBlock() }
+        }
     }
 }
 
@@ -473,11 +586,12 @@ private val DueDateFormatter: DateTimeFormatter
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 /** Nur aktuelle Erinnerungen: abgelaufene (länger als 1 Tag vorbei) ausblenden, chronologisch
- * sortiert (nächste zuerst) — port of `RemindersView.visibleReminders`. */
-internal fun visibleReminders(list: List<ApiReminder>): List<ApiReminder> {
+ * sortiert (nächste zuerst) — port of `RemindersView.visibleReminders`. Those of [blocked] people are left out. */
+internal fun visibleReminders(list: List<ApiReminder>, blocked: Set<String> = emptySet()): List<ApiReminder> {
     // Kept 25 hours after they were due, as on the web.
     val cutoff = Instant.now().minusSeconds(25 * 3600L)
     return list
+        .filter { it.createdBy !in blocked }
         .map { it to (parseRemindAt(it.remindAt) ?: Instant.MAX) }
         .filter { (_, instant) -> !instant.isBefore(cutoff) }
         .sortedBy { (_, instant) -> instant }

@@ -50,6 +50,11 @@ class MensaRequestViewModel @Inject constructor(
         }
     }
 
+    init {
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { requests.load() } }
+    }
+
     /** What was wrong goes away once it is being fixed. */
     fun type(fields: MensaRequestFields) = _form.update {
         it.copy(

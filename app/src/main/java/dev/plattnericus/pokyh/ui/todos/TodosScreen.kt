@@ -113,7 +113,7 @@ fun TodosScreen(onNavigateBack: () -> Unit = {}, openNew: Boolean = false, viewM
             val waiting = (hasBackend || ui.offline || ui.offlineCopy) && ui.loading && ui.todos.isEmpty()
             LoadingFade(waiting) { ListSkeleton() }
             when {
-                !hasBackend && !ui.offline && !ui.offlineCopy -> BackendUnavailableView(feature = strings().tasks.todos, status = backendStatus)
+                !hasBackend && !ui.offline && !ui.offlineCopy -> BackendUnavailableView(feature = strings().tasks.todos, status = backendStatus, onRetry = viewModel::refresh)
                 waiting -> Unit
                 ui.error != null && ui.todos.isEmpty() && ui.pending.isEmpty() ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)

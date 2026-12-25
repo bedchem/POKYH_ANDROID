@@ -120,11 +120,14 @@ import kotlinx.coroutines.launch
 
 private const val SOURCE_URL = "https://github.com/bedchem/POKYH_ANDROID"
 
-/** The support page ("POKYH unterstützen"), as the web's NEXT_PUBLIC_SUPPORT_URL default. */
+/**
+ * The support page ("POKYH unterstützen"), as the web's NEXT_PUBLIC_SUPPORT_URL default. Not in the
+ * Play build: Google allows tips past its billing only if all of the money arrives, and the page keeps 5 %.
+ */
 private const val SUPPORT_URL = "https://buymeacoffee.com/plattnericus"
 
-/** The settings' topics, in the order the overview lists them. */
-enum class SettingsPage { Appearance, Language, Notifications, Account, Privacy, Storage, About }
+/** The settings' topics, in the order the overview lists them; [Licenses] is reached from [About]. */
+enum class SettingsPage { Appearance, Language, Notifications, Account, Privacy, Storage, About, Licenses }
 
 /**
  * Einstellungen: one entry per topic with its icon and how it is set right now, so most questions
@@ -184,7 +187,7 @@ fun SettingsScreen(
                     PlaceRow(PokyhIcons.info, t.about, "${t.version} ${BuildConfig.VERSION_NAME}") { go(SettingsPage.About) }
                 }
             }
-            item(key = "support") {
+            if (BuildConfig.IN_APP_UPDATES) item(key = "support") {
                 SupportBanner(
                     onOpen = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL))) } },
                     modifier = Modifier.fadeIn(60),
@@ -229,6 +232,7 @@ fun SettingsPageScreen(
                     SettingsPage.Privacy -> t.privacySection
                     SettingsPage.Storage -> t.storage
                     SettingsPage.About -> t.about
+                    SettingsPage.Licenses -> strings().account.licenses
                 },
                 nav = TopBarNav.Back(onNavigateBack),
             )
@@ -256,7 +260,8 @@ fun SettingsPageScreen(
                     SettingsPage.Account -> if (session != null) AccountItems(viewModel, onNavigate)
                     SettingsPage.Privacy -> if (session?.apiToken != null) PrivacyItems(viewModel.appState, onPolicy = { open(Config.Site.privacy) })
                     SettingsPage.Storage -> StorageItems(viewModel)
-                    SettingsPage.About -> AboutItems(viewModel)
+                    SettingsPage.About -> AboutItems(viewModel, onLicenses = { onNavigate(PokyhDestinations.settingsPage(SettingsPage.Licenses)) })
+                    SettingsPage.Licenses -> LicenseItems()
                 }
             }
         }
@@ -418,14 +423,15 @@ private fun StorageItems(viewModel: ProfileViewModel) {
             body = t.clearAllBody,
             onDismiss = { confirmClearData = false },
             confirmLabel = t.clearAllConfirm,
-            confirmColor = Brand.danger,
+            danger = true,
+            confirmIcon = PokyhIcons.delete,
             onConfirm = { confirmClearData = false; viewModel.clearAllData() },
         )
     }
 }
 
 @Composable
-private fun AboutItems(viewModel: ProfileViewModel) {
+private fun AboutItems(viewModel: ProfileViewModel, onLicenses: () -> Unit) {
     val t = strings().settings
     val ta = strings().account
     val context = LocalContext.current
@@ -453,7 +459,9 @@ private fun AboutItems(viewModel: ProfileViewModel) {
     SettingsLinkItem(title = ta.legal, onClick = { open(Config.Site.imprint) }, external = true)
     SettingsLinkItem(title = ta.faq, onClick = { open(Config.Site.faq) }, external = true)
     SettingsLinkItem(title = t.contactSupport, onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Config.supportEmail}"))) } }, external = true)
-    SettingsLinkItem(title = ta.source, onClick = { open(SOURCE_URL) }, external = true)
+    // Google Play doesn't want an app to lead to where it can be installed from outside of Play.
+    if (BuildConfig.IN_APP_UPDATES) SettingsLinkItem(title = ta.source, onClick = { open(SOURCE_URL) }, external = true)
+    SettingsLinkItem(title = ta.licenses, hint = ta.licensesHint, onClick = onLicenses)
 }
 
 /**

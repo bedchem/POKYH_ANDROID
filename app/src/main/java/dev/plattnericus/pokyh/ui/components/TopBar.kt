@@ -1,8 +1,8 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.ui.theme.pressable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +107,7 @@ fun PokyhTopBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                 )
-                if (menu != null) Icon(PokyhIcons.recapDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp).rotate(caret))
+                if (menu != null) Icon(PokyhIcons.recapDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = caret })
             }
             if (eyebrow != null && !short) {
                 Text(eyebrow, style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -80,6 +80,7 @@ object PokyhIcons {
     val commentShare = PhBold.ShareNetwork
     val commentEdit = PhBold.PencilSimple
     val commentReport = PhBold.Flag
+    val commentBlock = PhBold.Prohibit
     val commentDelete = PhBold.Trash
     val commentSave = PhBold.Check
     val commentCancel = PhBold.X

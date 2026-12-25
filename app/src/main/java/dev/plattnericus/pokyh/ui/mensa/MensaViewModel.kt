@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.state.Pull
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -189,6 +190,8 @@ class MensaViewModel @Inject constructor(
                 }
             }
         }
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { load(force = true) } }
         // The school got a menu while the page asking for one was open.
         viewModelScope.launch {
             var before = mensaAvailable.value
@@ -230,6 +233,7 @@ class MensaViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
                 load(force = true).join()
             } finally {
                 _refreshing.value = false
@@ -353,6 +357,8 @@ class DishDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { loadDish() }
+        // A server that gave no answer does again.
+        viewModelScope.launch { appState.serverBack.collect { read() } }
         viewModelScope.launch {
             appState.session.collectLatest { s ->
                 liveJob?.cancel()
@@ -401,9 +407,17 @@ class DishDetailViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadDish() {
-        _ui.update { it.copy(loading = true, error = null) }
-        runCatching { backendClient.dishes() }
+    val pull = Pull(viewModelScope, appState) { read() }
+
+    /** All of the page again. */
+    private suspend fun read() {
+        loadDish(force = true)
+        appState.session.value?.apiToken?.let { loadRatingsAndComments(it) }
+    }
+
+    private suspend fun loadDish(force: Boolean = false) {
+        _ui.update { it.copy(loading = it.dish == null, error = null) }
+        runCatching { backendClient.dishes(force) }
             .onSuccess { list ->
                 val dish = list.firstOrNull { it.id == dishId }
                 _ui.update { it.copy(loading = false, dish = dish, error = if (dish == null) dev.plattnericus.pokyh.core.i18n.I18n.s.mensa.dishNotFound else null) }
@@ -413,7 +427,7 @@ class DishDetailViewModel @Inject constructor(
 
     /** All at once: the comments don't wait for the stars. */
     private suspend fun loadRatingsAndComments(token: String) = coroutineScope {
-        launch { runCatching { backendClient.dishRatings(dishId, token) }.onSuccess { r -> applyServerRatings(r) } }
+        launch { runCatching { backendClient.dishRatings(dishId, token, force = true) }.onSuccess { r -> applyServerRatings(r) } }
         launch {
             runCatching { backendClient.dishComments(dishId, token) }
                 .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
@@ -580,9 +594,13 @@ class DishDetailViewModel @Inject constructor(
         }
     }
 
-    /** Reports a comment to the moderators and says how it went. */
-    suspend fun reportComment(item: CommentUiItem, category: String, reason: String): CommentOutcome =
-        CommentOutcome.of(runCatching { appState.withFreshApiToken { t -> backendClient.reportDishComment(dishId, item.id, category, reason, t) } })
+    val blockedPeople = appState.blockedPeople
+
+    fun blockPerson(comment: CommentUiItem) = appState.blockPerson(comment.authorId, comment.authorName)
+
+    /** Reports a comment, or the person who wrote it, to the moderators and says how it went. */
+    suspend fun reportComment(item: CommentUiItem, category: String, reason: String, person: Boolean): CommentOutcome =
+        CommentOutcome.of(runCatching { appState.withFreshApiToken { t -> backendClient.reportDishComment(dishId, item.id, category, reason, person, t) } })
 
     fun deleteComment(item: CommentUiItem) {
         if (appState.session.value?.apiToken == null) return

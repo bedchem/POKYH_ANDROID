@@ -165,6 +165,7 @@ class MessagesViewModel @Inject constructor(
         _refreshing.value = true
         viewModelScope.launch {
             try {
+                appState.reconnect()
                 load(_list.value.folder, force = true)?.join()
             } finally {
                 _refreshing.value = false

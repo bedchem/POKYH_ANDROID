@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.mensa
 
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import android.content.ClipData
@@ -46,7 +47,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
@@ -361,7 +361,7 @@ private fun TypingDots(label: String) {
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        repeat(3) { i -> Box(Modifier.size(7.dp).alpha(if (dot.toInt() == i) 1f else 0.4f).background(PokyhTheme.colors.textTertiary, CircleShape)) }
+        repeat(3) { i -> Box(Modifier.size(7.dp).graphicsLayer { alpha = if (dot.toInt() == i) 1f else 0.4f }.background(PokyhTheme.colors.textTertiary, CircleShape)) }
     }
 }
 

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.theme.wideAs
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -153,7 +154,7 @@ internal fun DishRatingBlock(ratings: DishRatingsData, onRate: ((Int) -> Unit)?,
                         Text("${5 - i}", style = webText(12f, tabular = true), color = colors.textTertiary, modifier = Modifier.width(12.dp))
                         Box(Modifier.weight(1f).height(6.dp).clip(PokyhShapes.pill).background(colors.cardAlt)) {
                             val share by animateFloatAsState(n / maxBin.toFloat(), tween(700, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)), label = "ratingBar")
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(share.coerceIn(0f, 1f)).clip(PokyhShapes.pill).background(Brand.star))
+                            Box(Modifier.fillMaxHeight().wideAs { share }.clip(PokyhShapes.pill).background(Brand.star))
                         }
                         Text("$n", style = webText(12f, tabular = true), color = colors.textTertiary, textAlign = TextAlign.End, modifier = Modifier.width(22.dp))
                     }

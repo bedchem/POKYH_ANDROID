@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,11 +75,11 @@ fun DishDetailScreen(
             PokyhTopBar(title = strings().mensa.dish, nav = TopBarNav.Back(onBack))
         },
     ) { innerPadding ->
+        val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
         ProvidePokyhColors(remember(dark) { sitePalette(dark) }) {
-            Column(
+            PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(innerPadding)) { Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .verticalScroll(scroll)
                     .padding(horizontal = PokyhSpacing.screenH)
                     .padding(top = 4.dp, bottom = 96.dp),
@@ -88,7 +89,7 @@ fun DishDetailScreen(
                     dish == null -> DishMissing(ui.error, onBack)
                     else -> DishArticle(dish, ui, viewModel)
                 }
-            }
+            } }
         }
     }
 }
@@ -177,6 +178,7 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
         }
 
         var order by rememberSaveable { mutableStateOf(CommentOrder.Likes) }
+        val blocked by viewModel.blockedPeople.collectAsStateWithLifecycle(emptySet())
         DishBlock(strings().common.comments, action = if (ui.comments.size < 2) null else { { CommentSort(order, { order = it }, Modifier.offset(x = 10.dp)) } }) {
             CommentSection(
                 title = null,
@@ -190,7 +192,9 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
                 onDislike = viewModel::dislikeComment,
                 onReact = viewModel::reactToComment,
                 order = order,
-                onReport = { comment, category, reason -> viewModel.reportComment(comment, category, reason) },
+                onReport = viewModel::reportComment,
+                blocked = blocked,
+                onBlock = viewModel::blockPerson,
                 isAdmin = ui.isAdmin,
                 loading = ui.commentsLoading,
                 canWrite = ui.canComment,

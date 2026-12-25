@@ -64,6 +64,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.number
@@ -176,7 +177,8 @@ class SearchViewModel @Inject constructor(
             val token = s.apiToken
             val classId = s.classId
             if (token != null && classId != null) source("reminders") {
-                backendClient.reminders(classId, token).map { r ->
+                val blocked = appState.blockedPeople.first()
+                backendClient.reminders(classId, token).filter { it.createdBy !in blocked }.map { r ->
                     ContentDoc("rem:${r.id}", Source.Reminder, r.title, r.createdByName, r.body, route = PokyhDestinations.reminderDetail(r.id))
                 }
             }

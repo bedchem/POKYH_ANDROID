@@ -56,7 +56,7 @@ import dev.plattnericus.pokyh.data.untis.DayKind
  * `adb shell am start -n dev.plattnericus.project.debug/dev.plattnericus.pokyh.debug.DebugGalleryActivity`
  * (`--ez dark true` for the dark theme; `--es recap summary` shows only the recap's last page,
  * full screen, as the story has it; `--es art scenes` every drawing, see [ArtGallery], in the art style
- * `--es style pixel|clean`).
+ * `--es style pixel|clean`; `--es form report|reminder|rows|delete|licenses|comments|blocked` a form or dialog; `--es motion opening|page`, see [MotionGallery]).
  */
 @AndroidEntryPoint
 class DebugGalleryActivity : FragmentActivity() {
@@ -66,6 +66,8 @@ class DebugGalleryActivity : FragmentActivity() {
         val dark = intent.getBooleanExtra("dark", false)
         val recap = intent.getStringExtra("recap")
         val art = intent.getStringExtra("art")
+        val motion = intent.getStringExtra("motion")
+        val form = intent.getStringExtra("form")
         val asked = ArtStyle.of(intent.getStringExtra("style")) ?: ArtStyle.Clean
         setContent {
             val lang by I18n.lang.collectAsStateWithLifecycle()
@@ -73,12 +75,62 @@ class DebugGalleryActivity : FragmentActivity() {
             CompositionLocalProvider(LocalStrings provides stringsFor(lang), LocalArtStyle provides style) {
                 PokyhAppTheme(if (dark) PokyhThemeMode.Dark else PokyhThemeMode.Light) {
                     when {
+                        motion != null -> MotionGallery(motion)
+                        form != null -> FormGallery(form)
                         art != null -> ArtGallery(art, style, onStyle = { style = it })
                         recap == "summary" -> RecapLastPage()
                         else -> Gallery()
                     }
                 }
             }
+        }
+    }
+}
+
+/** A form or dialog that otherwise needs an account, with sample data; nothing is sent. */
+@androidx.compose.runtime.Composable
+private fun FormGallery(form: String) {
+    var open by remember { mutableStateOf(true) }
+    var blocked by remember { mutableStateOf(emptySet<String>()) }
+    Column(Modifier.fillMaxSize().background(PokyhTheme.colors.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp)) {
+        when (form) {
+            // A class's reminders as their list has them: someone else's with three dots, one's own without.
+            "rows" -> androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(12f))) {
+                fun sample(title: String, body: String, hours: Long, by: String) = dev.plattnericus.pokyh.data.model.ApiReminder(
+                    id = title, classId = "4a", title = title, body = body, remindAt = java.time.Instant.now().plusSeconds(hours * 3600).toString(),
+                    createdBy = by, createdByName = by, createdByUsername = by, createdAt = "",
+                )
+                var reported by remember { mutableStateOf(false) }
+                dev.plattnericus.pokyh.ui.reminders.ReminderRow(sample("Mathe-Schularbeit", "Kapitel 4 und 5, Taschenrechner und Geodreieck nicht vergessen", 75, "KimLee"), mine = false, overdue = false, onClick = {}, onShare = {}, reported = reported, onReport = { reported = true }.takeIf { !reported }, onBlock = {})
+                dev.plattnericus.pokyh.ui.reminders.ReminderRow(sample("Zettel abgeben", "", -2, "KimLee"), mine = false, overdue = true, onClick = {}, onShare = {}, onReport = {}, onBlock = {})
+                dev.plattnericus.pokyh.ui.reminders.ReminderRow(sample("Meine eigene", "Ohne Punkte", 5, "ich"), mine = true, overdue = false, onClick = {}, onShare = {})
+            }
+            "blocked" -> {
+                var people by remember { mutableStateOf(listOf("KimLee", "MüllerAnnaMagdalena", null).mapIndexed { i, n -> dev.plattnericus.pokyh.state.AppState.BlockedPerson("p$i", n) }) }
+                androidx.compose.foundation.layout.Box(Modifier.height(androidx.compose.ui.unit.Dp(700f))) {
+                    dev.plattnericus.pokyh.ui.profile.BlockedPeopleList(people, onUnblock = { people = people - it }, onUnblockAll = { people = emptyList() })
+                }
+            }
+            "licenses" -> dev.plattnericus.pokyh.ui.components.SettingsCard { dev.plattnericus.pokyh.ui.settings.LicenseItems() }
+            "comments" -> dev.plattnericus.pokyh.ui.components.CommentSection(
+                title = "Kommentare",
+                comments = listOf("eva" to "Mega gut heute!", "tom" to "Zu salzig.", "ich" to "Fand ich auch.").mapIndexed { i, (who, text) ->
+                    dev.plattnericus.pokyh.ui.components.CommentUiItem(id = "c$i", authorId = who, authorName = who, body = text, createdAtEpochMs = System.currentTimeMillis() - 3_600_000L * (i + 1))
+                },
+                currentUserId = "ich",
+                blocked = blocked,
+                onBlock = { blocked = blocked + it.authorId },
+                onReport = { _, _, _, _ -> dev.plattnericus.pokyh.ui.components.CommentOutcome.Ok },
+                onDelete = {},
+            )
+        }
+        if (open) when (form) {
+            "report", "reminder" -> dev.plattnericus.pokyh.ui.components.ReportDialog(
+                if (form == "report") dev.plattnericus.pokyh.ui.components.Reportable.Comment else dev.plattnericus.pokyh.ui.components.Reportable.Reminder,
+                onDismiss = { open = false },
+                onSend = { _, _, _ -> true },
+            )
+            "delete" -> dev.plattnericus.pokyh.ui.profile.DeleteAccountDialog(onDismiss = { open = false }, onConfirm = { open = false })
         }
     }
 }

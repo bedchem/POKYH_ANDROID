@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.theme.pressable
@@ -189,7 +190,8 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                 shownPage?.let { WeekFigures(it.entries, viewModel.todayDateNum()) }
             }
             // The weeks beside the shown one are laid out ahead, so a swipe lands on a drawn week.
-            Box(Modifier.fillMaxSize()) {
+            val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
+            PokyhPullRefresh(refreshing, viewModel.pull::down) {
             HorizontalPager(state = pagerState, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { page ->
                 val offset = page - TIMETABLE_PAGE_SPAN
                 WeekPageContent(

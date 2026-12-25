@@ -406,6 +406,13 @@ class ProfileViewModel @Inject constructor(
      * The account's activity from the POKYH server; needs the POKYH account (backend token). What was
      * read before is there at once the next time the profile opens and is only brought up to date.
      */
+    init {
+        // A server that gave no answer does again.
+        viewModelScope.launch {
+            appState.connected.collect { if (_activity.value is ActivityState.Failed || _activity.value is ActivityState.Unavailable) loadActivity(force = true) }
+        }
+    }
+
     fun loadActivity(force: Boolean = false) {
         if (!force && _activity.value is ActivityState.Loaded) return
         val who = appState.session.value?.username

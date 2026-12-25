@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -288,7 +287,7 @@ fun <T> QuietMenu(
         ) {
             if (icon != null) Icon(icon, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(15.dp))
             Text(label ?: options.firstOrNull { it.first == value }?.second.orEmpty(), style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1)
-            Icon(PokyhIcons.recapDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(11.dp).rotate(caret))
+            Icon(PokyhIcons.recapDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(11.dp).graphicsLayer { rotationZ = caret })
         }
         HeaderMenu(open, onDismiss = { open = false }) {
             options.forEach { (option, label) -> Choice(label, selected = option == value) { onChange(option) } }

@@ -228,7 +228,7 @@ private fun Sent(request: MensaRequest, form: MensaRequestViewModel.Form, viewMo
             body = null,
             onDismiss = { asking = false },
             confirmLabel = t.reqWithdraw,
-            confirmColor = colors.dangerText,
+            danger = true,
             dismissLabel = t.reqCancel,
             onConfirm = {
                 asking = false

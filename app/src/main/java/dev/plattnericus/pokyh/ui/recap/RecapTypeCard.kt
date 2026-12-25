@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.recap
 
+import dev.plattnericus.pokyh.ui.theme.ownLayer
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -755,7 +756,7 @@ internal fun TypeCardView(info: CardInfo, face: CardFace, run: CardRun, label: S
                 role = Role.Image
             },
     ) {
-        Canvas(Modifier.matchParentSize()) {
+        Canvas(Modifier.matchParentSize().ownLayer()) {
             val now = clock.doubleValue
             val w = (size.width / density).toDouble()
             val h = w * RecapCardFrame.H / RecapCardFrame.W

@@ -34,7 +34,6 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
-import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
 import kotlinx.coroutines.flow.first
@@ -197,11 +196,6 @@ class TimetableViewModel @Inject constructor(
     fun todayDateNum(): Int = dateNumOf(Clock.System.todayIn(TimeZone.currentSystemDefault()))
     val dayLabels: List<String> get() = dev.plattnericus.pokyh.core.i18n.I18n.s.common.weekdaysShort.take(6).map { it.replaceFirstChar(Char::titlecase) }
 
-    fun entriesForDay(entries: List<TimetableEntry>, offset: Int, dayIndex: Int): List<TimetableEntry> {
-        val num = dateNumOf(offset, dayIndex)
-        return entries.filter { it.date == num }
-    }
-
     fun weekNumber(offset: Int): Int = isoWeekNumber(mondayOf(offset))
 
     private fun isoWeekNumber(date: LocalDate): Int {
@@ -250,13 +244,18 @@ class TimetableViewModel @Inject constructor(
         setWeekOffset(offset)
     }
 
-    fun rangeText(offset: Int): String {
+    /** The week as a title: "23. – 28. Nov.", over two months "30. Nov. – 5. Dez.". */
+    fun rangeTitle(offset: Int): String {
         val start = mondayOf(offset)
         val end = dateOf(offset, 5)
-        val c = dev.plattnericus.pokyh.core.i18n.I18n.s.common
-        val startStr = c.dayMonthShort(start.day, start.month.number)
-        val endStr = "${c.dayMonthShort(end.day, end.month.number)} ${end.year}"
-        return "$startStr \u2013 $endStr"
+        val i18n = dev.plattnericus.pokyh.core.i18n.I18n
+        val c = i18n.s.common
+        val from = when {
+            start.month != end.month -> c.dayMonthShort(start.day, start.month.number)
+            i18n.lang.value == dev.plattnericus.pokyh.core.i18n.Lang.De -> "${start.day}."
+            else -> "${start.day}"
+        }
+        return "$from – ${c.dayMonthShort(end.day, end.month.number)}"
     }
 
     private fun selectInitialDay() {
@@ -447,32 +446,6 @@ class TimetableViewModel @Inject constructor(
         prefetchAdjacent(0)
     }
 
-    /** Day-mode swipe/chevron forward — wraps into the next week at Saturday. */
-    fun goNextDay() {
-        val s = _ui.value
-        if (s.selectedDay < 5) {
-            _ui.update { it.copy(selectedDay = it.selectedDay + 1) }
-        } else {
-            _ui.update { it.copy(weekOffset = it.weekOffset + 1, selectedDay = 0) }
-            ensureWeek(_ui.value.weekOffset)
-            prefetchAdjacent(_ui.value.weekOffset)
-        }
-    }
-
-    /** Day-mode swipe/chevron backward — wraps into the previous week at Monday. */
-    fun goPrevDay() {
-        val s = _ui.value
-        if (s.selectedDay > 0) {
-            _ui.update { it.copy(selectedDay = it.selectedDay - 1) }
-        } else {
-            _ui.update { it.copy(weekOffset = it.weekOffset - 1, selectedDay = 5) }
-            ensureWeek(_ui.value.weekOffset)
-            prefetchAdjacent(_ui.value.weekOffset)
-        }
-    }
-
-    fun selectDay(index: Int) = _ui.update { it.copy(selectedDay = index) }
-
     /** Week-mode chevrons — used directly by the header when the pager itself owns the swipe. */
     fun setWeekOffset(offset: Int) {
         _ui.update { it.copy(weekOffset = offset) }
@@ -535,7 +508,7 @@ class TimetableViewModel @Inject constructor(
         lessonDetailJob?.cancel()
         val session = appState.session.value
         // Cancelled lessons have nothing worth waiting for; offline there is no detail at all.
-        if (entry.isCancelled || session == null || session.bearerToken.isEmpty() || appState.isOffline.value) {
+        if (entry.isCancelled || session == null || appState.isOffline.value) {
             _lessonDetail.value = LessonDetailState()
             return
         }

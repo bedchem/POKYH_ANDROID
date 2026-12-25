@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -163,7 +162,7 @@ internal fun DishRatingBlock(ratings: DishRatingsData, onRate: ((Int) -> Unit)?,
         }
         val mine = ratings.myRating ?: 0
         FlowRow(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.cardAlt).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().clip(PokyhShapes.md).background(colors.cardAlt).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -231,7 +230,7 @@ internal fun DishNutrition(dish: Dish, modifier: Modifier = Modifier) {
 @Composable
 private fun NutrientTile(value: String, label: String, dot: Color?, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(colors.cardAlt).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(modifier.clip(PokyhShapes.md).background(colors.cardAlt).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(value, style = webText(18f, weight = FontWeight.ExtraBold, tracking = -0.02f, tabular = true), color = colors.textPrimary, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (dot != null) Box(Modifier.size(8.dp).clip(PokyhShapes.pill).background(dot))

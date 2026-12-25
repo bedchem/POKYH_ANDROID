@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,17 +23,12 @@ import dev.plattnericus.pokyh.ui.components.BackendUnavailableView
 import dev.plattnericus.pokyh.ui.components.CommentSection
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
-import dev.plattnericus.pokyh.ui.components.PokyhCard
-import dev.plattnericus.pokyh.ui.components.PokyhLabel
-import dev.plattnericus.pokyh.ui.components.StatusLabel
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.core.i18n.strings
 import androidx.compose.foundation.background
@@ -64,9 +59,7 @@ fun ReminderDetailScreen(
         )
     }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = {
             PokyhTopBar(
                 title = reminder?.title ?: strings().tasks.reminder,
@@ -77,8 +70,8 @@ fun ReminderDetailScreen(
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
             when {
-                !hasBackend -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus)
                 ui.loading && reminder == null -> ListSkeleton()
+                !hasBackend -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus)
                 ui.error != null && reminder == null ->
                     ErrorStateView(message = ui.error!!, onRetry = viewModel::refresh)
                 reminder == null ->

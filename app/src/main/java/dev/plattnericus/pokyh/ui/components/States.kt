@@ -1,7 +1,7 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -111,7 +110,10 @@ fun PixelState(
     }
 }
 
-/** A whole screen's state, centred in the space it has (scrolls when the text is long). */
+/**
+ * A whole screen's state, centred in the space it has (scrolls when the text is long). On a page that
+ * scrolls itself there is no such space: it then stands there at its own height, for the page to scroll.
+ */
 @Composable
 private fun StateLayout(
     sprite: PixelSprite,
@@ -121,18 +123,20 @@ private fun StateLayout(
     detail: String? = null,
     action: @Composable (() -> Unit)? = null,
 ) {
-    Box(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.Center,
-    ) {
-        PixelState(
-            title = title,
-            sprite = sprite,
-            note = note,
-            detail = detail,
-            action = action,
-            modifier = Modifier.padding(horizontal = PokyhSpacing.lg),
-        )
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Box(
+            modifier = if (constraints.hasBoundedHeight) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            PixelState(
+                title = title,
+                sprite = sprite,
+                note = note,
+                detail = detail,
+                action = action,
+                modifier = Modifier.padding(horizontal = PokyhSpacing.lg),
+            )
+        }
     }
 }
 
@@ -210,22 +214,6 @@ fun OfflineStateView(
         modifier = modifier,
         action = onRetry?.let { { RetryButton(it) } },
     )
-}
-
-/** First load, with no cached content to show underneath. */
-@Composable
-fun LoadingStateView(modifier: Modifier = Modifier, label: String? = null) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator(color = Brand.accent, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
-        if (label != null) {
-            Spacer(Modifier.size(PokyhSpacing.lg))
-            Text(label, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary)
-        }
-    }
 }
 
 /** Why [feature] has no class, by the backend's reason ([BackendStatus.NoClass.note]), as on iOS. */
@@ -311,23 +299,3 @@ fun PokyhInlineNotice(
     }
 }
 
-/**
- * The same notice with a pixel scene beside it instead of an icon: for a block of the home screen
- * that has nothing to show ("Heute kein Unterricht"), so an empty block still looks like POKYH.
- */
-@Composable
-fun PokyhPixelNotice(
-    sprite: PixelSprite,
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    PokyhTileRow(modifier = modifier) {
-        PixelSpriteArt(sprite, width = 72.dp)
-        Text(
-            text = text,
-            style = PokyhType.callout,
-            color = PokyhTheme.colors.textSecondary,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}

@@ -177,7 +177,6 @@ class AccountChecks @Inject constructor(
     /** Signed out on another device: the saved password goes, as when the open app finds out itself. */
     private suspend fun signedOutElsewhere(name: String) {
         credentialStore.deleteCredentials(name)
-        prefsStore.withdrawBackground(name)
         prefsStore.updateCheckState(name) { it.copy(problem = CheckState.Problem.Refused) }
         notifications.forget(name)
     }

@@ -209,7 +209,7 @@ private fun AnnouncementPopupDialog(
                     .padding(top = LayerPeek * 2)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
-                    .floatingSurface(shape = PokyhShapes.xxl, elevation = PokyhElevation.level4)
+                    .floatingSurface(shape = PokyhShapes.xxl, color = PokyhTheme.colors.surface, elevation = PokyhElevation.level4)
                     .padding(PokyhSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
             ) {
@@ -458,8 +458,8 @@ private fun popupDocument(body: String, isDark: Boolean): String {
         )
     } else {
         mapOf(
-            "text" to "#1C1A17", "link" to "#4F46E5", "accent" to "#6366F1", "nested" to "#ECECEB",
-            "cardAlt" to "#EEEAE3", "sep" to "#F0ECE5", "peri" to "#DEDDFB", "periInk" to "#4A46A6",
+            "text" to "#17171C", "link" to "#4F46E5", "accent" to "#6366F1", "nested" to "#E9E9F2",
+            "cardAlt" to "#E9E9F2", "sep" to "#DCDCE8", "peri" to "#DEDDFB", "periInk" to "#4A46A6",
             "butter" to "#F7E7AC", "butterInk" to "#85641A", "sage" to "#D5E4D0", "sageInk" to "#4B6E45",
         )
     }

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.login
 
+import androidx.compose.foundation.layout.heightIn
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,20 +63,16 @@ internal fun MicrosoftMark(size: Int = 18) {
     }
 }
 
-/** "Mit Office 365 anmelden", first, as on the school's own WebUntis page. */
+/** "Mit Office 365 anmelden", the other way in where the school has it. */
 @Composable
-internal fun OfficeButton(onClick: () -> Unit, showOr: Boolean) {
-    val t = strings().login
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-        Row(
-            Modifier.fillMaxWidth().clip(PokyhShapes.lg).background(PokyhTheme.colors.card).clickable(onClick = onClick).padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MicrosoftMark()
-            Text(t.office, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.textPrimary)
-        }
-        if (showOr) Text(t.or, style = PokyhType.caption, color = PokyhTheme.colors.textTertiary, modifier = Modifier.align(Alignment.CenterHorizontally))
+internal fun OfficeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(PokyhShapes.lg).background(PokyhTheme.colors.cardAlt).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MicrosoftMark()
+        Text(strings().login.office, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.textPrimary)
     }
 }
 
@@ -102,7 +99,7 @@ internal fun OfficeSignInSheet(school: School, initialUser: String, busy: Boolea
         if (u != null) user = u
         return true
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.surface, shape = PokyhShapes.sheet) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),

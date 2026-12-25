@@ -70,7 +70,7 @@ fun PokyhAppTheme(themeMode: PokyhThemeMode, content: @Composable () -> Unit) {
             surfaceDim = target.bg,
             surfaceContainerLowest = target.bg,
             surfaceContainerLow = target.surface,
-            surfaceContainer = target.card,
+            surfaceContainer = target.menu,
             surfaceContainerHigh = target.cardAlt,
             surfaceContainerHighest = target.cardAlt,
             error = Brand.danger,
@@ -102,16 +102,16 @@ fun PokyhAppTheme(themeMode: PokyhThemeMode, content: @Composable () -> Unit) {
             onBackground = target.textPrimary,
             surface = target.surface,
             onSurface = target.textPrimary,
-            surfaceVariant = target.cardAlt,
+            surfaceVariant = target.card,
             onSurfaceVariant = target.textSecondary,
             surfaceTint = Brand.accent,
             surfaceBright = target.surface,
-            surfaceDim = target.cardAlt,
+            surfaceDim = target.card,
             surfaceContainerLowest = Color.White,
             surfaceContainerLow = target.surface,
-            surfaceContainer = target.card,
-            surfaceContainerHigh = target.cardAlt,
-            surfaceContainerHighest = target.cardAlt,
+            surfaceContainer = target.menu,
+            surfaceContainerHigh = target.surface,
+            surfaceContainerHighest = target.card,
             error = Brand.danger,
             onError = Color.White,
             errorContainer = Color(0xFFFBE2E1),
@@ -131,7 +131,14 @@ fun PokyhAppTheme(themeMode: PokyhThemeMode, content: @Composable () -> Unit) {
             typography = PokyhMaterialTypography,
             shapes = PokyhMaterialShapes,
         ) {
-            ProvideResponsiveDensity(content)
+            // Every tap answers the same way (TouchNodes.kt); Material's own parts keep a ripple that is hardly there.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.LocalIndication provides PressIndication,
+                androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
+                    color = pokyhColors.textPrimary,
+                    rippleAlpha = androidx.compose.material.ripple.RippleAlpha(draggedAlpha = 0.06f, focusedAlpha = 0.06f, hoveredAlpha = 0.04f, pressedAlpha = 0.07f),
+                ),
+            ) { ProvideResponsiveDensity(content) }
         }
     }
 }
@@ -158,6 +165,7 @@ private fun animatedColors(target: PokyhColors): PokyhColors {
         surface = fade(target.surface, "surface"),
         card = fade(target.card, "card"),
         cardAlt = fade(target.cardAlt, "cardAlt"),
+        menu = fade(target.menu, "menu"),
         nav = fade(target.nav, "nav"),
         border = fade(target.border, "border"),
         separator = fade(target.separator, "separator"),

@@ -1,8 +1,7 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,21 +40,14 @@ import dev.plattnericus.pokyh.ui.components.CommentSort
 import dev.plattnericus.pokyh.ui.components.PixelState
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
-import dev.plattnericus.pokyh.ui.components.TabRootActions
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
-import dev.plattnericus.pokyh.ui.profile.CurrentUserAvatar
-import dev.plattnericus.pokyh.ui.profile.rememberUnreadMessageCount
-import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.ProvidePokyhColors
 import dev.plattnericus.pokyh.ui.theme.SiteTones
-import dev.plattnericus.pokyh.ui.theme.SmoothCornerShape
 import dev.plattnericus.pokyh.ui.theme.fadeIn
-import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import dev.plattnericus.pokyh.ui.theme.sitePalette
 import dev.plattnericus.pokyh.ui.theme.webText
 import dev.plattnericus.pokyh.ui.theme.wideContent
@@ -78,25 +66,12 @@ fun DishDetailScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val dark = PokyhTheme.colors.isDark
     val dish = ui.dish
+    val scroll = rememberScrollState()
 
-    Scaffold(
+    PokyhPage(
         modifier = Modifier.wideContent(),
-        containerColor = PokyhTheme.colors.bg,
         topBar = {
-            PokyhTopBar(
-                fillActions = true,
-                title = null,
-                nav = TopBarNav.None,
-                actions = {
-                    TabRootActions(
-                        avatarContent = { CurrentUserAvatar() },
-                        unreadMessages = rememberUnreadMessageCount(),
-                        onMessages = { onNavigate(PokyhDestinations.MESSAGES) },
-                        onProfile = { onNavigate(PokyhDestinations.PROFILE) },
-                        onNavigate = onNavigate,
-                    )
-                },
-            )
+            PokyhTopBar(title = strings().mensa.dish, nav = TopBarNav.Back(onBack))
         },
     ) { innerPadding ->
         ProvidePokyhColors(remember(dark) { sitePalette(dark) }) {
@@ -104,13 +79,10 @@ fun DishDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .background(PokyhTheme.colors.bg)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(horizontal = PokyhSpacing.screenH)
                     .padding(top = 4.dp, bottom = 96.dp),
             ) {
-                BackToPlan(onBack)
-                Spacer(Modifier.height(24.dp))
                 when {
                     dish == null && ui.loading -> DishSkeleton()
                     dish == null -> DishMissing(ui.error, onBack)
@@ -118,27 +90,6 @@ fun DishDetailScreen(
                 }
             }
         }
-    }
-}
-
-/** "← Zum Speiseplan". */
-@Composable
-private fun BackToPlan(onBack: () -> Unit) {
-    val colors = PokyhTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .offset(x = (-4).dp)
-            .height(36.dp)
-            .clip(PokyhShapes.pill)
-            .pressHighlight(interaction, PokyhShapes.pill)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onBack)
-            .padding(start = 4.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(PokyhIcons.backBold, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(17.dp))
-        Text(strings().mensa.backToPlan, style = webText(15f, weight = FontWeight.SemiBold), color = colors.textSecondary)
     }
 }
 
@@ -152,11 +103,11 @@ private fun DishSkeleton() {
         Spacer(Modifier.height(48.dp))
         SkeletonBlock(height = 20.dp, width = 160.dp, shape = PokyhShapes.pill)
         Spacer(Modifier.height(16.dp))
-        SkeletonBlock(height = 48.dp, shape = RoundedCornerShape(16.dp))
+        SkeletonBlock(height = 48.dp, shape = PokyhShapes.md)
         Spacer(Modifier.height(16.dp))
         SkeletonBlock(height = 20.dp, width = 224.dp, shape = PokyhShapes.pill)
         Spacer(Modifier.height(40.dp))
-        SkeletonBlock(height = 112.dp, shape = RoundedCornerShape(24.dp))
+        SkeletonBlock(height = 112.dp, shape = PokyhShapes.xl)
     }
 }
 
@@ -164,7 +115,7 @@ private fun DishSkeleton() {
 private fun DishMissing(error: String?, onBack: () -> Unit) {
     val t = strings().mensa
     val gone = error == null || error == t.dishNotFound
-    Box(Modifier.fillMaxWidth().background(PokyhTheme.colors.card, SmoothCornerShape(40.dp))) {
+    Box(Modifier.fillMaxWidth().background(PokyhTheme.colors.card, PokyhShapes.xl)) {
         PixelState(
             title = if (gone) t.dishNotFound else t.loadError,
             sprite = if (gone) PixelSprite.Search else PixelSprite.Unplugged,

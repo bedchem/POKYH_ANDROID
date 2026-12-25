@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.state
 
+import dev.plattnericus.pokyh.core.art.Season
 import dev.plattnericus.pokyh.core.art.ArtMemory
 import dev.plattnericus.pokyh.core.art.ArtStyle
 import dev.plattnericus.pokyh.data.backend.BackendClient
@@ -29,6 +30,9 @@ class ArtStyles @Inject constructor(
     /** What is known, for the [account] on the screen (the last one while nobody is signed in). */
     data class Known(val memory: ArtMemory = ArtMemory(), val account: String? = null, val failed: Boolean = false) {
         val shown: ArtStyle get() = memory.shown(account)
+        /** The season's look here, and whether there is one at all. */
+        val season: Season get() = memory.seasonFor(account)
+        val festive: Boolean get() = memory.festive(account)
         val default: ArtStyle get() = memory.shown(null)
         /** Chosen here, but the account could not be reached: it is told the next time. */
         val unsaved: Boolean get() = failed && account?.let(memory::waiting) == true
@@ -49,27 +53,25 @@ class ArtStyles @Inject constructor(
 
     fun showFor(account: String) = _known.update { if (it.account.equals(account, ignoreCase = true)) it else it.copy(account = account, failed = false) }
 
-    /** Asks for POKYH's default; without an answer the last one stays. */
+    /** Asks for POKYH's default and the season's look; without an answer the last ones stay. */
     suspend fun hearDefault() {
-        val style = attempt { backend.siteArtStyle() } ?: return
-        remember { it.copy(site = style) }
+        val look = attempt { backend.siteLook() } ?: return
+        remember { it.copy(site = ArtStyle.of(look.artStyle) ?: it.site, season = Season.of(look.theme) ?: it.season) }
     }
 
     /**
-     * Reads the account's choice, or tells it one it has not heard of yet. [call] makes a request with
+     * Reads the account's choices, and tells it a style it has not heard of yet. [call] makes a request with
      * a valid POKYH token.
      */
     suspend fun sync(account: String, call: suspend (suspend (String) -> Any?) -> Any?) {
         val waiting = _known.value.memory
-        if (waiting.waiting(account)) {
-            waiting.ownOf(account)?.let { send(account, it, call) }
-            return
-        }
+        if (waiting.waiting(account)) waiting.ownOf(account)?.let { send(account, it, call) }
         val before = changes
         attempt {
             call { token ->
-                val style = backend.ownArtStyle(token)
-                if (changes == before) remember { it.heard(account, style) }
+                val look = backend.ownLook(token)
+                // A style the account has not heard of yet stays, see [ArtMemory.heard].
+                if (changes == before) remember { it.heard(account, ArtStyle.of(look.artStyle)).festive(account, look.seasonOff != true) }
             }
         }
     }
@@ -88,6 +90,15 @@ class ArtStyles @Inject constructor(
         if (mine != changes) return
         if (sent) remember { it.sent(account) }
         _known.update { it.copy(failed = !sent) }
+    }
+
+    /** With or without the season's look, shown at once; put back if the account can't be told. False then. */
+    suspend fun chooseSeason(account: String, on: Boolean, call: suspend (suspend (String) -> Any?) -> Any?): Boolean {
+        val mine = ++changes
+        remember { it.festive(account, on) }
+        val sent = attempt { call { token -> backend.setSeasonOff(!on, token) }; true } == true
+        if (!sent && mine == changes) remember { it.festive(account, !on) }
+        return sent
     }
 
     /** The account left this phone: its choice goes too. */

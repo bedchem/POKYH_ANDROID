@@ -19,7 +19,6 @@ import dev.plattnericus.pokyh.data.model.BackendStatus
 import dev.plattnericus.pokyh.data.model.MessageFolder
 import dev.plattnericus.pokyh.data.model.SavedAccount
 import dev.plattnericus.pokyh.data.model.UserSession
-import dev.plattnericus.pokyh.data.network.Config
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.status.PokyhService
 import dev.plattnericus.pokyh.core.status.NetworkMonitor
@@ -46,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -152,12 +152,29 @@ class AppState @Inject constructor(
 
     private val _defaultUsername = MutableStateFlow<String?>(null)
 
+    /** The account that opens by itself, when one was chosen. */
+    val defaultUsername: StateFlow<String?> = _defaultUsername.asStateFlow()
+    private val _recentUsernames = MutableStateFlow<List<String>>(emptyList())
+
+    /** The accounts as they were open last, the newest first. */
+    val recentUsernames: StateFlow<List<String>> = _recentUsernames.asStateFlow()
+
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     /** Offline mode active (cached data shown, real login didn't make it in time). */
     private val _isOffline = MutableStateFlow(false)
     val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
+
+    /**
+     * The app is open with what this phone keeps while the sign-in runs behind it. Nothing is wrong
+     * yet: whoever needs the servers waits for it ([awaitSignedIn]) instead of saying so.
+     */
+    private val _catchingUp = MutableStateFlow(false)
+    val catchingUp: StateFlow<Boolean> = _catchingUp.asStateFlow()
+
+    /** What is on screen is what this phone keeps: the sign-in is on its way, or there is no connection. */
+    val onStoredCopy: Boolean get() = _isOffline.value || _catchingUp.value
 
     /**
      * Which servers are answering, for the app-wide status strip.
@@ -327,6 +344,9 @@ class AppState @Inject constructor(
     init {
         // A request whose token ran out gets a fresh one and tries again (renewBackendToken).
         backendClient.tokenRenewal = { expired -> renewBackendToken(expired) }
+        // A page that opened before the sign-in was through reads as soon as it is.
+        untisClient.signedIn = { asked -> awaitSignedIn(asked.username) }
+        registerClient.signedIn = { asked -> awaitSignedIn(asked.username) }
         // The menu follows the account's school.
         scope.launch {
             _session.collect { s -> backendClient.setMenuAccount(s?.apiToken, s?.schoolRef?.let { "${it.server}/${it.loginName}" }.orEmpty()) }
@@ -338,12 +358,22 @@ class AppState @Inject constructor(
                 runCatching { widgetDataBridge.redrawAll() }
             }
         }
+        // The Mensa's widgets show what the app shows: the menu and the stars whenever either was read, from
+        // this phone too while the server is away.
+        scope.launch {
+            combine(_session, backendClient.menu, backendClient.ratingUpdates) { s, menu, _ -> s?.username to menu }.collectLatest { (owner, menu) ->
+                if (owner == null || menu == null) return@collectLatest
+                // The stars come one by one.
+                delay(800)
+                runCatching { widgetDataBridge.publishMenu(menu, backendClient.storedRatings(menu.map { it.id }), owner) }.onFailure { syncFailed("Mensa widget", it) }
+            }
+        }
         // The server's push follows the open account, its session and what it agreed to.
         scope.launch {
             combine(_session, prefsStore.backgroundAnswers.distinctUntilChanged()) { s, _ -> s }.collect { pushes.follow(it) }
         }
-        scope.launch { prefsStore.themeMode.collect { _themeMode.value = it } }
         scope.launch { prefsStore.defaultAccount.collect { _defaultUsername.value = it } }
+        scope.launch { prefsStore.recentAccounts.collect { _recentUsernames.value = it } }
         scope.launch {
             prefsStore.accounts.collect { list ->
                 _accounts.value = list
@@ -356,6 +386,12 @@ class AppState @Inject constructor(
             // Wait for the first real snapshot before deciding Login vs. Lock, so a returning
             // user with saved accounts never flashes the Login screen first.
             val first = prefsStore.accounts.first()
+            // Read once: from here on this is where it changes, and what comes back from the disk late
+            // would only undo a quick second change.
+            _themeMode.value = prefsStore.themeMode.first()
+            // The lock screen shows these first: known before it is there, so nothing changes places.
+            _defaultUsername.value = prefsStore.defaultAccount.first()
+            _recentUsernames.value = prefsStore.recentAccounts.first()
             // Known before the first drawing: the lock screen's mascot comes in the right style.
             runCatching { artStyles.load(prefsStore.lastActive.first()) }
             _phase.value = if (first.isEmpty()) Phase.Login else Phase.Lock
@@ -505,28 +541,14 @@ class AppState @Inject constructor(
             return
         }
 
-        // **WebUntis answering means the connection is fine**, so a slow POKYH backend (a cold
-        // server, a long token exchange) gets extra time instead of dropping a working phone into
-        // offline mode — that is how "Offline angemeldet" used to appear on good Wi-Fi.
-        val raced = withTimeoutOrNull(OFFLINE_TIMEOUT_MS) { runCatching { loginDeferred.await() } }
-            ?: if (untisAnswered.get()) {
-                withTimeoutOrNull(BACKEND_GRACE_MS) { runCatching { loginDeferred.await() } }
-            } else {
-                null
-            }
+        val raced = withTimeoutOrNull(QUICK_OPEN_MS) { runCatching { loginDeferred.await() } }
         if (raced == null) {
-            // Timed out → offline snapshot now; the real login keeps running in [backgroundScope]
-            // and silently upgrades the session if/when it eventually succeeds.
-            enterOffline(snap, viaSheet, startedAt)
+            // Everything the account last saw is on this phone: the app opens with it, and the
+            // sign-in goes on behind it ([catchUp]). Waiting for four servers' worth of answers
+            // before showing the timetable of this morning was most of what felt slow.
+            openStored(snap, viaSheet)
             offlineLogin = OfflineLogin(snap.username, password, save)
-            reconnectJob = backgroundScope.launch {
-                runCatching { loginDeferred.await() }
-                    .onFailure {
-                        if (askForCode(it, username, password, save)) return@onFailure
-                        if (!refusedBehind(it, username, password)) explainOutage(it, username)
-                    }
-                    .getOrNull()?.let { upgradeFromBackground(it, save, password) }
-            }
+            catchUp(loginDeferred, snap.username, password, save, fresh, untisAnswered, startedAt)
             return
         }
         raced.fold(
@@ -537,7 +559,8 @@ class AppState @Inject constructor(
                 if (askForCode(e, username, password, save)) {
                     // The code dialog takes over.
                 } else if (e.isUntisFault()) {
-                    enterOffline(snap, viaSheet, startedAt)
+                    openStored(snap, viaSheet)
+                    goOffline(snap.username, startedAt)
                     offlineLogin = OfflineLogin(snap.username, password, save)
                 } else if (!fresh && storedPasswordRefused(e, username, password)) {
                     // The sheet asks for the current password, with the reason.
@@ -693,20 +716,8 @@ class AppState @Inject constructor(
 
     /** Successful online login: persist account + offline snapshot, then swap in the session. */
     private suspend fun finalize(s: UserSession, save: Boolean, password: String, viaSheet: Boolean, fresh: Boolean) {
-        loginSchool = null
-        signedInWith(s)
-        if (save) {
-            credentialStore.saveCredentials(s.username, password)
-            upsertAccount(SavedAccount(username = s.username, displayName = s.klasseName.ifEmpty { s.username }, nickname = null, imageUrl = s.imageUrl, school = s.school, isParent = s.isParent))
-        } else {
-            // Silent re-login: still backfill the profile image so the account list / lock
-            // screen show the cached picture even when the password wasn't re-saved.
-            updateAccountImage(s.username, s.imageUrl)
-            credentialStore.ensureOfflineVerifier(s.username, password)
-        }
+        keepSignIn(s, save, password)
         prefsStore.setLastActive(s.username)
-        if (s.hasUntis) diskCache.write(sessionKey(s.username), offlineSnapshot(s), UserSession.serializer())
-
         if (viaSheet) {
             // Close the add-account sheet and let its dismiss animation finish BEFORE swapping the
             // session — swapping too early collides with the sheet's own transition (Store.swift).
@@ -715,13 +726,44 @@ class AppState @Inject constructor(
             _statusText.value = ""
             delay(420)
         }
-        _session.value = s
+        // Whoever was signing in behind the app before is not on screen any more.
+        reconnectJob?.cancel()
+        offlineLogin = null
+        _session.value = withPicture(s)
         dev.plattnericus.pokyh.core.notifications.NotificationRoute.opened(s.username)
         _phase.value = Phase.Authed
         _showAddAccount.value = false
-        _isOffline.value = false
+        settled()
         onAuthenticated()
         checkPrivacyNotice(fresh)
+    }
+
+    /** What a real sign-in leaves on this phone: the account, its password and the copy the app opens with next time. */
+    private suspend fun keepSignIn(s: UserSession, save: Boolean, password: String) {
+        loginSchool = null
+        signedInWith(s)
+        if (save) {
+            credentialStore.saveCredentials(s.username, password)
+            // From now on biometrics open it on the lock screen.
+            _accountsWithPassword.value = _accountsWithPassword.value + s.username
+            upsertAccount(SavedAccount(username = s.username, displayName = s.klasseName.ifEmpty { s.username }, nickname = null, imageUrl = s.imageUrl ?: pictureOf(s.username), school = s.school, isParent = s.isParent))
+        } else {
+            // Silent re-login: still backfill the profile image so the account list / lock
+            // screen show the cached picture even when the password wasn't re-saved.
+            updateAccountImage(s.username, s.imageUrl)
+            credentialStore.ensureOfflineVerifier(s.username, password)
+        }
+        if (s.hasUntis) diskCache.write(sessionKey(s.username), offlineSnapshot(s), UserSession.serializer())
+    }
+
+    /** The picture the account had last: on screen at once, looked up again behind it ([ensureProfileImageUrl]). */
+    private fun pictureOf(username: String): String? = _accounts.value.firstOrNull { it.username == username }?.imageUrl
+    private fun withPicture(s: UserSession): UserSession = if (s.imageUrl != null) s else s.copy(imageUrl = pictureOf(s.username))
+
+    /** The session on screen is a real one, or none: nothing stored is shown any more. */
+    private fun settled() {
+        _isOffline.value = false
+        _catchingUp.value = false
     }
 
     // ── Datenschutzerklärung ──────────────────────────────────────────────────
@@ -745,11 +787,13 @@ class AppState @Inject constructor(
                 return@launch
             }
             val notice = backendClient.currentPrivacyNotice()
+            // Not asked while the account's own answer can't be read: it may have one already.
+            val known = shareBackgroundAnswer(s.username, token) || s.username.lowercase() in prefsStore.backgroundAnswers.first()
             val questions = Consents.due(
                 account = s.username,
                 statisticsAnswered = status.usageStatsAt != null,
                 answers = prefsStore.backgroundAnswers.first(),
-                canCheck = s.hasUntis && credentialStore.hasCredentialsSync(s.username),
+                canCheck = known && s.hasUntis && credentialStore.hasCredentialsSync(s.username),
                 problem = prefsStore.checkStates.first()[s.username.lowercase()]?.problem,
             )
             if (_session.value?.username != s.username) return@launch
@@ -767,13 +811,52 @@ class AppState @Inject constructor(
         }
     }
 
+    /**
+     * The answer about the background is the account's: what another device or an earlier sign-in here
+     * said counts on this phone too, and what was answered here goes to the server. False when it
+     * could not be asked.
+     */
+    private suspend fun shareBackgroundAnswer(username: String, token: String): Boolean = try {
+        val kept = backendClient.backgroundAnswer(token)
+        val here = prefsStore.backgroundAnswers.first()[username.lowercase()]
+        val counts = Consents.latest(kept, here)
+        if (counts != null && counts == here && counts != kept) {
+            backendClient.setBackgroundAnswer(counts, token)?.let { prefsStore.keepBackgroundAnswer(username, it) }
+        } else if (counts != null && counts != here) {
+            prefsStore.keepBackgroundAnswer(username, counts)
+        }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Answered: counts on this phone at once, for the open account on its other devices as well. */
+    suspend fun answerBackground(accounts: Collection<String>, agreed: Boolean) {
+        prefsStore.answerBackground(accounts, agreed)
+        val s = _session.value ?: return
+        if (accounts.any { it.equals(s.username, ignoreCase = true) }) s.apiToken?.let { shareBackgroundAnswer(s.username, it) }
+    }
+
     /** What the open account hasn't answered yet; asked once the notice above is out of the way (ui/privacy/ConsentSheet.kt). */
     private val _consentQuestion = MutableStateFlow<ConsentQuestion?>(null)
     val consentQuestion: StateFlow<ConsentQuestion?> = _consentQuestion.asStateFlow()
 
-    /** The answer, a no included: the statistics' goes to the server, the background's stays here. */
+    /** The answers, a no included: the account keeps both, this phone a copy of the background's. */
     suspend fun answerConsents(question: ConsentQuestion, agreed: Set<ConsentPurpose>): Boolean {
+        if (!keepConsents(question, agreed)) return false
+        // Android only after a yes; it asks nobody who allowed them already.
+        if (ConsentPurpose.Background in agreed) _notifPermissionDue.value = true
+        // The sheet said what the privacy notice says and links to it. Not recorded now, its banner comes.
+        acknowledgePrivacyNotice()
+        _consentQuestion.compareAndSet(question, null)
+        return true
+    }
+
+    private suspend fun keepConsents(question: ConsentQuestion, agreed: Set<ConsentPurpose>): Boolean {
         if (_session.value?.username != question.username) return false
+        if (ConsentPurpose.Background in question.purposes) answerBackground(listOf(question.username), ConsentPurpose.Background in agreed)
         if (ConsentPurpose.Statistics in question.purposes) {
             try {
                 withFreshApiToken { backendClient.setUsageStats(ConsentPurpose.Statistics in agreed, it) }
@@ -783,21 +866,15 @@ class AppState @Inject constructor(
                 return false
             }
         }
-        if (ConsentPurpose.Background in question.purposes) {
-            val yes = ConsentPurpose.Background in agreed
-            prefsStore.answerBackground(listOf(question.username), yes)
-            // Android only after a yes; it asks nobody who allowed them already.
-            if (yes) _notifPermissionDue.value = true
-        }
-        // The sheet said what the privacy notice says and links to it. Not recorded now, its banner comes.
-        acknowledgePrivacyNotice()
-        _consentQuestion.compareAndSet(question, null)
         return true
     }
 
-    /** Closed without an answer (it could not be saved): nothing is stored, so nothing runs, and it is asked again after the next sign-in. */
+    /**
+     * Put away without an answer: that is no yes, so it is kept as a no. Each account is asked once;
+     * the settings have both switches for whoever changes their mind.
+     */
     fun closeConsents(question: ConsentQuestion) {
-        _consentQuestion.compareAndSet(question, null)
+        if (_consentQuestion.compareAndSet(question, null)) scope.launch { keepConsents(question, emptySet()) }
     }
 
     /** "Verstanden": recorded by the backend, then the notice closes. */
@@ -822,11 +899,19 @@ class AppState @Inject constructor(
      * same as iOS's in-memory `Date.distantPast`-seeded timestamps. */
     private var lastNotifSync = 0L
     private var lastHeavySync = 0L
+    private var syncedFor: String? = null
 
     private suspend fun syncNotifications() {
         val s = _session.value ?: return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastNotifSync <= NOTIF_SYNC_THROTTLE_MS) return
+        // Another account's look says nothing about this one.
+        if (syncedFor != s.username) {
+            syncedFor = s.username
+            lastNotifSync = 0L
+            lastHeavySync = 0L
+            _unreadMessages.value = 0
+        }
+        if (lastNotifSync > 0 && now - lastNotifSync <= NOTIF_SYNC_THROTTLE_MS) return
         lastNotifSync = now
 
         // Each step on its own: this runs right after signing in, and what it hands to the system
@@ -853,7 +938,7 @@ class AppState @Inject constructor(
                 }
         }
 
-        if (s.hasUntis && now - lastHeavySync > HEAVY_SYNC_INTERVAL_MS) {
+        if (s.hasUntis && (lastHeavySync == 0L || now - lastHeavySync > HEAVY_SYNC_INTERVAL_MS)) {
             lastHeavySync = now
             if (s.isStudent) {
                 runCatching { untisClient.grades(s, s.studentId, null) }.getOrNull()?.let {
@@ -870,8 +955,8 @@ class AppState @Inject constructor(
                 ?.let { runCatching { notifications.checkClassreg(it, s.username) }.onFailure { e -> syncFailed("class register", e) } }
             if (token != null) runCatching { backendClient.social(token) }.getOrNull()
                 ?.let { runCatching { notifications.checkSocial(it, s.username) }.onFailure { e -> syncFailed("comments", e) } }
-            runCatching { backendClient.dishes() }.getOrNull()
-                ?.let { runCatching { widgetDataBridge.publishMenu(it, s.username) }.onFailure { e -> syncFailed("Mensa widget", e) } }
+            // The widgets follow what is read here (init).
+            runCatching { backendClient.dishes() }
         }
     }
 
@@ -888,7 +973,7 @@ class AppState @Inject constructor(
     fun handleSessionExpired() {
         offlineLogin = null
         _session.value = null
-        _isOffline.value = false
+        settled()
         _phase.value = if (_accounts.value.isEmpty()) Phase.Login else Phase.Lock
     }
 
@@ -932,10 +1017,17 @@ class AppState @Inject constructor(
      * read until then is read now, without leaving the page.
      */
     val connected: Flow<Unit>
-        get() = _isOffline.drop(1).filter { offline -> !offline && _session.value != null }.map { }
+        get() = combine(_isOffline, _catchingUp) { offline, catching -> offline || catching }.distinctUntilChanged()
+            .drop(1).filter { stored -> !stored && _session.value != null }.map { }
 
     /** Opened from the stored copy, with a connection: the real sign-in is on its way. */
-    val isConnecting: Boolean get() = _isOffline.value && _session.value != null && networkMonitor.usableNow()
+    val isConnecting: Boolean get() = onStoredCopy && _session.value != null && networkMonitor.usableNow()
+
+    /** [username]'s session, waiting for the sign-in behind the stored copy; null when it did not come. */
+    private suspend fun awaitSignedIn(username: String): UserSession? {
+        _catchingUp.first { !it }
+        return _session.value?.takeIf { it.username == username && !it.isStored }
+    }
 
     /**
      * The POKYH token, waiting for the sign-in behind a stored session ([isConnecting]); null when
@@ -954,7 +1046,7 @@ class AppState @Inject constructor(
     suspend fun <T> withFreshApiToken(block: suspend (String) -> T): T {
         val s = _session.value ?: throw AppError.sessionExpired
         // No POKYH token: offline, or the backend was not reachable at sign-in.
-        val token = s.apiToken ?: throw AppError(if (_isOffline.value) I18n.s.common.noConnection else I18n.s.common.failedLater, isNetwork = _isOffline.value)
+        val token = s.apiToken ?: awaitSignedIn(s.username)?.apiToken ?: throw AppError(if (_isOffline.value) I18n.s.common.noConnection else I18n.s.common.failedLater, isNetwork = _isOffline.value)
         return try {
             block(token)
         } catch (e: AppError) {
@@ -971,6 +1063,7 @@ class AppState @Inject constructor(
      * made twice.
      */
     suspend fun <T> backendOrDevice(backend: suspend (String) -> T, device: suspend () -> T): T {
+        _catchingUp.first { !it }
         if (_session.value?.apiToken == null) return device()
         return try {
             withFreshApiToken(backend)
@@ -1077,24 +1170,76 @@ class AppState @Inject constructor(
         return renewed
     }
 
-    /** Switch into offline mode: show the cached (token-less) session. */
-    private fun enterOffline(snap: UserSession, viaSheet: Boolean, loginStartedAt: Long) {
+    /** Opens the app with the stored (token-less) session; the sign-in behind it is still on its way. */
+    private fun openStored(snap: UserSession, viaSheet: Boolean) {
+        reconnectJob?.cancel()
         _busy.value = false
         _statusText.value = ""
+        // Before the session: a page that opens with it knows that it can wait.
+        _isOffline.value = false
+        _catchingUp.value = true
         if (viaSheet) _showAddAccount.value = false
-        _session.value = snap
+        _session.value = withPicture(snap)
         dev.plattnericus.pokyh.core.notifications.NotificationRoute.opened(snap.username)
+        _backendStatus.value = if (snap.isStudent || snap.isParent) BackendStatus.Unknown else BackendStatus.NotStudent
         _phase.value = Phase.Authed
-        _isOffline.value = true
+        scope.launch { prefsStore.setLastActive(snap.username) }
+    }
+
+    /** The sign-in behind an app opened from the stored copy: it takes the copy's place, or says why it can't. */
+    private fun catchUp(
+        login: kotlinx.coroutines.Deferred<UserSession>,
+        username: String,
+        password: String,
+        save: Boolean,
+        fresh: Boolean,
+        untisAnswered: java.util.concurrent.atomic.AtomicBoolean,
+        startedAt: Long,
+    ) {
+        reconnectJob = backgroundScope.launch {
+            // **WebUntis answering means the connection is fine**, so a slow POKYH backend (a cold
+            // server, a long token exchange) gets extra time instead of dropping a working phone into
+            // offline mode — that is how "Offline angemeldet" used to appear on good Wi-Fi.
+            val inTime = withTimeoutOrNull(OFFLINE_TIMEOUT_MS) { runCatching { login.await() } }
+                ?: if (untisAnswered.get()) withTimeoutOrNull(BACKEND_GRACE_MS) { runCatching { login.await() } } else null
+            if (inTime == null) withContext(Dispatchers.Main) { goOffline(username, startedAt) }
+            (inTime ?: runCatching { login.await() }).fold(
+                onSuccess = { upgradeFromBackground(it, save, password, fresh) },
+                onFailure = { e ->
+                    if (e is CancellationException) throw e
+                    if (refusedBehind(e, username, password)) return@fold
+                    val code = askForCode(e, username, password, save)
+                    if (!code) explainOutage(e, username)
+                    withContext(Dispatchers.Main) {
+                        if (code || e.isUntisFault() || inTime == null) goOffline(username, startedAt)
+                        // Turned down for a reason of its own (a locked account, say): as if at the lock.
+                        else if (_session.value?.username == username) {
+                            offlineLogin = null
+                            _session.value = null
+                            settled()
+                            _phase.value = Phase.Lock
+                            _error.value = signInError(e, username, password)
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    /** No sign-in for now: what is on screen stays the stored copy, and the banner says so. */
+    private fun goOffline(username: String, loginStartedAt: Long) {
+        val s = _session.value?.takeIf { it.username == username && it.isStored }
+        if (s == null || _isOffline.value) return
         // The snapshot carries no backend token, so without this every POKYH feature fell through
         // to "benötigt ein POKYH-Konto" — true of no account that has ever signed in online.
-        _backendStatus.value = if (snap.isStudent || snap.isParent) BackendStatus.Offline else BackendStatus.NotStudent
+        _backendStatus.value = if (s.isStudent || s.isParent) BackendStatus.Offline else BackendStatus.NotStudent
+        _isOffline.value = true
+        _catchingUp.value = false
         // Reaching this line *means* WebUntis did not answer the login — either it failed or it
         // ran past the offline timeout. Say so straight away instead of waiting for the
         // interceptor's second strike, which offline may never arrive: the banner explaining why
         // this session is cached has to be on screen from the moment the session is.
         serviceHealth.markDown(PokyhService.UNTIS, dev.plattnericus.pokyh.core.i18n.I18n.s.errors.signInImpossible, unlessOkSince = loginStartedAt)
-        scope.launch { prefsStore.setLastActive(snap.username) }
         keepReconnecting()
     }
 
@@ -1154,23 +1299,19 @@ class AppState @Inject constructor(
         }
     }
 
-    /** The background login that lost the offline race finally came back — upgrade silently,
+    /** The sign-in behind the stored copy came through: it takes over silently,
      * without disrupting whatever the user is currently doing. */
-    private suspend fun upgradeFromBackground(s: UserSession, save: Boolean, password: String) {
+    private suspend fun upgradeFromBackground(s: UserSession, save: Boolean, password: String, fresh: Boolean = false) {
         if (_session.value?.username != s.username) return // Account switched away meanwhile?
         offlineLogin = null
-        if (save) {
-            credentialStore.saveCredentials(s.username, password)
-            upsertAccount(SavedAccount(username = s.username, displayName = s.klasseName.ifEmpty { s.username }, nickname = null, imageUrl = s.imageUrl, school = s.school, isParent = s.isParent))
-        }
-        if (s.hasUntis) diskCache.write(sessionKey(s.username), offlineSnapshot(s), UserSession.serializer())
-        _session.value = s
-        _isOffline.value = false
+        _session.value = withPicture(s)
+        settled()
+        keepSignIn(s, save, password)
         // The login that just succeeded went through WebUntis; clear the "Anmeldung nicht
         // möglich" mark from going offline instead of waiting for the next screen to load.
         if (s.hasUntis) serviceHealth.reportOk(PokyhService.UNTIS)
         onAuthenticated()
-        checkPrivacyNotice(fresh = false)
+        checkPrivacyNotice(fresh)
     }
 
     // ── Offline helpers ──────────────────────────────────────────────────────
@@ -1305,13 +1446,13 @@ class AppState @Inject constructor(
      * Login only fetches app-data when it still needs something (an unresolved class, a guardian
      * with no student list), so a normal student session arrives with `imageUrl == null` even
      * though the account has a picture. This fills that in on demand — once per account per
-     * process — and updates both the live session and the saved-account entry.
+     * process, also when the one from last time is on screen already (it may have changed) — and
+     * updates both the live session and the saved-account entry.
      *
      * Safe to call from UI composition: it returns immediately when there's nothing to do.
      */
     fun ensureProfileImageUrl() {
         val current = _session.value ?: return
-        if (current.imageUrl != null) return
         if (!current.hasUntis || current.sessionId.isBlank()) return
         if (!profileImageAttempted.add(current.username)) return
 
@@ -1373,14 +1514,14 @@ class AppState @Inject constructor(
             credentialStore.deleteCredentials(username)
             chatKeys.forget(username)
             notifications.forget(username)
-            // Without a password nothing is checked, and the next sign-in asks again.
-            prefsStore.withdrawBackground(username)
+            // Without a password nothing is checked. What was answered about that stays with the
+            // account, so signing in again asks nothing twice.
         }
         _accountsWithPassword.value = _accountsWithPassword.value - username
         if (_session.value?.username == username) {
             offlineLogin = null
             _session.value = null
-            _isOffline.value = false
+            settled()
             // The next account gets a clean slate: this one's outage is not theirs, and an
             // amber bar left over from a signed-out session would be explaining nothing.
             serviceHealth.reset()
@@ -1406,7 +1547,7 @@ class AppState @Inject constructor(
         }
         if (_session.value?.username == username) {
             _session.value = null
-            _isOffline.value = false
+            settled()
             serviceHealth.reset()
         }
     }
@@ -1425,7 +1566,7 @@ class AppState @Inject constructor(
      */
     suspend fun deleteAccount(): AccountDeletion {
         val s = _session.value
-        if (s == null || _isOffline.value || s.apiToken == null) return AccountDeletion.Failed(I18n.s.common.noConnection)
+        if (s == null || onStoredCopy || s.apiToken == null) return AccountDeletion.Failed(I18n.s.common.noConnection)
         // A token that ran out is renewed now, not halfway through: once the backend has revoked
         // it, requests failing at that moment would renew themselves and create the account anew.
         runCatching { withFreshApiToken { backendClient.me(it) } }
@@ -1461,7 +1602,7 @@ class AppState @Inject constructor(
         _accounts.value.forEach { a -> pushes.signedOut(a.username, _session.value?.takeIf { it.username == a.username }?.apiToken) }
         offlineLogin = null
         _session.value = null
-        _isOffline.value = false
+        settled()
         _backendStatus.value = BackendStatus.Unknown
         _accounts.value = emptyList()
         _accountsWithPassword.value = emptySet()
@@ -1545,6 +1686,12 @@ class AppState @Inject constructor(
         scope.launch { artStyles.choose(username, style) { withFreshApiToken(it) } }
     }
 
+    /** The season's look for this account; [failed] when the account could not be told and it is back as it was. */
+    fun showSeason(on: Boolean, failed: () -> Unit) {
+        val username = _session.value?.username ?: return
+        scope.launch { if (!artStyles.chooseSeason(username, on) { withFreshApiToken(it) }) failed() }
+    }
+
     private suspend fun syncArtStyle() {
         val username = _session.value?.takeIf { it.apiToken != null }?.username ?: return
         artStyles.sync(username) { withFreshApiToken(it) }
@@ -1614,7 +1761,10 @@ class AppState @Inject constructor(
         /** How often the style of the drawings is asked for again. */
         const val ART_REFRESH_MS = 60_000L
 
-        /** Time without a login answer before falling back to the offline snapshot. */
+        /** How long the sign-in may take before the app opens with what this phone keeps. */
+        const val QUICK_OPEN_MS = 500L
+
+        /** Time without a login answer before the stored copy is all there is for now. */
         const val OFFLINE_TIMEOUT_MS = 5_000L
 
         /** Extra wait once WebUntis has answered but the POKYH backend has not yet. */

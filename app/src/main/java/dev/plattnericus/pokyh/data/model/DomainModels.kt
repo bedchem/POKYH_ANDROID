@@ -99,6 +99,9 @@ data class UserSession(
      * to the token-less offline session (timetable then comes from cache). */
     val hasUntis: Boolean get() = studentId > 0
 
+    /** The copy kept on the phone, without a session of its own: the sign-in is still on its way, or there is no connection. */
+    val isStored: Boolean get() = hasUntis && sessionId.isEmpty()
+
     /** WebUntis `personType` 5 = student. Parents are excluded. If `personType` is absent,
      * an own class context (klasseId > 0, not a parent) counts as a student indicator. */
     val isStudent: Boolean
@@ -134,6 +137,15 @@ data class SavedAccount(
             if (!n.isNullOrEmpty()) return n
             return username
         }
+}
+
+/** How many accounts a list shows before "Alle … Konten". */
+const val ACCOUNTS_SHOWN = 3
+
+/** [first] first, then the others as they were open last ([recent]), then those never open here. */
+fun List<SavedAccount>.byUse(first: String?, recent: List<String>): List<SavedAccount> {
+    val order = listOfNotNull(first) + recent
+    return sortedBy { a -> order.indexOfFirst { it.equals(a.username, ignoreCase = true) }.let { if (it < 0) order.size else it } }
 }
 
 // ── Timetable ────────────────────────────────────────────────────────────

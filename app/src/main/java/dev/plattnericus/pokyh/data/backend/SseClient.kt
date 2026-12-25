@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.backend
 
+import dev.plattnericus.pokyh.data.network.SharedAnswers
 import java.util.concurrent.TimeUnit
 import okhttp3.Dispatcher
 import dev.plattnericus.pokyh.BuildConfig
@@ -126,8 +127,14 @@ class SseClient @Inject constructor(
             .header("Authorization", "Bearer $token")
             .build()
         val listener = object : EventSourceListener() {
+            /** The first event only says how things stand; each one after it that something changed. */
+            private var started = false
+
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                if (type == null || (event != null && type != event)) return
+                if (type == null) return
+                if (started) SharedAnswers.forget(request.url.host)
+                started = true
+                if (event != null && type != event) return
                 val value = runCatching { decode(data) }.getOrNull() ?: return
                 trySend(value)
             }

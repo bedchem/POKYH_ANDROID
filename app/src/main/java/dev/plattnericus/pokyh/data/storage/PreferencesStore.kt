@@ -18,7 +18,6 @@ import dev.plattnericus.pokyh.core.notifications.NotificationKind
 import dev.plattnericus.pokyh.core.notifications.PushNote
 import dev.plattnericus.pokyh.core.push.PushAddress
 import dev.plattnericus.pokyh.data.model.SavedAccount
-import dev.plattnericus.pokyh.ui.home.HomeLayout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -57,10 +56,10 @@ class PreferencesStore @Inject constructor(
     private companion object Keys {
         val ACCOUNTS = stringPreferencesKey("pokyh_accounts")
         val LAST_ACTIVE = stringPreferencesKey("pokyh_last_active")
+        val RECENT = stringPreferencesKey("pokyh_recent_accounts")
         val DEFAULT_ACCOUNT = stringPreferencesKey("pokyh_default_account")
         val THEME = stringPreferencesKey("pokyh_theme")
         val ART = stringPreferencesKey("pokyh_art")
-        val AVATAR_HUES = stringPreferencesKey("pokyh_avatar_hues")
         val GRADE_DRAFTS = stringPreferencesKey("pokyh_grade_drafts")
         val SCHEDULED_NOTICES = stringPreferencesKey("pokyh_scheduled_notices")
         val NOTIFY_CHOICES = stringPreferencesKey("pokyh_notify_choices")
@@ -75,7 +74,6 @@ class PreferencesStore @Inject constructor(
         val SCHEDULED_REMINDER_IDS = stringPreferencesKey("pokyh_scheduled_reminder_ids")
         val NOTIF_ASKED = booleanPreferencesKey("pokyh_notif_asked")
         val LESSON_NOTICE = booleanPreferencesKey("pokyh_lesson_notice")
-        val HOME_LAYOUT = stringPreferencesKey("pokyh_home_layout")
         val POPUPS_SEEN = stringPreferencesKey("pokyh_popups_seen")
         val UPDATE_SNOOZED_UNTIL = longPreferencesKey("pokyh_update_snoozed_until")
         val GRADES_SORT = stringPreferencesKey("pokyh_grades_sort")
@@ -99,8 +97,15 @@ class PreferencesStore @Inject constructor(
 
     val lastActive: Flow<String?> = context.dataStore.data.map { it[LAST_ACTIVE] }
 
+    /** The accounts in the order they were open last, the newest first. */
+    val recentAccounts: Flow<List<String>> = context.dataStore.data.map(::recent)
+
+    private fun recent(prefs: Preferences): List<String> =
+        prefs[RECENT]?.split('\n')?.filter { it.isNotEmpty() } ?: listOfNotNull(prefs[LAST_ACTIVE])
+
     suspend fun setLastActive(username: String?) {
         context.dataStore.edit { prefs ->
+            if (username != null) prefs[RECENT] = (listOf(username) + (recent(prefs) - username)).joinToString("\n")
             if (username == null) prefs.remove(LAST_ACTIVE) else prefs[LAST_ACTIVE] = username
         }
     }
@@ -153,14 +158,6 @@ class PreferencesStore @Inject constructor(
     }
 
     // ── Avatar-Farbtöne (Username → Hue 0..1) ──────────────────────────────
-
-    val avatarHues: Flow<Map<String, Double>> = context.dataStore.data.map { prefs ->
-        prefs[AVATAR_HUES]?.let { decodeOrNull(it, MapStringDoubleSerializer) } ?: emptyMap()
-    }
-
-    suspend fun setAvatarHues(hues: Map<String, Double>) {
-        context.dataStore.edit { it[AVATAR_HUES] = json.encodeToString(MapStringDoubleSerializer, hues) }
-    }
 
     // ── Noten-Entwürfe (lessonId → Draft: entfernte Lehrer-Noten + eigene Noten) ──
     // Entspricht `GradeDraftStore` (GradeMath.swift), dort `[Int: GradeDraft]` als JSON in
@@ -265,11 +262,11 @@ class PreferencesStore @Inject constructor(
         }
     }
 
-    /** Signed out: as if never asked. */
-    suspend fun withdrawBackground(account: String) {
+    /** The answer the account has on the server, given on another device or before signing out here. */
+    suspend fun keepBackgroundAnswer(account: String, answer: BackgroundAnswer) {
         context.dataStore.edit { prefs ->
-            val current = prefs[BACKGROUND_ANSWERS]?.let { decodeOrNull(it, AnswersSerializer) } ?: return@edit
-            prefs[BACKGROUND_ANSWERS] = json.encodeToString(AnswersSerializer, current - account.lowercase())
+            val current = prefs[BACKGROUND_ANSWERS]?.let { decodeOrNull(it, AnswersSerializer) } ?: emptyMap()
+            prefs[BACKGROUND_ANSWERS] = json.encodeToString(AnswersSerializer, current + (account.lowercase() to answer))
         }
     }
 
@@ -329,23 +326,6 @@ class PreferencesStore @Inject constructor(
             prefs[PUSH_ADDRESSES]?.let { decodeOrNull(it, AddressesSerializer) }?.let { prefs[PUSH_ADDRESSES] = json.encodeToString(AddressesSerializer, it - key) }
             prefs[PUSH_NOTES]?.let { decodeOrNull(it, NotesSerializer) }?.let { notes -> prefs[PUSH_NOTES] = json.encodeToString(NotesSerializer, notes.filterKeys { !it.endsWith("|$key") }) }
         }
-    }
-
-    // ── Home-Layout (Reihenfolge + ausgeblendete Abschnitte) ───────────────
-    //
-    // Gerätelokal und kontoübergreifend: das ist eine Layout-Vorliebe, keine Kontodaten. Wer
-    // das Konto wechselt, will seinen Home-Aufbau behalten.
-    //
-    // Fällt bei kaputtem/unbekanntem JSON auf das Standardlayout zurück, statt zu werfen:
-    // [HomeLayout.sanitized] räumt einen Eintrag aus einer anderen App-Version ohnehin auf,
-    // und ein unlesbares Layout darf Home nicht blockieren.
-
-    val homeLayout: Flow<HomeLayout> = context.dataStore.data.map { prefs ->
-        prefs[HOME_LAYOUT]?.let { decodeOrNull(it, HomeLayout.serializer()) }?.withoutOldDefaultToday() ?: HomeLayout()
-    }
-
-    suspend fun setHomeLayout(layout: HomeLayout) {
-        context.dataStore.edit { it[HOME_LAYOUT] = json.encodeToString(HomeLayout.serializer(), layout) }
     }
 
     // ── Gesehene Admin-Popups ("id:revision" → letzter Slot + Anzahl) ─────────
@@ -410,7 +390,6 @@ class PreferencesStore @Inject constructor(
 }
 
 private val SavedAccountsSerializer = ListSerializer(SavedAccount.serializer())
-private val MapStringDoubleSerializer = MapSerializer(serializer<String>(), serializer<Double>())
 
 @kotlinx.serialization.Serializable
 data class PopupSeenEntry(val slot: Int, val count: Int, val at: Long)

@@ -24,7 +24,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -525,12 +524,6 @@ private suspend fun reportByMail(context: android.content.Context, comment: Comm
 }
 
 /** A 2dp ring around the field, outside it, as the web's `box-shadow: 0 0 0 2px`. */
-private fun Modifier.fieldRing(color: Color?, radius: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
-    if (color == null) return@drawBehind
-    val r = 2.dp.toPx()
-    drawRoundRect(color, Offset(-r, -r), Size(size.width + 2 * r, size.height + 2 * r), CornerRadius(radius.toPx() + r))
-}
-
 /** The field new comments are written in: it grows with its text; the round button sends. */
 @Composable
 private fun CommentComposer(
@@ -545,12 +538,10 @@ private fun CommentComposer(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val canSend = value.isNotBlank() && !sending
-    val shape = RoundedCornerShape(22.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .fieldRing(Brand.accent.takeIf { focused }, 22.dp)
-            .background(if (focused) colors.card else colors.cardAlt, shape)
+            .fieldSurface(ring = Brand.accent.takeIf { focused })
             .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -726,8 +717,8 @@ private fun CommentRow(
                     androidx.compose.material3.DropdownMenu(
                         expanded = open,
                         onDismissRequest = { open = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = colors.card,
+                        shape = PokyhShapes.md,
+                        containerColor = colors.menu,
                         modifier = Modifier.widthIn(min = 180.dp),
                     ) {
                         if (canReply) CommentMenuItem(c.reply, PokyhIcons.commentReply, colors.textPrimary) { open = false; onReply() }
@@ -803,8 +794,7 @@ private fun CommentEditor(comment: CommentUiItem, onCancel: () -> Unit, onSave: 
         Modifier
             .padding(top = 6.dp)
             .fillMaxWidth()
-            .fieldRing(Brand.accent, 16.dp)
-            .background(colors.cardAlt, RoundedCornerShape(16.dp))
+            .fieldSurface(ring = Brand.accent)
             .padding(6.dp),
     ) {
         BasicTextField(

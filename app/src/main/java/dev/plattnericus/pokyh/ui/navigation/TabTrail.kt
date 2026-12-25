@@ -90,16 +90,17 @@ class TabTrail(private val nav: NavHostController, from: List<AppTab> = emptyLis
 @Composable
 fun rememberTabTrail(nav: NavHostController): TabTrail = rememberSaveable(saver = TabTrail.saver(nav)) { TabTrail(nav) }
 
-/** How far a tab gives way under the finger, of its width, and how much of it fades. */
+/** How far a page gives way under the finger, of its width, and how much of it fades. */
 private const val GIVE = 0.07f
 private const val FADE = 0.45f
 
 /**
- * Back on a tab's first page: to the tab before it. The page gives way under the finger, then the
- * tabs change as they do with a tap on the bar.
+ * The back gesture, the same on every page: a tab's first page, the profile, a page of the
+ * settings. The page gives way under the finger; let go early it comes back, and done it leaves
+ * as it does with the arrow in its header.
  */
 @Composable
-internal fun Modifier.tabBack(nav: NavHostController, entry: NavBackStackEntry, leads: Boolean, onBack: () -> Unit): Modifier {
+internal fun Modifier.giveBack(nav: NavHostController, entry: NavBackStackEntry, leads: Boolean, onBack: () -> Unit): Modifier {
     val scope = rememberCoroutineScope()
     val pulled = remember { Animatable(0f) }
     var way by remember { mutableStateOf(1f) }

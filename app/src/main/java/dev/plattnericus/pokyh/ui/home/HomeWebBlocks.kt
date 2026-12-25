@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.home
 
+import androidx.compose.foundation.layout.widthIn
+import dev.plattnericus.pokyh.ui.theme.pressable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -9,13 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,12 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.plattnericus.pokyh.core.i18n.strings
@@ -41,7 +38,6 @@ import dev.plattnericus.pokyh.ui.components.InitialAvatar
 import dev.plattnericus.pokyh.ui.components.MiniStarsSlot
 import dev.plattnericus.pokyh.ui.components.PokyhCard
 import dev.plattnericus.pokyh.ui.components.PokyhSection
-import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
 import dev.plattnericus.pokyh.ui.components.TileRowSkeleton
 import dev.plattnericus.pokyh.ui.messages.MessageFormat
@@ -59,83 +55,42 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 
 // The web's dashboard blocks (components/dashboard/widgets.tsx, app/[lang]/(app)/home/page.tsx):
-// the greeting with the two actions, the next exam as the page's one coloured block, the latest
+// the two actions, the next exam as the page's one coloured block, the latest
 // messages, and today's (or the next) Mensa with its photo.
 
-private val BlockShape = RoundedCornerShape(26.dp)
+private val BlockShape = PokyhShapes.xl
 
 /** A row that shows a soft fill when pressed, as the web's rows do on hover. */
 @Composable
 private fun Modifier.rowPress(onClick: () -> Unit): Modifier {
     val interaction = remember { MutableInteractionSource() }
     return this
-        .clip(RoundedCornerShape(18.dp))
-        .pressHighlight(interaction, RoundedCornerShape(18.dp))
+        .clip(PokyhShapes.lg)
+        .pressHighlight(interaction, PokyhShapes.lg)
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
 }
 
-/**
- * "Guten Morgen, Anna" — the name in the accent — with the day and the class under it, and the
- * web's two actions beside (wide) or below (phones): write a message, report an absence.
- */
+/** What one writes from Home: a message, and where the school allows it an absence. On a phone they share the width. */
 @Composable
-internal fun HomeGreeting(
-    greeting: String,
-    firstName: String,
-    dateLine: String,
-    canReport: Boolean,
-    showActions: Boolean,
-    wide: Boolean,
-    onWrite: () -> Unit,
-    /** False for the Digitales Register: its accounts only reply. */
-    canWrite: Boolean = true,
-    onReport: () -> Unit,
-) {
-    val colors = PokyhTheme.colors
+internal fun HomeActions(canReport: Boolean, wide: Boolean, onWrite: () -> Unit, onReport: () -> Unit) {
     val t = strings().home
-    val heading = buildAnnotatedString {
-        append(greeting)
-        if (firstName.isNotEmpty()) {
-            append(", ")
-            withStyle(SpanStyle(color = Brand.accent)) { append(firstName) }
-        }
-    }
-    val actions: @Composable (Modifier) -> Unit = { m ->
-        Row(m, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-            if (canWrite) HomeActionButton(t.writeMessage, PokyhIcons.compose, tone = true, onClick = onWrite, modifier = if (wide) Modifier else Modifier.weight(1f))
-            if (canReport) HomeActionButton(t.reportAbsence, PokyhIcons.notAStudent, tone = false, onClick = onReport, modifier = if (wide) Modifier else Modifier.weight(1f))
-        }
-    }
-    if (wide) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text(heading, style = PokyhType.display.copy(fontSize = 44.sp, lineHeight = 46.sp), color = colors.textPrimary)
-                Spacer(Modifier.height(8.dp))
-                Text(dateLine, style = PokyhType.body.copy(fontSize = 17.sp), color = colors.textSecondary)
-            }
-            if (showActions) actions(Modifier)
-        }
-    } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(heading, style = PokyhType.display, color = colors.textPrimary)
-            Text(dateLine, style = PokyhType.callout, color = colors.textSecondary)
-            if (showActions) {
-                Spacer(Modifier.height(12.dp))
-                actions(Modifier.fillMaxWidth())
-            }
-        }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+        val share = if (wide) Modifier else Modifier.weight(1f)
+        HomeActionButton(t.writeMessage, PokyhIcons.compose, tone = true, onClick = onWrite, modifier = share)
+        if (canReport) HomeActionButton(t.reportAbsence, PokyhIcons.notAStudent, tone = false, onClick = onReport, modifier = share)
     }
 }
 
 @Composable
 private fun HomeActionButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tone: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
-    val fill = if (tone) colors.accentTint else colors.cardAlt
-    val ink = if (tone) colors.accentText else colors.textPrimary
+    val fill = if (tone) colors.accentTint else colors.card
+    val ink = if (tone) PokyhDecorative.periwinkle(colors.isDark).ink else colors.textPrimary
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .height(48.dp)
+            .pressable(interaction)
             .clip(PokyhShapes.pill)
             .background(fill)
             .pressHighlight(interaction, PokyhShapes.pill)
@@ -158,20 +113,6 @@ private fun HomeActionButton(text: String, icon: androidx.compose.ui.graphics.ve
     }
 }
 
-/** The web's offline line under the greeting: a butter pill. */
-@Composable
-internal fun HomeOfflinePill() {
-    val tone = PokyhDecorative.butter(PokyhTheme.colors.isDark)
-    Row(
-        Modifier.clip(PokyhShapes.pill).background(tone.fill).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(PokyhIcons.offline, contentDescription = null, tint = tone.ink, modifier = Modifier.size(16.dp))
-        Text(strings().home.offlineLine, style = PokyhType.footnote.semibold(), color = tone.ink)
-    }
-}
-
 /**
  * The next exam as the page's coloured block (the web's `ExamCard`): its day as a chip, how soon
  * set large, the subject underlined, the time and the room. Without one, a tick and the sentence.
@@ -189,13 +130,24 @@ internal fun ExamBlock(exam: TimetableEntry?, loaded: Boolean, unknown: Boolean,
             .background(tone.fill)
         when {
             !loaded -> Column(block.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-                SkeletonBlock(height = 24.dp, width = 110.dp)
-                SkeletonBlock(height = 44.dp, width = 150.dp)
-                SkeletonBlock(height = 20.dp, width = 200.dp)
+                val tint = tone.ink.copy(alpha = 0.12f)
+                SkeletonBlock(height = 24.dp, width = 110.dp, tint = tint)
+                SkeletonBlock(height = 44.dp, width = 150.dp, tint = tint)
+                SkeletonBlock(height = 20.dp, width = 200.dp, tint = tint)
             }
-            exam == null -> Column(block.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-                Icon(if (unknown) PokyhIcons.offline else PokyhIcons.ok, contentDescription = null, tint = tone.ink, modifier = Modifier.size(32.dp))
-                Text(if (unknown) t.examOffline else t.noExam, style = PokyhType.title2.copy(fontWeight = FontWeight.ExtraBold), color = tone.ink)
+            exam == null -> Column(
+                block.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(if (unknown) PokyhIcons.offline else PokyhIcons.ok, contentDescription = null, tint = tone.ink, modifier = Modifier.size(72.dp))
+                Text(
+                    if (unknown) t.examOffline else t.noExam,
+                    style = PokyhType.headline.copy(fontWeight = FontWeight.Bold),
+                    color = tone.ink,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 240.dp),
+                )
             }
             else -> {
                 val d = exam.date
@@ -208,8 +160,9 @@ internal fun ExamBlock(exam: TimetableEntry?, loaded: Boolean, unknown: Boolean,
                     else -> t.inDays(days)
                 }
                 val chip = date?.let { "${c.weekdaysShort[it.dayOfWeek.ordinal]}, ${c.dayMonthShort(it.dayOfMonth, it.monthValue)}" }.orEmpty()
+                val press = remember { MutableInteractionSource() }
                 Column(
-                    block.clickable(onClick = onOpen).padding(24.dp),
+                    Modifier.pressable(press).then(block).clickable(interactionSource = press, indication = null, onClick = onOpen).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                 ) {
                     Text(
@@ -251,7 +204,7 @@ internal fun MessagesBlock(
 ) {
     val t = strings().home
     val colors = PokyhTheme.colors
-    PokyhSection(modifier = modifier, title = strings().nav.messages, trailing = { PokyhTextButton(text = t.all, onClick = onAll) }) {
+    PokyhSection(modifier = modifier, title = strings().nav.messages, onOpen = onAll) {
         when {
             loading && messages.isEmpty() -> TileRowSkeleton(rows = 3)
             messages.isEmpty() -> HomeStateCard(if (unavailable) PixelSprite.Unplugged else PixelSprite.Mail, if (unavailable) t.loadFailed else t.noMessages)
@@ -307,7 +260,7 @@ internal fun MensaBlock(
         day == null || day.isToday -> t.mensaToday
         else -> "${t.mensaNext} · ${strings().common.weekdays[day.date.dayOfWeek.ordinal]}"
     }
-    PokyhSection(modifier = modifier, title = title, trailing = { PokyhTextButton(text = strings().nav.mensa, onClick = onAll) }) {
+    PokyhSection(modifier = modifier, title = title, onOpen = onAll, openLabel = strings().nav.mensa) {
         if (day == null) {
             TileRowSkeleton(rows = 1)
             return@PokyhSection
@@ -320,7 +273,7 @@ internal fun MensaBlock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                dev.plattnericus.pokyh.ui.mensa.DishPhoto(lead.imageUrl, Modifier.width(96.dp), px = 384)
+                dev.plattnericus.pokyh.ui.mensa.DishPhoto(lead.imageUrl, Modifier.width(96.dp), px = dev.plattnericus.pokyh.core.images.DishImages.CARD)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // What comes with it belongs to the name.
                     Column {

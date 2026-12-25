@@ -1,5 +1,9 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.ui.theme.pressHighlight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,10 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -37,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.model.TimetableSource
-import dev.plattnericus.pokyh.ui.components.PokyhMenuButton
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhSegmentedControl
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
@@ -51,55 +51,33 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 
 /**
- * The school year of the shown week, and the list to jump to another — with, as on the web,
- * "Andere Stundenpläne" under the years. [short] writes it as 26/27.
+ * Whose timetable is shown, to choose another one (a class, a teacher, a room): in the measures of the
+ * year's menu beside it. Another one than the own stands out, and its cross leads back.
  */
 @Composable
-internal fun YearMenu(shownYear: Int, years: List<Int>, short: Boolean, onPick: (Int) -> Unit, onOther: (() -> Unit)?) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        PokyhMenuButton(
-            label = if (short) "${shownYear % 100}/${(shownYear + 1) % 100}" else "$shownYear/${(shownYear + 1) % 100}",
-            expanded = open,
-            onClick = { open = true },
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            years.forEach { y ->
-                DropdownMenuItem(
-                    text = { Text("$y/${(y + 1) % 100}", style = PokyhType.body) },
-                    trailingIcon = {
-                        if (y == shownYear) Icon(PokyhIcons.check, contentDescription = null, tint = PokyhTheme.colors.accentText, modifier = Modifier.size(16.dp))
-                    },
-                    onClick = { open = false; onPick(y) },
-                )
-            }
-            // Not for the Digitales Register: it shows pupils their own timetable only.
-            if (onOther != null) {
-                HorizontalDivider(color = PokyhTheme.colors.nested)
-                DropdownMenuItem(
-                    text = { Text(strings().timetable.otherTimetables, style = PokyhType.body) },
-                    leadingIcon = { Icon(PokyhIcons.classMembers, contentDescription = null) },
-                    onClick = { open = false; onOther() },
-                )
-            }
-        }
-    }
-}
-
-/** Whose timetable is shown, when it isn't the own one; ✕ goes back to the own. */
-@Composable
-internal fun SourceSwitch(source: TimetableSource?, onOpen: () -> Unit, onClear: () -> Unit) {
-    if (source == null) return
-    val tone = PokyhDecorative.periwinkle(PokyhTheme.colors.isDark)
+internal fun SourceSwitch(source: TimetableSource?, onOpen: () -> Unit, onClear: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = PokyhTheme.colors
+    val tone = PokyhDecorative.periwinkle(colors.isDark)
+    val ink = if (source == null) colors.textPrimary else tone.ink
+    val touch = remember { MutableInteractionSource() }
     Row(
-        Modifier.clip(PokyhShapes.pill).background(tone.fill).clickable(onClick = onOpen).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        modifier
+            .height(40.dp)
+            .clip(PokyhShapes.pill)
+            .background(if (source == null) colors.card else tone.fill)
+            .pressHighlight(touch, PokyhShapes.pill)
+            .clickable(interactionSource = touch, indication = null, role = Role.Button, onClick = onOpen)
+            .padding(start = 14.dp, end = if (source == null) 14.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(PokyhIcons.classMembers, contentDescription = null, tint = tone.ink, modifier = Modifier.size(15.dp))
-        Text(source.name, style = PokyhType.footnote.copy(fontWeight = FontWeight.Bold), color = tone.ink, maxLines = 1)
-        Box(Modifier.size(28.dp).clip(PokyhShapes.pill).clickable(onClick = onClear), contentAlignment = Alignment.Center) {
-            Icon(PokyhIcons.close, contentDescription = strings().timetable.myTimetable, tint = tone.ink, modifier = Modifier.size(13.dp))
+        Text(source?.name ?: strings().timetable.myTimetable, style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (source == null) {
+            Icon(PokyhIcons.expandMenu, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
+        } else {
+            Box(Modifier.size(36.dp).clip(PokyhShapes.pill).clickable(onClick = onClear), contentAlignment = Alignment.Center) {
+                Icon(PokyhIcons.close, contentDescription = strings().timetable.myTimetable, tint = ink, modifier = Modifier.size(14.dp))
+            }
         }
     }
 }
@@ -127,7 +105,7 @@ internal fun OtherTimetableSheet(source: TimetableSource?, viewModel: TimetableV
     val list = lists[kind]
     val shown = list.orEmpty().filter { query.isBlank() || "${it.name} ${it.longName}".contains(query.trim(), ignoreCase = true) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.card, shape = PokyhShapes.topXxl) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, shape = PokyhShapes.sheet) {
         Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
             Text(t.otherTimetables, style = PokyhType.title2, color = colors.textPrimary)
             val own = source == null

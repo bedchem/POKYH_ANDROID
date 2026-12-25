@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.core.util.Fmt
+import dev.plattnericus.pokyh.core.i18n.I18n
 import android.content.Context
 import dev.plattnericus.pokyh.data.model.AbsenceEntry
 import dev.plattnericus.pokyh.data.model.AppError
@@ -37,6 +39,14 @@ import org.json.JSONObject
  * from a year with weeks missing.
  */
 object AbsenceCalc {
+    /** A tile's line about the year's absences: the rate, once the timetable is known, and the hours missed. */
+    fun note(context: Context, studentId: Int, year: Int, list: List<AbsenceEntry>, official: List<OfficialMinute>?): String {
+        val f = figures(list, readCalendar(context, studentId, year), official, year)
+        val t = I18n.s.home
+        val hours = Fmt.num(Math.round(f.minutes / 6.0) / 10.0, 1)
+        return f.rate?.let { t.absencesNote(Fmt.fixed(it, 1), hours) } ?: t.absencesHours(hours)
+    }
+
     private const val PREFS = "pokyh_abscalc"
     private const val CURRENT_WEEK_TTL = 30L * 60 * 1000
     private const val PAST_WEEK_TTL = 7L * 24 * 60 * 60 * 1000

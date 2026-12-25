@@ -2,7 +2,19 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
-import androidx.compose.foundation.layout.width
+import dev.plattnericus.pokyh.ui.season.Santa
+import dev.plattnericus.pokyh.core.art.Season
+import dev.plattnericus.pokyh.core.art.LocalSeason
+import dev.plattnericus.pokyh.ui.theme.PokyhMotion
+import dev.plattnericus.pokyh.data.model.byUse
+import dev.plattnericus.pokyh.data.model.ACCOUNTS_SHOWN
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import dev.plattnericus.pokyh.ui.theme.readableContent
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import dev.plattnericus.pokyh.ui.components.HeaderIcon
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -20,7 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,7 +39,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +57,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -64,10 +73,8 @@ import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.SettingsFoldItem
 import dev.plattnericus.pokyh.ui.components.SettingsGroup
-import dev.plattnericus.pokyh.ui.components.SettingsGroupGap
 import dev.plattnericus.pokyh.ui.components.SettingsItem
 import dev.plattnericus.pokyh.ui.components.SettingsLinkItem
-import dev.plattnericus.pokyh.ui.components.SettingsRule
 import dev.plattnericus.pokyh.ui.components.SettingsType
 import dev.plattnericus.pokyh.ui.components.StatusPill
 import dev.plattnericus.pokyh.ui.components.TopBarNav
@@ -84,7 +91,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.ui.theme.popIn
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
@@ -92,11 +98,9 @@ import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 
 
 /**
- * Profil, as the web's (app/[lang]/(app)/profile): who you are (the picture, the name large, the
- * class, the school and the role under it), when you used POKYH (four figures and a GitHub-style
- * grid of days, the statistics one step further), the accounts saved on this phone, to switch
- * between them, and the account as rows under thin rules. The settings are the gear on top, with
- * the camera for the website's sign-in code and light and dark beside it; signing out is at the end of the settings.
+ * Profil: who you are, when you used POKYH (the statistics are behind it), the accounts saved on
+ * this phone, to switch between them, and the account. On top the camera for the website's sign-in
+ * code, light and dark, and the settings; signing out is at the end of those.
  */
 @Composable
 fun ProfileScreen(
@@ -119,75 +123,85 @@ fun ProfileScreen(
     val haptics = rememberHaptics()
     val webSignIn = rememberWebSignIn(viewModel.appState)
 
+    val listState = rememberLazyListState()
     var accountToRemove by remember { mutableStateOf<SavedAccount?>(null) }
+    var allAccounts by rememberSaveable { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<SavedAccount?>(null) }
     var renameText by remember { mutableStateOf("") }
 
-    Scaffold(
+    PokyhPage(
         modifier = Modifier.fillMaxSize(),
-        containerColor = PokyhTheme.colors.bg,
         topBar = {
             PokyhTopBar(
-                title = null,
+                title = t.title,
                 nav = TopBarNav.Back(onNavigateUp),
                 actions = {
-                    if (session != null) {
-                        PokyhIconButton(icon = PokyhIcons.webSignIn, contentDescription = strings().widget.scan, onClick = { if (!webSignIn.working) webSignIn.scan() }, tinted = true)
-                        Spacer(Modifier.width(8.dp))
-                    }
+                    if (LocalSeason.current == Season.Christmas) HeaderIcon(PokyhIcons.santa, strings().settings.santa, onClick = Santa::fly)
+                    if (session != null) HeaderIcon(PokyhIcons.webSignIn, strings().widget.scan) { if (!webSignIn.working) webSignIn.scan() }
                     ThemeButton { dark ->
                         haptics.toggled(dark)
                         viewModel.setThemeMode(if (dark) PokyhThemeMode.Dark else PokyhThemeMode.Light)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    PokyhIconButton(icon = PokyhIcons.settings, contentDescription = t.settings, onClick = onOpenSettings, tinted = true)
+                    HeaderIcon(PokyhIcons.settings, t.settings, onClick = onOpenSettings)
                 },
             )
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().appBackground().padding(padding),
-            contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = 80.dp),
+            state = listState,
+            modifier = Modifier.fillMaxSize().readableContent().padding(padding),
+            contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
+            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
         ) {
             session?.let { s -> item(key = "header") { HeaderSection(s, Modifier.fadeIn()) } }
 
             if (session != null) {
                 item(key = "activity") {
-                    ActivitySection(viewModel = viewModel, onOpenStats = onOpenStats, onOpenSettings = onOpenPrivacy, modifier = Modifier.fadeIn(delayMillis = 30))
+                    Column(Modifier.fadeIn(delayMillis = 30)) {
+                        ActivitySection(viewModel = viewModel, onOpenStats = onOpenStats, onOpenSettings = onOpenPrivacy)
+                        dev.plattnericus.pokyh.ui.recap.RecapRow(Modifier.padding(top = PokyhSpacing.md))
+                    }
                 }
             }
 
-            item(key = "accounts_title") {
-                Column(Modifier.padding(top = SettingsGroupGap).fadeIn(delayMillis = 60)) {
-                    Text(t.accounts, style = SettingsType.groupTitle, color = PokyhTheme.colors.textPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    Text(I18n.s.account.accountsHint, style = PokyhType.body.copy(fontSize = 15.sp, lineHeight = 24.sp), color = PokyhTheme.colors.textSecondary)
-                    Spacer(Modifier.height(12.dp))
+            item(key = "accounts") {
+                Column(Modifier.fadeIn(delayMillis = 60)) {
+                    SettingsGroup(title = t.accounts) {
+                        val recent by viewModel.appState.recentUsernames.collectAsStateWithLifecycle()
+                        val listed = remember(accounts, session?.username, recent) { accounts.byUse(session?.username, recent) }
+                        (if (allAccounts) listed else listed.take(ACCOUNTS_SHOWN)).forEach { acc ->
+                            androidx.compose.runtime.key(acc.username) {
+                                AccountRow(
+                                    account = acc,
+                                    isActive = acc.username == session?.username,
+                                    isDefault = acc.username == defaultUsername,
+                                    hasPassword = acc.username in accountsWithPassword,
+                                    isSwitching = acc.username == switchingUsername,
+                                    isRefreshing = acc.username == refreshingUsername,
+                                    isAnyBusy = switchingUsername != null,
+                                    activeAuth = UntisImageAuth.of(session),
+                                    onClick = { viewModel.switchAccount(acc.username) { onNavigateUp() } },
+                                    onToggleDefault = { viewModel.setDefaultAccount(if (acc.username == defaultUsername) null else acc.username) },
+                                    onRefresh = { viewModel.refreshAccount(acc.username) },
+                                    onRename = { renameText = acc.nickname.orEmpty(); renameTarget = acc },
+                                    onSignOut = { viewModel.signOutAccount(acc.username) },
+                                    onRemove = { accountToRemove = acc },
+                                )
+                            }
+                        }
+                        if (listed.size > ACCOUNTS_SHOWN) AllAccountsRow(listed.size, allAccounts, onClick = { allAccounts = !allAccounts })
+                        AddAccountRow(onClick = viewModel::addAccount)
+                    }
+                    // Only worth saying once there is something to switch to.
+                    if (accounts.size > 1) {
+                        Text(
+                            strings().account.accountsHint,
+                            style = PokyhType.caption.copy(lineHeight = 17.sp),
+                            color = PokyhTheme.colors.textTertiary,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
+                        )
+                    }
                 }
-            }
-            items(accounts, key = { it.username }) { acc ->
-                AccountRow(
-                    account = acc,
-                    isActive = acc.username == session?.username,
-                    isDefault = acc.username == defaultUsername,
-                    hasPassword = acc.username in accountsWithPassword,
-                    isSwitching = acc.username == switchingUsername,
-                    isRefreshing = acc.username == refreshingUsername,
-                    isAnyBusy = switchingUsername != null,
-                    activeAuth = UntisImageAuth.of(session),
-                    onClick = { viewModel.switchAccount(acc.username) { onNavigateUp() } },
-                    onToggleDefault = {
-                        viewModel.setDefaultAccount(if (acc.username == defaultUsername) null else acc.username)
-                    },
-                    onRefresh = { viewModel.refreshAccount(acc.username) },
-                    onRename = { renameText = acc.nickname.orEmpty(); renameTarget = acc },
-                    onSignOut = { viewModel.signOutAccount(acc.username) },
-                    onRemove = { accountToRemove = acc },
-                    modifier = Modifier.fadeIn(delayMillis = 70),
-                )
-            }
-            item(key = "add_account") {
-                AddAccountRow(onClick = viewModel::addAccount, modifier = Modifier.fadeIn(delayMillis = 80))
             }
 
             session?.let { s ->
@@ -196,8 +210,13 @@ fun ProfileScreen(
                         session = s,
                         backendStatus = backendStatus,
                         onOpenConnectionStatus = onConnectionStatus,
-                        modifier = Modifier.padding(top = SettingsGroupGap).fadeIn(delayMillis = 100),
+                        modifier = Modifier.fadeIn(delayMillis = 90),
                     )
+                }
+                item(key = "signOut") { SignOutButton(onSignOut = { viewModel.logoutCurrentAccount(onDone = onNavigateUp) }) }
+                // A teacher has no POKYH account, so there is nothing to delete on the server.
+                if (s.apiToken != null && backendStatus !is BackendStatus.NotStudent) {
+                    item(key = "danger") { DangerZone(viewModel.appState, onDeleted = onNavigateUp) }
                 }
             }
         }
@@ -219,8 +238,8 @@ fun ProfileScreen(
     renameTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            shape = PokyhShapes.xl,
-            containerColor = PokyhTheme.colors.card,
+            shape = PokyhShapes.xxl,
+            containerColor = PokyhTheme.colors.surface,
             title = { Text(t.renameTitle, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
@@ -260,29 +279,11 @@ fun ProfileScreen(
     }
 }
 
-/**
- * The small avatar/person toolbar action other screens embed to open [ProfileScreen]. Reuses
- * [ProfileViewModel] purely to read the current session; every instance shares the same
- * [dev.plattnericus.pokyh.state.AppState] singleton underneath.
- */
-@Composable
-fun ProfileToolbarAction(onClick: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
-    val session by viewModel.session.collectAsStateWithLifecycle()
-    if (session != null) {
-        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            CurrentUserAvatar(size = 28.dp)
-        }
-    } else {
-        PokyhIconButton(icon = PokyhIcons.profile, contentDescription = strings().profile.title, onClick = onClick, tinted = true)
-    }
-}
-
-
 // ── Sections ────────────────────────────────────────────────────────────────
 
 /**
- * Who you are, as the web's profile header: the picture (tap it to see it at full size), the name
- * large beside it, the class, the school and the role under the name.
+ * Who you are: the picture (tap it to see it at full size), the name beside it, and under it the
+ * class, the role and the school.
  */
 @Composable
 private fun HeaderSection(session: UserSession, modifier: Modifier = Modifier) {
@@ -290,39 +291,30 @@ private fun HeaderSection(session: UserSession, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
     var avatarOpen by remember { mutableStateOf(false) }
     val name = session.personName ?: session.username
-    val meta = listOf(
-        session.klasseName,
-        session.schoolRef.name.ifEmpty { session.schoolRef.loginName },
-        if (session.isParent) t.parent else t.student,
-    ).filter { it.isNotBlank() }.joinToString(" · ")
+    val role = listOf(session.klasseName, if (session.isParent) t.parent else t.student).filter { it.isNotBlank() }.joinToString(" · ")
+    val school = session.schoolRef.name.ifEmpty { session.schoolRef.loginName }
 
     Row(
-        modifier.fillMaxWidth().padding(top = 16.dp, bottom = 40.dp),
+        modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
     ) {
         UntisAvatar(
             rawImageUrl = session.imageUrl,
             name = name,
             auth = UntisImageAuth.of(session),
             cacheKey = avatarCacheKey(session.username),
-            size = 88.dp,
+            size = 76.dp,
             color = PokyhDecorative.periwinkle(colors.isDark).fill,
             ink = PokyhDecorative.periwinkle(colors.isDark).ink,
             modifier = Modifier
                 .clip(CircleShape)
                 .clickable(onClickLabel = t.openPicture, onClick = { avatarOpen = true }),
         )
-        Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                style = PokyhType.body.copy(fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.05).em),
-                color = colors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(meta, style = PokyhType.body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = colors.textSecondary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
+            Text(name, style = PokyhType.title1.copy(fontWeight = FontWeight.ExtraBold), color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(role, style = PokyhType.callout, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(school, style = PokyhType.callout, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 
@@ -418,7 +410,7 @@ private fun CopyButton(value: String, label: String) {
 // ── Accounts ────────────────────────────────────────────────────────────────
 
 /**
- * An account saved on this phone, as a row under a rule like the rest of the page: its picture
+ * An account saved on this phone: its picture
  * (ringed while it is the one signed in), its name with its badges, who it is, and its menu.
  */
 @Composable
@@ -445,18 +437,15 @@ private fun AccountRow(
     val line = account.subtitle(parent = t.parent)
     val secondary = if (!account.nickname.isNullOrEmpty()) "${account.username} · $line" else line
     val source = remember { MutableInteractionSource() }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-
     Column(modifier.fillMaxWidth()) {
-        SettingsRule()
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .clip(shape)
-                .pressHighlight(source, shape)
+                .padding(horizontal = PokyhSpacing.sm)
+                .clip(PokyhShapes.lg)
+                .pressHighlight(source, PokyhShapes.lg)
                 .clickable(interactionSource = source, indication = null, enabled = !isAnyBusy && !isActive, onClick = onClick)
-                .padding(vertical = 12.dp),
+                .padding(start = PokyhSpacing.md, end = PokyhSpacing.xs, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -508,27 +497,42 @@ private fun AccountRow(
 
 /** "Konto hinzufügen": the last row of the accounts, in the accent. */
 @Composable
-private fun AddAccountRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val source = remember { MutableInteractionSource() }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-    Column(modifier.fillMaxWidth()) {
-        SettingsRule()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .clip(shape)
-                .pressHighlight(source, shape)
-                .clickable(interactionSource = source, indication = null, onClick = onClick)
-                .padding(vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(Modifier.size(44.dp).background(PokyhTheme.colors.accentTint, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(PokyhIcons.addAccount, contentDescription = null, tint = PokyhTheme.colors.accentText, modifier = Modifier.size(20.dp))
-            }
-            Text(strings().profile.addAccount, style = SettingsType.rowTitle, color = PokyhTheme.colors.accentText, modifier = Modifier.weight(1f))
+private fun AddAccountRow(onClick: () -> Unit) {
+    ListRow(strings().profile.addAccount, PokyhTheme.colors.accentText, onClick) {
+        Box(Modifier.size(44.dp).background(PokyhTheme.colors.accentTint, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(PokyhIcons.addAccount, contentDescription = null, tint = PokyhTheme.colors.accentText, modifier = Modifier.size(20.dp))
         }
+    }
+}
+
+/** More accounts than one wants to scroll past: all of them, or the first few again. */
+@Composable
+private fun AllAccountsRow(count: Int, open: Boolean, onClick: () -> Unit) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(PokyhMotion.durationFast), label = "allAccounts")
+    ListRow(if (open) strings().account.less else strings().login.lockAll(count), PokyhTheme.colors.textPrimary, onClick) {
+        Box(Modifier.size(44.dp).background(PokyhTheme.colors.cardAlt, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(PokyhIcons.expandMenu, contentDescription = null, tint = PokyhTheme.colors.textSecondary, modifier = Modifier.size(20.dp).rotate(turn))
+        }
+    }
+}
+
+/** A row under the accounts, in their measures. */
+@Composable
+private fun ListRow(title: String, color: Color, onClick: () -> Unit, mark: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PokyhSpacing.sm)
+            .clip(PokyhShapes.lg)
+            .pressHighlight(source, PokyhShapes.lg)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = PokyhSpacing.md, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        mark()
+        Text(title, style = SettingsType.rowTitle, color = color, modifier = Modifier.weight(1f))
     }
 }
 
@@ -640,8 +644,8 @@ fun PokyhDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = PokyhShapes.xl,
-        containerColor = PokyhTheme.colors.card,
+        shape = PokyhShapes.xxl,
+        containerColor = PokyhTheme.colors.surface,
         title = { Text(title, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
         text = body?.let { { Text(it, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary, modifier = Modifier.verticalScroll(rememberScrollState())) } },
         confirmButton = { PokyhTextButton(text = confirmLabel, color = confirmColor, onClick = onConfirm) },

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.register
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,11 +54,9 @@ import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * The register's notebook ("Merkheft"), as the website's /notebook: coming and past days, each
@@ -85,9 +83,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
         else -> d.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", locale)).replaceFirstChar { it.uppercase() }
     }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = { PokyhTopBar(title = t.notebook, eyebrow = t.docSubtitle, nav = TopBarNav.Back(onNavigateBack)) },
     ) { inner ->
         Column(

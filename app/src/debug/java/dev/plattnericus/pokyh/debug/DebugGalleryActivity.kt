@@ -5,7 +5,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -40,12 +38,10 @@ import dev.plattnericus.pokyh.data.model.MessagePreview
 import dev.plattnericus.pokyh.data.model.TimetableEntry
 import dev.plattnericus.pokyh.ui.components.SpecialDayCard
 import dev.plattnericus.pokyh.ui.home.ExamBlock
-import dev.plattnericus.pokyh.ui.home.HomeGreeting
 import dev.plattnericus.pokyh.ui.home.HomeViewModel
 import dev.plattnericus.pokyh.ui.home.MensaBlock
 import dev.plattnericus.pokyh.ui.home.MessagesBlock
 import dev.plattnericus.pokyh.ui.mensa.DishPhoto
-import dev.plattnericus.pokyh.ui.profile.ProfileButton
 import dev.plattnericus.pokyh.ui.recap.RecapSlidePreview
 import dev.plattnericus.pokyh.ui.theme.PokyhAppTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
@@ -141,14 +137,7 @@ private fun Gallery() {
         Modifier.fillMaxSize().background(PokyhTheme.colors.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            dev.plattnericus.pokyh.ui.recap.RecapHeaderButton()
-            Box(Modifier.width(8.dp))
-            dev.plattnericus.pokyh.ui.bell.NotificationBell(onNavigate = {})
-            Box(Modifier.width(8.dp))
-            ProfileButton(onNavigate = {})
-        }
-        HomeGreeting("Guten Morgen", "Anna", "Dienstag, 27. Oktober · 4BFS", canReport = true, showActions = true, wide = false, onWrite = {}, onReport = {})
+        dev.plattnericus.pokyh.ui.components.PokyhTabHeader(title = "Anna", onNavigate = {})
         ExamBlock(exam = entry(examDate, "Mathematik", 800, 850, exam = true), loaded = true, unknown = false, onOpen = {})
         ExamBlock(exam = null, loaded = true, unknown = false, onOpen = {})
         MessagesBlock(loading = false, messages = messages, unavailable = false, onAll = {}, onOpen = {})

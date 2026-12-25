@@ -10,11 +10,11 @@ import androidx.compose.ui.unit.dp
  *
  * Ordinary content (cards, rows) is almost flat: separation comes from the
  * [PokyhColors.bg] -> [PokyhColors.card] tone step, and the shadow only softens the edge so a
- * white card doesn't look pasted onto the warm canvas. Visible lift is reserved for things that
+ * white card doesn't look pasted onto the canvas. Visible lift is reserved for things that
  * genuinely float above the page — the nav bar, banners, sheets, overlays. Stacking real
  * shadows on ordinary cards is what made the old screens look busy.
  *
- * Shadow color is a warm umber rather than black, so any shadow that does register reads soft.
+ * Shadow color is a deep indigo rather than black, so any shadow that does register reads soft.
  * Dark mode halves card elevation and raises alpha: a shadow barely shows against near-black,
  * so dark mode leans on the card/cardAlt tone step instead.
  *
@@ -23,11 +23,8 @@ import androidx.compose.ui.unit.dp
  * not warm-tinted. Not worth working around.
  */
 object PokyhElevation {
-    /** Cards and rows — an edge-softener, not a shadow you notice. */
-    val level1 = 2.dp
-
-    /** A surface that should read as picked up off the page: a pressed/dragged row, a FAB. */
-    val level2 = 6.dp
+    /** Cards and rows — a soft edge below, not a shadow you notice. */
+    val level1 = 3.dp
 
     /** Genuinely floating chrome: the bottom nav, the offline banner. */
     val level3 = 14.dp
@@ -36,13 +33,14 @@ object PokyhElevation {
     val level4 = 24.dp
 }
 
-private val ShadowWarm = Color(0xFF3A2E1F)
+/** The page's own gray, much deeper: a black shadow looks sooty on it. */
+private val ShadowInk = Color(0xFF262C4A)
 
 fun shadowAmbientColor(isDark: Boolean): Color =
-    if (isDark) Color.Black.copy(alpha = 0.30f) else ShadowWarm.copy(alpha = 0.07f)
+    if (isDark) Color.Black.copy(alpha = 0.30f) else ShadowInk.copy(alpha = 0.16f)
 
 fun shadowSpotColor(isDark: Boolean): Color =
-    if (isDark) Color.Black.copy(alpha = 0.40f) else ShadowWarm.copy(alpha = 0.12f)
+    if (isDark) Color.Black.copy(alpha = 0.40f) else ShadowInk.copy(alpha = 0.28f)
 
-/** Card elevation halves in dark mode — see the file doc. */
-fun cardElevation(isDark: Boolean, base: Dp = PokyhElevation.level1): Dp = if (isDark) base / 2 else base
+/** Cards are flat, told from the page by their tone alone: no shadow in light, an edge-softener in dark. */
+fun cardElevation(isDark: Boolean, base: Dp = PokyhElevation.level1): Dp = if (isDark) base / 2 else 0.dp

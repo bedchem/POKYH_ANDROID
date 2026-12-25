@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import android.content.ClipData
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -18,10 +20,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -127,9 +126,8 @@ fun MensaChatScreen(onNavigateBack: () -> Unit, viewModel: MensaChatViewModel = 
         list.animateScrollToItem(0)
     }
 
-    Scaffold(
+    PokyhPage(
         modifier = Modifier.wideContent(),
-        containerColor = colors.bg,
         topBar = { PokyhTopBar(title = t.chatTeam, eyebrow = if (ui.teamTyping) t.chatTyping else t.chatOpen, nav = TopBarNav.Back(onNavigateBack)) },
         bottomBar = { ComposerBar(composer, enabled = !ui.keyPending, viewModel) },
     ) { inner ->
@@ -160,7 +158,7 @@ fun MensaChatScreen(onNavigateBack: () -> Unit, viewModel: MensaChatViewModel = 
                 }
                 item("encrypted") {
                     Row(
-                        Modifier.fillMaxWidth().background(colors.cardAlt, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().background(colors.cardAlt, PokyhShapes.md).padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(PokyhIcons.locked, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
@@ -268,7 +266,7 @@ private fun Bubble(row: ChatRowItem.Message, waiting: Boolean, editing: Boolean,
                 }
                 Meta(m, s, if (m.mine) Brand.onAccent.copy(alpha = 0.8f) else colors.textTertiary)
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = colors.card) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = colors.menu) {
                 if (changeable) {
                     DropdownMenuItem(text = { Text(t.chatEdit) }, onClick = {
                         menu = false
@@ -327,13 +325,10 @@ private fun ChatMarkdownText(text: String, ink: Color, link: Color, code: Color)
                 is ChatBlock.Para -> line(block.lines)
                 is ChatBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { block.items.forEach { item("•", it) } }
                 is ChatBlock.Numbers -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { block.items.forEachIndexed { n, it -> item("${block.start + n}.", it) } }
-                is ChatBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(ink.copy(alpha = 0.45f), CircleShape))
-                    line(block.lines, Modifier.alpha(0.85f))
-                }
+                is ChatBlock.Quote -> line(block.lines, Modifier.background(code, PokyhShapes.sm).padding(horizontal = 12.dp, vertical = 8.dp))
                 is ChatBlock.Code -> Text(
                     block.text, style = PokyhType.callout.copy(fontFamily = FontFamily.Monospace), color = ink,
-                    modifier = Modifier.background(code, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 7.dp),
+                    modifier = Modifier.background(code, PokyhShapes.xs).padding(horizontal = 9.dp, vertical = 7.dp),
                 )
             }
         }
@@ -378,7 +373,7 @@ private fun FailedBanner(why: ChatFailure, onRetry: () -> Unit) {
     val s = strings()
     val colors = PokyhTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH, vertical = 6.dp).background(colors.card, RoundedCornerShape(14.dp)).padding(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH, vertical = 6.dp).background(colors.card, PokyhShapes.md).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(iconOf(why), contentDescription = null, tint = colors.dangerText, modifier = Modifier.size(20.dp))

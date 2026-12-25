@@ -9,18 +9,20 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.plattnericus.pokyh.core.util.GradeMath
-import dev.plattnericus.pokyh.core.util.toLocalDate
 import dev.plattnericus.pokyh.core.live.LessonNotice
 import dev.plattnericus.pokyh.core.live.LessonNoticeReceiver
+import dev.plattnericus.pokyh.core.util.GradeMath
+import dev.plattnericus.pokyh.core.util.toLocalDate
 import dev.plattnericus.pokyh.core.util.weighted
 import dev.plattnericus.pokyh.data.model.ApiTodo
 import dev.plattnericus.pokyh.data.model.Dish
+import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.data.model.MessagePreview
 import dev.plattnericus.pokyh.data.model.SubjectGrades
 import dev.plattnericus.pokyh.data.model.TimetableEntry
 import dev.plattnericus.pokyh.data.storage.DiskCache
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
+import dev.plattnericus.pokyh.ui.theme.SubjectHues
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
@@ -77,6 +79,7 @@ class WidgetDataBridge @Inject constructor(
                     isCancelled = it.isCancelled,
                     isExam = it.isExam,
                     longName = it.subjectLong,
+                    hue = SubjectHues.hueFor(it.subjectName),
                 )
             }
             .filter { it.endEpochMs > now }
@@ -164,14 +167,22 @@ class WidgetDataBridge @Inject constructor(
         redraw("overview") { OverviewWidget().updateAll(context) }
     }
 
-    suspend fun publishMenu(dishes: List<Dish>, owner: String) {
+    /** The days one eats at school, as Home has them: not those on which the school is closed. */
+    suspend fun publishMenu(dishes: List<Dish>, ratings: Map<String, DishRatingsData>, owner: String) {
         if (!shows(owner)) return
         val today = java.time.LocalDate.now().toString()
-        val days = dishes.groupBy { it.date.take(10) }.filterKeys { it >= today }.toSortedMap().entries.take(DAYS)
+        val days = dishes.filterNot { it.noSchool }.groupBy { it.date.take(10) }.filterKeys { it >= today }.toSortedMap().entries.take(DAYS)
             .map { (date, list) ->
-                val lead = list.firstOrNull { !it.imageUrl.isNullOrBlank() }
-                MenuDaySnapshot(date, list.map { it.name }, lead?.name, lead?.imageUrl)
+                MenuDaySnapshot(
+                    date,
+                    list.map { d ->
+                        val rating = ratings[d.id]
+                        MenuDishSnapshot(d.name, d.extras.joinToString(", "), d.imageUrl?.ifBlank { null }, rating?.average ?: 0.0, rating?.count ?: 0)
+                    },
+                )
             }
+        val before = readMenu()
+        if (before.generatedAtEpochMs > 0L && before.owner == owner && before.days == days) return
         diskCache.write(MENU_KEY, MenuSnapshot(System.currentTimeMillis(), owner, days), MenuSnapshot.serializer())
         redraw("Mensa") { MensaWidget().updateAll(context) }
         redraw("overview") { OverviewWidget().updateAll(context) }

@@ -31,7 +31,6 @@ import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import dev.plattnericus.pokyh.data.model.UserSession
-import dev.plattnericus.pokyh.data.network.Config
 import dev.plattnericus.pokyh.ui.theme.PokyhFontFamily
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.senderColor
@@ -64,35 +63,6 @@ fun InitialAvatar(
             fontWeight = FontWeight.Bold,
             fontSize = (size.value * if (ink != null) 0.34f else 0.40f).sp,
         )
-    }
-}
-
-/**
- * [InitialAvatar] as the placeholder, crossfading to the network image once loaded (Coil handles
- * the memory/disk cache and crossfade). The initial stays behind the image, so a failed or slow
- * load degrades to a legible avatar rather than to an empty circle.
- *
- * For a **WebUntis** profile picture use [UntisAvatar] instead — that image needs URL resolution
- * and session headers, which a plain URL load can't supply.
- */
-@Composable
-fun PokyhAvatar(
-    url: String?,
-    name: String,
-    modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    color: Color = senderColor(name),
-) {
-    Box(modifier = modifier.size(size).clip(PokyhShapes.pill)) {
-        InitialAvatar(name = name, size = size, color = color)
-        if (!url.isNullOrBlank()) {
-            AsyncImage(
-                model = url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size).clip(PokyhShapes.pill),
-            )
-        }
     }
 }
 

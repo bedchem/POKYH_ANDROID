@@ -2,14 +2,22 @@
 
 package dev.plattnericus.pokyh.ui.mensa
 
-import dev.plattnericus.pokyh.ui.theme.PressCard
+import dev.plattnericus.pokyh.ui.components.PokyhFittedText
+import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
+import dev.plattnericus.pokyh.ui.pixel.holidaySprite
+import dev.plattnericus.pokyh.ui.theme.cardSurface
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import dev.plattnericus.pokyh.ui.components.PokyhTabHeader
+import dev.plattnericus.pokyh.ui.components.headerScroll
 import dev.plattnericus.pokyh.ui.theme.pressable
 import dev.plattnericus.pokyh.ui.components.LoadingFade
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -26,12 +34,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,45 +46,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.SubcomposeAsyncImage
 import dev.plattnericus.pokyh.core.images.DishImages
 import dev.plattnericus.pokyh.data.model.Dish
 import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.ui.components.EmptyStateView
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
-import dev.plattnericus.pokyh.ui.components.MediaCardSkeleton
 import dev.plattnericus.pokyh.ui.components.MiniStarsSlot
-import dev.plattnericus.pokyh.ui.components.PokyhBleedCard
-import dev.plattnericus.pokyh.ui.components.PokyhSectionHeader
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
-import dev.plattnericus.pokyh.ui.components.PokyhTopBar
-import dev.plattnericus.pokyh.ui.components.TabRootActions
-import dev.plattnericus.pokyh.ui.components.TagChip
-import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
-import dev.plattnericus.pokyh.ui.profile.CurrentUserAvatar
-import dev.plattnericus.pokyh.ui.profile.rememberUnreadMessageCount
-import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
-import dev.plattnericus.pokyh.ui.theme.subjectColor
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.util.todayLocalDate
 import dev.plattnericus.pokyh.ui.components.PokyhCard
-import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
-import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -108,25 +95,11 @@ fun MensaScreen(
     // and the TTL cache absorbs the rest.
     LaunchedEffect(Unit) { viewModel.onAppear() }
 
-    Scaffold(
+    val listState = rememberLazyListState()
+    PokyhPage(
         modifier = Modifier.wideContent(),
-        containerColor = PokyhTheme.colors.bg,
         topBar = {
-            // Only the web's top bar stays; "Mensa" and its lead scroll with the plan (MensaIntro).
-            PokyhTopBar(
-                fillActions = true,
-                title = null,
-                nav = TopBarNav.None,
-                actions = {
-                    TabRootActions(
-                        avatarContent = { CurrentUserAvatar() },
-                        unreadMessages = rememberUnreadMessageCount(),
-                        onMessages = { onNavigate(PokyhDestinations.MESSAGES) },
-                        onProfile = { onNavigate(PokyhDestinations.PROFILE) },
-                        onNavigate = onNavigate,
-                    )
-                },
-            )
+            PokyhTabHeader(title = strings().nav.mensa, onNavigate = onNavigate, scrolled = headerScroll(listState))
         },
     ) { innerPadding ->
         PokyhPullRefresh(refreshing, viewModel::pull, Modifier.padding(innerPadding)) {
@@ -156,6 +129,7 @@ fun MensaScreen(
                     ratingsLoading = ui.ratingsLoading,
                     ratingsUnavailable = ui.ratingsUnavailable,
                     onDishClick = onDishClick,
+                    listState = listState,
                 )
             }
         }
@@ -173,8 +147,8 @@ private fun weekIndex(d: kotlinx.datetime.LocalDate): Long =
 
 /**
  * The web's Mensa: the next dish served as pixel art between fork and knife, what it is and how
- * the school rated it; the day's other dishes as chips on small plates; then the whole plan by
- * week, each dish with its small photo. Every dish opens its own page.
+ * the school rated it; then the whole plan by week, each dish with its small photo, the day's others
+ * among them. Every dish opens its own page.
  */
 @Composable
 private fun MensaPlan(
@@ -184,6 +158,7 @@ private fun MensaPlan(
     ratingsLoading: Boolean,
     ratingsUnavailable: Boolean,
     onDishClick: (String) -> Unit,
+    listState: LazyListState,
 ) {
     val t = strings().mensa
     val colors = PokyhTheme.colors
@@ -197,20 +172,14 @@ private fun MensaPlan(
     // A phone's card is narrow: the short date keeps the day-off pill beside it (the web's sm breakpoint).
     val shortDates = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 640
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = 96.dp),
     ) {
         item(key = "intro") { MensaIntro(Modifier.fadeIn()) }
         // The break the menu is in, above it all: which one and until when (the web's `breakNow`).
         MensaSchedule.breakOn(breaks, today)?.let { b ->
-            item(key = "breakNow") {
-                Text(
-                    t.breakNow(MensaSchedule.breakName(b), MensaSchedule.breakDate(b.end)),
-                    style = PokyhType.headline.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(bottom = 32.dp).fadeIn(),
-                )
-            }
+            item(key = "breakNow") { BreakCard(b, Modifier.padding(bottom = 32.dp).fadeIn()) }
         }
         item(key = "served") {
             // The next dish, served (MensaClient.tsx): the photo, then 32dp to the text column.
@@ -247,29 +216,6 @@ private fun MensaPlan(
                         CommentCount(served.commentCount)
                     }
                     KeyButton(text = t.rateAndComment, onClick = { onDishClick(served.id) }, modifier = Modifier.padding(top = 8.dp))
-                    val others = next.dishes.filter { it != served }
-                    if (others.isNotEmpty()) {
-                        androidx.compose.foundation.layout.FlowRow(
-                            modifier = Modifier.padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            others.forEach { d ->
-                                Row(
-                                    modifier = Modifier
-                                        .clip(PokyhShapes.pill)
-                                        .background(colors.card)
-                                        .clickable { onDishClick(d.id) }
-                                        .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    DishPhoto(d.imageUrl, Modifier.width(36.dp))
-                                    Text(d.name, style = PokyhType.subheadline.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -278,7 +224,7 @@ private fun MensaPlan(
                 t.allDays,
                 style = PokyhType.largeTitle.copy(fontSize = 30.sp, lineHeight = 31.sp, letterSpacing = (-0.045).em),
                 color = colors.textPrimary,
-                modifier = Modifier.padding(top = 96.dp),
+                modifier = Modifier.padding(top = 48.dp),
             )
         }
         weeks.forEachIndexed { i, (w, days) ->
@@ -301,7 +247,7 @@ private fun MensaPlan(
                     thisWeek + 1 -> t.nextWeek
                     else -> t.fromDate(c.dayMonth(first.day, first.month.number))
                 }
-                Text(title, style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, modifier = Modifier.padding(top = 40.dp, bottom = 16.dp))
+                Text(title, style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, modifier = Modifier.padding(top = if (i == 0) 12.dp else 40.dp, bottom = 16.dp))
             }
             days.forEach { day ->
                 day.dishes.forEach { dish ->
@@ -334,14 +280,14 @@ private fun PlanRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = PokyhTheme.colors
-    val shape = dev.plattnericus.pokyh.ui.theme.SmoothCornerShape(40.dp)
+    val shape = PokyhShapes.xl
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     // The web's plan row: a `.card` (surface, 24dp corners), 16dp in, the plate 84dp, 16dp to the
     // day, the name at 17 bold with what comes with it, and under a line the rating and comments.
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .pressable(interaction, PressCard)
+            .pressable(interaction)
             .clip(shape)
             .background(colors.card)
             .pressHighlight(interaction, shape)
@@ -390,19 +336,33 @@ private fun PlanRow(
     }
 }
 
-/** The web's page intro (components/site/PageIntro.tsx, in the app frame): "Mensa" at 42 and the lead. */
+/** What the page is for, under its title in the header. */
+/** The break as one sees it from afar: its name, until when, and the season's picture. */
+@Composable
+private fun BreakCard(b: dev.plattnericus.pokyh.data.model.MenuBreak, modifier: Modifier = Modifier) {
+    val tone = PokyhDecorative.periwinkle(PokyhTheme.colors.isDark)
+    val month = b.start.drop(5).take(2).toIntOrNull()?.takeIf { it in 1..12 } ?: todayLocalDate().month.number
+    Row(
+        modifier.fillMaxWidth().cardSurface(shape = PokyhShapes.xxl, color = tone.fill).padding(PokyhSpacing.card),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
+            PokyhFittedText(MensaSchedule.breakName(b), style = PokyhType.title1, color = tone.ink, maxLines = 2)
+            Text(strings().mensa.breakUntil(MensaSchedule.breakDate(b.end)), style = PokyhType.headline, color = tone.ink.copy(alpha = 0.82f))
+        }
+        PixelSpriteArt(holidaySprite(month), width = 116.dp)
+    }
+}
+
 @Composable
 private fun MensaIntro(modifier: Modifier = Modifier) {
-    val colors = PokyhTheme.colors
-    Column(modifier.padding(top = 16.dp, bottom = 56.dp)) {
-        Text(
-            strings().nav.mensa,
-            style = PokyhType.display.copy(fontSize = 42.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.05).em),
-            color = colors.textPrimary,
-        )
-        Spacer(Modifier.height(28.dp))
-        Text(strings().mensa.pageLead, style = PokyhType.body.copy(fontSize = 18.sp, lineHeight = 29.sp), color = colors.textSecondary)
-    }
+    Text(
+        strings().mensa.pageLead,
+        style = PokyhType.body.copy(fontSize = 17.sp, lineHeight = 26.sp),
+        color = PokyhTheme.colors.textSecondary,
+        modifier = modifier.padding(top = 4.dp, bottom = 28.dp),
+    )
 }
 
 /**
@@ -414,11 +374,12 @@ internal fun KeyButton(text: String, onClick: () -> Unit, modifier: Modifier = M
     val dark = PokyhTheme.colors.isDark
     val bg = if (dark) Color(0xFF4D45AD) else Color(0xFF1C1A17)
     val fg = if (dark) Color.White else Color(0xFFF5F2ED)
-    val shape = dev.plattnericus.pokyh.ui.theme.SmoothCornerShape(28.dp)
+    val shape = PokyhShapes.pill
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = 56.dp)
+            .pressable(interaction)
             .clip(shape)
             .background(bg)
             .pressHighlight(interaction, shape)
@@ -487,101 +448,5 @@ private fun MensaLoading() {
 
 // ── Gericht-Karte (Liste, schreibgeschützte Sterne) ─────────────────────────
 
-/**
- * One dish.
- *
- * The rating line is a [MiniStarsSlot] rather than a conditional [MiniStars]: it holds its
- * height whether the stars are loading, present or absent, so a list of cards doesn't shuffle as
- * the ratings arrive a moment after the dishes.
- */
-@Composable
-private fun DishCard(
-    dish: Dish,
-    ratings: DishRatingsData?,
-    ratingsLoading: Boolean,
-    ratingsUnavailable: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = PokyhTheme.colors
-    PokyhBleedCard(onClick = onClick) {
-        DishImage(dish = dish, height = 150.dp)
-        Column(
-            modifier = Modifier.padding(PokyhSpacing.card),
-            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                val price = dish.price
-                if (price != null && price > 0) {
-                    Text("${dev.plattnericus.pokyh.core.util.Fmt.fixed(price)} €", style = PokyhType.caption, color = colors.textSecondary)
-                }
-            }
-            Text(dish.name, style = PokyhType.title3, color = colors.textPrimary, modifier = Modifier.fillMaxWidth())
-            if (dish.extras.isNotEmpty()) {
-                Text(
-                    text = dish.extras.joinToString(", "),
-                    style = PokyhType.footnote,
-                    color = colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            MiniStarsSlot(
-                loading = ratingsLoading && ratings == null,
-                average = ratings?.average ?: 0.0,
-                count = ratings?.count ?: 0,
-                unknown = ratingsUnavailable && ratings == null,
-            )
-        }
-    }
-}
-
 // ── Bild (geteilt mit DishDetailScreen) ─────────────────────────────────────
 
-/**
- * A fixed-size band the image fills regardless of its native aspect ratio (crop + clip), with a
- * name-hashed gradient placeholder while loading, on error, or when the dish simply has
- * no image. The placeholder carries the app's own [PokyhIcons.dish] glyph rather than an
- * illustration, so a missing photo still looks like part of the product.
- */
-@Composable
-fun DishImage(dish: Dish, height: Dp, modifier: Modifier = Modifier) {
-    val url = dish.imageUrl
-    Box(modifier = modifier.fillMaxWidth().height(height)) {
-        if (!url.isNullOrBlank()) {
-            SubcomposeAsyncImage(
-                model = url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = { DishImagePlaceholder(dish, Modifier.fillMaxSize()) },
-                error = { DishImagePlaceholder(dish, Modifier.fillMaxSize()) },
-            )
-        } else {
-            DishImagePlaceholder(dish, Modifier.fillMaxSize())
-        }
-    }
-}
-
-@Composable
-private fun DishImagePlaceholder(dish: Dish, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.background(
-            Brush.linearGradient(
-                listOf(
-                    subjectColor(dish.name).copy(alpha = 0.34f),
-                    subjectColor(dish.name).copy(alpha = 0.20f),
-                ),
-            ),
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = PokyhIcons.dish,
-            contentDescription = null,
-            tint = PokyhTheme.colors.card.copy(alpha = 0.85f),
-            modifier = Modifier.size(44.dp),
-        )
-    }
-}

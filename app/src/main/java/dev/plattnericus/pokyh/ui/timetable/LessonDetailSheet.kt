@@ -110,8 +110,8 @@ fun LessonDetailSheet(
         onDismissRequest = ::dismiss,
         modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.card,
-        shape = PokyhShapes.topXxl,
+        containerColor = PokyhTheme.colors.surface,
+        shape = PokyhShapes.sheet,
         dragHandle = { SheetHandle() },
     ) {
         LessonDetailContent(

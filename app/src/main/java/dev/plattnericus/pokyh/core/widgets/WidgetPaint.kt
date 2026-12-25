@@ -5,20 +5,17 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.compose.ui.graphics.asAndroidPath
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.toPath
@@ -81,11 +78,14 @@ internal object WidgetPaint {
 
     fun widthOf(context: Context, text: String, size: Float, weight: Int): Float = ceil(paint(context, size, weight).measureText(text)) + 2
 
-    fun fitting(context: Context, text: String, sizes: List<Float>, weight: Int, width: Int, lines: Int): Float = sizes.firstOrNull { size ->
+    /** How high one line of [size] is. */
+    fun highOf(context: Context, size: Float): Int = paint(context, size, 500).fontMetricsInt.let { it.descent - it.ascent }
+
+    fun fitting(context: Context, text: String, sizes: List<Float>, weight: Int, width: Int, lines: Int, high: Int): Float? = sizes.firstOrNull { size ->
         val paint = paint(context, size, weight)
         text.split(' ', '-').all { paint.measureText(it) <= width } &&
-            layout(text, paint, width, 20).lineCount <= lines
-    } ?: sizes.last()
+            layout(text, paint, width, 20).let { it.lineCount <= lines && it.height <= high }
+    }
 
     fun hasEmoji(text: String): Boolean {
         var i = 0
@@ -152,42 +152,13 @@ internal object WidgetPaint {
         ArtStyle.Pixel -> stateScene(sprite).toBitmap(width, dark)
     }
 
-    // ── Figures ─────────────────────────────────────────────────────────────
-
-    /** A ring from the top round to [part] of it. */
-    fun ring(px: Int, line: Float, part: Float): Bitmap {
-        val picture = Bitmap.createBitmap(max(1, px), max(1, px), Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = line; strokeCap = Paint.Cap.ROUND }
-        val inset = line / 2f + 0.5f
-        val box = RectF(inset, inset, px - inset, px - inset)
-        Canvas(picture).drawArc(box, -90f, 360f * part.coerceIn(0f, 1f), false, paint)
-        return picture
-    }
-
-    /** A bar per mark, oldest first, each in its own colour; [height] 0 to 1. */
-    fun bars(width: Int, height: Int, values: List<Pair<Float, androidx.compose.ui.graphics.Color>>): Bitmap {
-        val picture = Bitmap.createBitmap(max(1, width), max(1, height), Bitmap.Config.ARGB_8888)
-        if (values.isEmpty()) return picture
-        val canvas = Canvas(picture)
-        val step = width / values.size.toFloat()
-        val bar = min(step * 0.62f, height * 0.5f)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        values.forEachIndexed { i, (part, color) ->
-            val tall = max(bar, height * part.coerceIn(0f, 1f))
-            val left = step * i + (step - bar) / 2
-            paint.color = color.toArgb()
-            canvas.drawRoundRect(left, height - tall, left + bar, height.toFloat(), bar / 2.4f, bar / 2.4f, paint)
-        }
-        return picture
-    }
-
     // ── Photos ──────────────────────────────────────────────────────────────
 
     /**
-     * The photo in [file], cut to [width] × [height] with [radii] as its corners (all four, or only
-     * where it meets the tile's inside); [shaded] darkens its lower part for white words on it.
+     * The photo in [file], cut to [width] × [height] with corners of [radius]; [words] says how much of
+     * it, from below, white words lie on: that much gets dark.
      */
-    fun photo(file: File, width: Int, height: Int, radii: FloatArray, shaded: Boolean): Bitmap? {
+    fun photo(file: File, width: Int, height: Int, radius: Float): Bitmap? {
         if (width <= 0 || height <= 0) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
@@ -203,14 +174,9 @@ internal object WidgetPaint {
         val canvas = Canvas(picture)
         val all = RectF(0f, 0f, width.toFloat(), height.toFloat())
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawPath(Path().apply { addRoundRect(all, radii, Path.Direction.CW) }, paint)
+        canvas.drawPath(Path().apply { addRoundRect(all, radius, radius, Path.Direction.CW) }, paint)
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         canvas.drawBitmap(source, from, all, paint)
-        if (shaded) {
-            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
-            paint.shader = LinearGradient(0f, height * 0.25f, 0f, height.toFloat(), intArrayOf(0x00000000, 0x66000000, 0xD9000000.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-            canvas.drawRect(all, paint)
-        }
         source.recycle()
         return picture
     }

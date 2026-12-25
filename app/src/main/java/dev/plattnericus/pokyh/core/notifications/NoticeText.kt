@@ -5,7 +5,6 @@ import dev.plattnericus.pokyh.core.i18n.NotifyStrings
 import dev.plattnericus.pokyh.core.util.Fmt
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * What a notification says. The title is who or what it is about, the way a chat app names the

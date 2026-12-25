@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.push
 
+import dev.plattnericus.pokyh.data.network.SharedAnswers
 import dev.plattnericus.pokyh.core.checks.AccountChecks
 import dev.plattnericus.pokyh.core.consent.Consents
 import dev.plattnericus.pokyh.core.diagnostics.CrashLog
@@ -31,6 +32,8 @@ class PushInbox @Inject constructor(
 
     /** [name]: the account in lower case, as it was signed up (PushRegistrar). */
     fun received(content: ByteArray, name: String) {
+        // It says that something changed: what was read a moment ago no longer counts.
+        SharedAnswers.forget()
         scope.launch {
             val news = runCatching { json.decodeFromString<PushPayload>(content.decodeToString()) }.getOrNull()?.let(PushNews::of) ?: return@launch
             // Signed out or withdrawn meanwhile: nothing is shown, and the address goes.

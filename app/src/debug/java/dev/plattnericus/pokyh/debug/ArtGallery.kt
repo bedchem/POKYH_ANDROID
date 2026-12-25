@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.debug
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import dev.plattnericus.pokyh.ui.stage.rememberStage
+import dev.plattnericus.pokyh.ui.stage.StageScaffold
+import dev.plattnericus.pokyh.ui.stage.Seat
+import dev.plattnericus.pokyh.ui.clean.Moods as M
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,19 +41,13 @@ import dev.plattnericus.pokyh.ui.pixel.MascotMotion
 import dev.plattnericus.pokyh.ui.components.PixelIcon
 import dev.plattnericus.pokyh.ui.pixel.PixelIconName
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
-import dev.plattnericus.pokyh.ui.login.IntroScene
-import dev.plattnericus.pokyh.ui.login.LoginMascotBadge
-import dev.plattnericus.pokyh.ui.login.LoginMascotState
-import dev.plattnericus.pokyh.ui.login.MascotEvent
-import dev.plattnericus.pokyh.ui.login.MascotEventKind
-import dev.plattnericus.pokyh.ui.login.MascotFocus
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
 import dev.plattnericus.pokyh.ui.settings.ArtChooser
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 
 /**
  * Every drawing of the app in one art style, to compare it with the website's `/de/dev-art`:
- * `--es art scenes|mascot|centered|figure` (or a part of the [RecapGallery]) with `--es style pixel|clean` (and `--ez dark true`).
+ * `--es art scenes|mascot|figure` (or a part of the [RecapGallery]) with `--es style pixel|clean` (and `--ez dark true`).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,7 +71,7 @@ internal fun ArtGallery(part: String, style: ArtStyle, onStyle: (ArtStyle) -> Un
                 }
                 ArtChooser(shown = style, default = ArtStyle.Clean, onSelect = onStyle)
             }
-            "mascot", "centered" -> Mascots(centered = part == "centered")
+            "mascot" -> Moods()
             "figure" -> Figures()
             else -> RecapGallery(part)
         }
@@ -98,30 +98,26 @@ private fun Figures() {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Every mood of the mascot on the stage, tapped through one after the other. */
 @Composable
-private fun Mascots(centered: Boolean) {
-    val looks = buildList {
-        add("idle" to LoginMascotState())
-        add("name" to LoginMascotState(focus = MascotFocus.User, username = "Emma", keys = 1))
-        add("password" to LoginMascotState(focus = MascotFocus.Password))
-        add("peek" to LoginMascotState(focus = MascotFocus.Password, showPassword = true))
-        add("loading" to LoginMascotState(loading = true))
-        add("back" to LoginMascotState(welcomeBack = true))
-        IntroScene.entries.forEach { add(it.name to LoginMascotState(scene = it)) }
+private fun Moods() {
+    val stage = rememberStage()
+    val all = remember {
+        listOf(
+            "calm" to M.calm, "wave" to M.wave, "flip" to M.flip, "thumbsUp" to M.thumbsUp, 
+            "search" to M.search, "scan" to M.scan, "found" to M.found, "nothingFound" to M.nothingFound, "coverEyes" to M.coverEyes, "peek" to M.peek,
+            "startled" to M.startled, "ohNo" to M.ohNo, "angry" to M.angry, "lookLeft" to M.lookLeft, "lookRight" to M.lookRight, "reading" to M.reading, "working" to M.working,
+        )
     }
-    // Tapping one plays its events in turn.
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
-        looks.forEach { (name, state) ->
-            var n by remember { mutableIntStateOf(0) }
-            var event by remember { mutableStateOf<MascotEvent?>(null) }
-            Column(Modifier.width(180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                LoginMascotBadge(state.copy(event = event), centered = centered, onTap = {
-                    event = MascotEvent(MascotEventKind.entries[n % MascotEventKind.entries.size], (n + 1).toLong())
-                    n++
-                })
-                Text(name, fontSize = 10.sp, color = PokyhTheme.colors.textTertiary)
-            }
+    var n by remember { mutableIntStateOf(0) }
+    LaunchedEffect(n) {
+        stage.sit(Seat.Edge)
+        stage.begin()
+        stage.feel(all[n % all.size].second, again = true)
+    }
+    Box(Modifier.fillMaxWidth().height(620.dp)) {
+        StageScaffold(stage, full = false, away = false) {
+            Text(all[n % all.size].first, fontSize = 22.sp, color = PokyhTheme.colors.textPrimary, modifier = Modifier.fillMaxWidth().clickable { n++ }.padding(40.dp))
         }
     }
 }

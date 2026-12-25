@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -23,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,7 +48,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import java.util.Locale
 import kotlin.math.ceil
@@ -88,9 +87,7 @@ fun AbsenceCalculatorScreen(
     val stats = if (absentHours != null && yearHours != null && limit != null) absenceStats(absentHours, yearHours, minOf(limit, 100.0)) else null
     val tooMany = absentHours != null && yearHours != null && yearHours > 0 && absentHours > yearHours
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = { PokyhTopBar(title = t.calc, nav = TopBarNav.Back(onNavigateBack)) },
     ) { innerPadding ->
         Column(

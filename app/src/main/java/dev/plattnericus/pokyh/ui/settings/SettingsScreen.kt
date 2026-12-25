@@ -2,6 +2,19 @@
 
 package dev.plattnericus.pokyh.ui.settings
 
+import androidx.compose.runtime.rememberUpdatedState
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
+import dev.plattnericus.pokyh.core.art.Season
+import dev.plattnericus.pokyh.ui.theme.readableContent
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import dev.plattnericus.pokyh.ui.theme.pressable
+import dev.plattnericus.pokyh.ui.components.SettingsCard
+import dev.plattnericus.pokyh.ui.components.PokyhCard
+import dev.plattnericus.pokyh.ui.components.PlaceRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,11 +44,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,17 +88,13 @@ import dev.plattnericus.pokyh.ui.components.DonePill
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.SecurityRow
-import dev.plattnericus.pokyh.ui.components.SettingsEntry
 import dev.plattnericus.pokyh.ui.components.SettingsItem
 import dev.plattnericus.pokyh.ui.components.SettingsLinkItem
-import dev.plattnericus.pokyh.ui.components.SettingsPageHeader
-import dev.plattnericus.pokyh.ui.components.SettingsRule
 import dev.plattnericus.pokyh.ui.components.SettingsType
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.WebButton
 import dev.plattnericus.pokyh.ui.components.WebButtonVariant
-import dev.plattnericus.pokyh.ui.components.WebSegmented
 import dev.plattnericus.pokyh.ui.components.WebSwitch
 import dev.plattnericus.pokyh.ui.login.LoginViewModel
 import dev.plattnericus.pokyh.ui.login.PasswordResetSheet
@@ -95,7 +102,6 @@ import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.ui.pixel.PixelIconName
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
 import dev.plattnericus.pokyh.ui.profile.ChangePasswordSheet
-import dev.plattnericus.pokyh.data.model.BackendStatus
 import dev.plattnericus.pokyh.ui.profile.PokyhDialog
 import dev.plattnericus.pokyh.ui.profile.ProfileViewModel
 import dev.plattnericus.pokyh.ui.theme.Brand
@@ -106,12 +112,10 @@ import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 import dev.plattnericus.pokyh.ui.theme.rememberTapSpot
 import dev.plattnericus.pokyh.ui.theme.tapSpot
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val SOURCE_URL = "https://github.com/bedchem/POKYH_ANDROID"
@@ -120,13 +124,12 @@ private const val SOURCE_URL = "https://github.com/bedchem/POKYH_ANDROID"
 private const val SUPPORT_URL = "https://buymeacoffee.com/plattnericus"
 
 /** The settings' topics, in the order the overview lists them. */
-enum class SettingsPage { Appearance, Notifications, Account, Privacy, Storage, About }
+enum class SettingsPage { Appearance, Language, Notifications, Account, Privacy, Storage, About }
 
 /**
  * Einstellungen: one entry per topic with its icon and how it is set right now, so most questions
  * are answered without opening anything; behind each its own page ([SettingsPageScreen]). Then
- * supporting POKYH and signing out. The look is the web's settings: type on the canvas, thin
- * rules, no boxes.
+ * signing out and supporting POKYH.
  */
 @Composable
 fun SettingsScreen(
@@ -149,56 +152,50 @@ fun SettingsScreen(
         viewModel.refreshCacheSize()
         onPauseOrDispose { }
     }
-    val look = listOfNotNull(
+    val look = listOf(
         when (themeMode) {
             PokyhThemeMode.System -> t.system
             PokyhThemeMode.Light -> t.light
             PokyhThemeMode.Dark -> t.dark
         },
         if (art.shown == ArtStyle.Pixel) t.artPixel else t.artClean,
-        languageChoice?.nativeName,
     ).joinToString(" · ")
+    val listState = rememberLazyListState()
     fun go(page: SettingsPage) = onNavigate(PokyhDestinations.settingsPage(page))
 
-    Scaffold(
+    PokyhPage(
         modifier = Modifier.fillMaxSize(),
-        containerColor = PokyhTheme.colors.bg,
-        topBar = { PokyhTopBar(title = null, nav = TopBarNav.Back(onNavigateBack)) },
+        topBar = { PokyhTopBar(title = t.title, nav = TopBarNav.Back(onNavigateBack)) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().appBackground().padding(padding),
-            contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = 80.dp),
+            state = listState,
+            modifier = Modifier.fillMaxSize().readableContent().padding(padding),
+            contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
+            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
         ) {
-            item(key = "header") { SettingsPageHeader(t.title, null, Modifier.fadeIn()) }
             item(key = "topics") {
-                Column(Modifier.fadeIn(20)) {
-                    SettingsEntry(PokyhIcons.appearance, PokyhDecorative.periwinkle(dark), t.appearance, look) { go(SettingsPage.Appearance) }
-                    SettingsEntry(PokyhIcons.notifications, PokyhDecorative.butter(dark), t.notifications, if (notices) ta.pushOn else ta.stateOff) { go(SettingsPage.Notifications) }
-                    if (session != null) SettingsEntry(PokyhIcons.shield, PokyhDecorative.sage(dark), t.accountSecurity, ta.accountEntry) { go(SettingsPage.Account) }
-                    if (session?.apiToken != null) SettingsEntry(PokyhIcons.privacy, PokyhDecorative.blush(dark), t.privacySection, ta.privacyEntry) { go(SettingsPage.Privacy) }
-                    SettingsEntry(PokyhIcons.clearCache, PokyhDecorative.periwinkle(dark), t.storage, cacheSize?.let(::formatBytes)) { go(SettingsPage.Storage) }
-                    SettingsEntry(PokyhIcons.info, PokyhDecorative.sage(dark), t.about, "${t.version} ${BuildConfig.VERSION_NAME}") { go(SettingsPage.About) }
-                    if (session != null) {
-                        Spacer(Modifier.height(14.dp))
-                        LogoutItem(onLogout = { viewModel.logoutCurrentAccount(onDone = onNavigateBack) }, withIcon = true)
-                    }
+                PokyhCard(Modifier.fadeIn(20), padding = PokyhSpacing.sm) {
+                    PlaceRow(PokyhIcons.appearance, t.appearance, look) { go(SettingsPage.Appearance) }
+                    PlaceRow(PokyhIcons.language, t.language, languageChoice?.nativeName ?: t.system) { go(SettingsPage.Language) }
+                    PlaceRow(PokyhIcons.notifications, t.notifications, if (notices) ta.pushOn else ta.stateOff) { go(SettingsPage.Notifications) }
+                    if (session != null) PlaceRow(PokyhIcons.shield, t.accountSecurity, ta.accountEntry) { go(SettingsPage.Account) }
+                    if (session?.apiToken != null) PlaceRow(PokyhIcons.privacy, t.privacySection, ta.privacyEntry) { go(SettingsPage.Privacy) }
+                    PlaceRow(PokyhIcons.clearCache, t.storage, cacheSize?.let(::formatBytes)) { go(SettingsPage.Storage) }
+                    PlaceRow(PokyhIcons.info, t.about, "${t.version} ${BuildConfig.VERSION_NAME}") { go(SettingsPage.About) }
                 }
             }
             item(key = "support") {
                 SupportBanner(
                     onOpen = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL))) } },
-                    modifier = Modifier.padding(top = 32.dp).fadeIn(40),
+                    modifier = Modifier.fadeIn(60),
                 )
-            }
-            item(key = "footer") {
-                Text(t.footer, style = PokyhType.caption2, color = PokyhTheme.colors.textTertiary, modifier = Modifier.fillMaxWidth().padding(top = 32.dp).fadeIn(60))
             }
         }
     }
 }
 
 /**
- * One topic of the settings, as the web's groups: its name, then its rows under thin rules.
+ * One topic of the settings: its rows on a card.
  *
  * Beyond the web: signing in on a computer by scanning its code, the update check, contacting
  * support and wiping everything off the phone — what only the app does.
@@ -217,36 +214,38 @@ fun SettingsPageScreen(
     val t = strings().settings
     val context = LocalContext.current
     val session by viewModel.session.collectAsStateWithLifecycle()
+    val scroll = rememberScrollState()
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
-    Scaffold(
+    PokyhPage(
         modifier = Modifier.fillMaxSize(),
-        containerColor = PokyhTheme.colors.bg,
-        topBar = { PokyhTopBar(title = null, nav = TopBarNav.Back(onNavigateBack)) },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .appBackground()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = 80.dp),
-        ) {
-            SettingsPageHeader(
-                when (page) {
+        topBar = {
+            PokyhTopBar(
+                title = when (page) {
                     SettingsPage.Appearance -> t.appearance
+                    SettingsPage.Language -> t.language
                     SettingsPage.Notifications -> t.notifications
                     SettingsPage.Account -> t.accountSecurity
                     SettingsPage.Privacy -> t.privacySection
                     SettingsPage.Storage -> t.storage
                     SettingsPage.About -> t.about
                 },
-                null,
-                Modifier.fadeIn(),
+                nav = TopBarNav.Back(onNavigateBack),
             )
-            Column(Modifier.fillMaxWidth().fadeIn(20)) {
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .readableContent()
+                .padding(padding)
+                .verticalScroll(scroll)
+                .padding(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
+        ) {
+            SettingsCard(Modifier.fadeIn(20)) {
                 when (page) {
                     SettingsPage.Appearance -> AppearanceItems(viewModel)
+                    SettingsPage.Language -> LanguageItems()
                     SettingsPage.Notifications -> {
                         // First: whoever said no after the sign-in turns the notifications on here.
                         BackgroundCheckItems()
@@ -254,7 +253,7 @@ fun SettingsPageScreen(
                         NotificationKindItems()
                         LessonNoticeItem()
                     }
-                    SettingsPage.Account -> if (session != null) AccountItems(viewModel, onNavigate, onDeleted = onNavigateBack)
+                    SettingsPage.Account -> if (session != null) AccountItems(viewModel, onNavigate)
                     SettingsPage.Privacy -> if (session?.apiToken != null) PrivacyItems(viewModel.appState, onPolicy = { open(Config.Site.privacy) })
                     SettingsPage.Storage -> StorageItems(viewModel)
                     SettingsPage.About -> AboutItems(viewModel)
@@ -268,13 +267,10 @@ fun SettingsPageScreen(
 private fun AppearanceItems(viewModel: ProfileViewModel) {
     val t = strings().settings
     val ta = strings().account
-    val context = LocalContext.current
     val session by viewModel.session.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val art by viewModel.art.collectAsStateWithLifecycle()
-    val languageChoice by I18n.choice.collectAsStateWithLifecycle()
-    SettingsRule()
-    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.card, vertical = 14.dp)) {
         Text(t.theme, style = SettingsType.rowTitle, color = PokyhTheme.colors.textPrimary)
         Spacer(Modifier.height(4.dp))
         Text(ta.themeHint, style = SettingsType.rowHint, color = PokyhTheme.colors.textSecondary)
@@ -286,25 +282,56 @@ private fun AppearanceItems(viewModel: ProfileViewModel) {
         SettingsItem(title = t.art, hint = if (art.unsaved) t.artUnsaved else t.artHint) {
             ArtChooser(shown = art.shown, default = art.default, onSelect = viewModel::chooseArtStyle, modifier = Modifier.widthIn(max = 340.dp))
         }
+        // Only while there is something to switch off.
+        if (art.memory.season == Season.Christmas) {
+            val failed by viewModel.seasonFailed.collectAsStateWithLifecycle()
+            SettingsItem(title = t.season, hint = t.seasonHint, inline = true, alert = t.seasonFailed.takeIf { failed }) {
+                WebSwitch(checked = art.festive, onCheckedChange = viewModel::showSeason)
+            }
+        }
     }
-    // The phone's language by default; a choice here overrides it.
-    SettingsItem(title = t.language, hint = t.languageHint) {
-        WebSegmented(
-            value = languageChoice,
-            options = listOf<Lang?>(null).plus(Lang.entries).map { it to (it?.nativeName ?: t.system) },
-            onChange = { I18n.choose(context, it) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+}
+
+/** The languages, one under the other: the phone's own first, the one in force ticked. */
+@Composable
+private fun LanguageItems() {
+    val t = strings().settings
+    val context = LocalContext.current
+    val colors = PokyhTheme.colors
+    val haptics = rememberHaptics()
+    val choice by I18n.choice.collectAsStateWithLifecycle()
+    Column(Modifier.selectableGroup()) {
+        (listOf<Lang?>(null) + Lang.entries).forEach { lang ->
+            val on = lang == choice
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = on, role = Role.RadioButton) {
+                        if (!on) {
+                            haptics.picked()
+                            I18n.choose(context, lang)
+                        }
+                    }
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = PokyhSpacing.card),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(lang?.nativeName ?: t.system, style = SettingsType.rowTitle, color = if (on) colors.accentText else colors.textPrimary)
+                    if (lang == null) Text(t.languageHint, style = SettingsType.rowHint, color = colors.textSecondary)
+                }
+                if (on) Icon(PokyhIcons.recapCheck, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 
 @Composable
-private fun AccountItems(viewModel: ProfileViewModel, onNavigate: (String) -> Unit, onDeleted: () -> Unit) {
+private fun AccountItems(viewModel: ProfileViewModel, onNavigate: (String) -> Unit) {
     val t = strings().settings
     val ta = strings().account
     val context = LocalContext.current
     val session by viewModel.session.collectAsStateWithLifecycle()
-    val backendStatus by viewModel.backendStatus.collectAsStateWithLifecycle()
     var changingPassword by remember { mutableStateOf(false) }
     var resettingPassword by remember { mutableStateOf(false) }
     val untis = session?.hasUntis == true
@@ -351,12 +378,7 @@ private fun AccountItems(viewModel: ProfileViewModel, onNavigate: (String) -> Un
     }
     // Warnings, mutes and bans of the last 180 days (ui/moderation).
     if (session?.apiToken != null) {
-        dev.plattnericus.pokyh.ui.components.SettingsRule()
-        dev.plattnericus.pokyh.ui.moderation.ModerationHistory(Modifier.padding(vertical = 20.dp))
-    }
-    // A teacher has no POKYH account, so there is nothing to delete on the server.
-    if (session?.apiToken != null && backendStatus !is BackendStatus.NotStudent) {
-        DeleteAccountItem(viewModel.appState, onDeleted = onDeleted, onOpenWebsite = { open(Config.Site.url) })
+        dev.plattnericus.pokyh.ui.moderation.ModerationHistory(Modifier.padding(horizontal = PokyhSpacing.card, vertical = 14.dp))
     }
 
     WebSignInDialogs(webSignIn)
@@ -435,104 +457,6 @@ private fun AboutItems(viewModel: ProfileViewModel) {
 }
 
 /**
- * "Konto löschen", as on iOS: one red row; what it deletes and what stays is said in the question
- * it asks. A backend from before deleting existed sends the person to the website instead.
- */
-@Composable
-private fun DeleteAccountItem(appState: dev.plattnericus.pokyh.state.AppState, onDeleted: () -> Unit, onOpenWebsite: () -> Unit) {
-    val ta = strings().account
-    val scope = rememberCoroutineScope()
-    var confirming by remember { mutableStateOf(false) }
-    var working by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var notAvailable by remember { mutableStateOf(false) }
-
-    SettingsItem(title = ta.deleteAccount, hint = ta.deleteAccountHint, danger = true) {
-        WebButton(ta.deleteAccount, onClick = { confirming = true }, variant = WebButtonVariant.Danger, icon = PokyhIcons.delete, loading = working, enabled = !working)
-    }
-
-    if (confirming) {
-        PokyhDialog(
-            title = ta.deleteAccountTitle,
-            body = ta.deleteAccountBody,
-            onDismiss = { confirming = false },
-            confirmLabel = ta.deleteAccountConfirm,
-            confirmColor = Brand.danger,
-            onConfirm = {
-                confirming = false
-                working = true
-                scope.launch {
-                    val outcome = appState.deleteAccount()
-                    working = false
-                    when (outcome) {
-                        is dev.plattnericus.pokyh.state.AppState.AccountDeletion.Deleted -> onDeleted()
-                        is dev.plattnericus.pokyh.state.AppState.AccountDeletion.NotAvailable -> notAvailable = true
-                        is dev.plattnericus.pokyh.state.AppState.AccountDeletion.Failed -> problem = outcome.message
-                    }
-                }
-            },
-        )
-    }
-    problem?.let { message ->
-        PokyhDialog(
-            title = ta.deleteAccount,
-            body = message,
-            onDismiss = { problem = null },
-            confirmLabel = strings().common.ok,
-            onConfirm = { problem = null },
-            dismissLabel = null,
-        )
-    }
-    if (notAvailable) {
-        PokyhDialog(
-            title = ta.deleteAccount,
-            body = ta.deleteAccountNotAvailable,
-            onDismiss = { notAvailable = false },
-            confirmLabel = ta.deleteAccountOpenWebsite,
-            onConfirm = { notAvailable = false; onOpenWebsite() },
-            dismissLabel = strings().common.ok,
-        )
-    }
-}
-
-/**
- * "Abmelden" at the end, as the web's: the first tap asks "Wirklich abmelden?" in place (with a
- * way back), the second signs out. The question goes away on its own after a while.
- */
-@Composable
-internal fun LogoutItem(onLogout: () -> Unit, withIcon: Boolean = false) {
-    val t = strings().settings
-    val ta = strings().account
-    var asking by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(asking) {
-        if (asking) {
-            delay(5000)
-            asking = false
-        }
-    }
-    SettingsItem(title = t.logout, hint = if (asking) ta.logoutConfirm else ta.logoutHint, danger = true) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (asking && !busy) WebButton(strings().common.cancel, onClick = { asking = false }, variant = WebButtonVariant.Quiet)
-            WebButton(
-                if (asking && withIcon) ta.logoutConfirm else t.logout,
-                onClick = {
-                    if (!asking) {
-                        asking = true
-                    } else {
-                        busy = true
-                        onLogout()
-                    }
-                },
-                variant = WebButtonVariant.Danger,
-                icon = if (withIcon) PokyhIcons.signOut else null,
-                loading = busy,
-            )
-        }
-    }
-}
-
-/**
  * The colour scheme as the web chooses it: three small drawings of the app (system is light and
  * dark split on the diagonal), the chosen one ringed in the accent with a tick by its name.
  */
@@ -542,18 +466,21 @@ private fun ThemeChooser(mode: PokyhThemeMode, onSelect: (PokyhThemeMode) -> Uni
     val t = strings().settings
     val colors = PokyhTheme.colors
     val reveal = LocalThemeReveal.current
+    val now by rememberUpdatedState(mode)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(PokyhThemeMode.System to t.system, PokyhThemeMode.Light to t.light, PokyhThemeMode.Dark to t.dark).forEach { (option, label) ->
             val active = mode == option
             val spot = rememberTapSpot()
+            val source = remember { MutableInteractionSource() }
             Column(
                 Modifier
                     .weight(1f)
                     .tapSpot(spot)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) {
+                    .pressable(source)
+                    .clickable(interactionSource = source, indication = null, role = Role.RadioButton) {
                         if (!active) {
                             haptics.picked()
-                            if (reveal == null) onSelect(option) else reveal.play(spot.inWindow) { onSelect(option) }
+                            if (reveal == null) onSelect(option) else reveal.play(spot.inWindow, { now }) { onSelect(option) }
                         }
                     },
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -561,10 +488,10 @@ private fun ThemeChooser(mode: PokyhThemeMode, onSelect: (PokyhThemeMode) -> Uni
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (active) Modifier.border(2.5.dp, Brand.accent, RoundedCornerShape(18.dp)) else Modifier)
+                        .then(if (active) Modifier.border(2.5.dp, Brand.accent, PokyhShapes.lg) else Modifier)
                         .padding(4.dp),
                 ) {
-                    ThemePreview(option, Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(14.dp)))
+                    ThemePreview(option, Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(PokyhShapes.md))
                 }
                 Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (active) Icon(PokyhIcons.check, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(15.dp))
@@ -582,7 +509,7 @@ private fun ThemeChooser(mode: PokyhThemeMode, onSelect: (PokyhThemeMode) -> Uni
 
 private class PreviewColors(val bg: Color, val nav: Color, val card: Color, val tone: Color, val ink: Color)
 
-private val PreviewLight = PreviewColors(Color(0xFFF2EEE7), Color(0xFFE9E4DB), Color(0xFFFBF9F5), Color(0xFFDEDDFB), Color(0xFF1C1A17))
+private val PreviewLight = PreviewColors(Color(0xFFE9EAEF), Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0xFFDEDDFB), Color(0xFF17181C))
 private val PreviewDark = PreviewColors(Color(0xFF111114), Color(0xFF1E1E23), Color(0xFF1B1B1F), Color(0xFF24244C), Color(0xFFF2F2F4))
 
 /** A small drawing of the app in a theme (the web's `ThemePreview`): the side bar, a title, a block, two cards. */
@@ -692,7 +619,7 @@ fun SupportBanner(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(PokyhShapes.xxl)
             .background(tone.fill)
             .padding(24.dp),
     ) {
@@ -705,7 +632,7 @@ fun SupportBanner(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         Row(
             modifier = Modifier
                 .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(PokyhShapes.md)
                 .background(key)
                 .clickable(onClick = onOpen)
                 .padding(horizontal = 20.dp),

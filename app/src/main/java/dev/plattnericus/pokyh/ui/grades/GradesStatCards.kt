@@ -1,417 +1,298 @@
 package dev.plattnericus.pokyh.ui.grades
 
-import dev.plattnericus.pokyh.ui.theme.revealFromStart
-import dev.plattnericus.pokyh.ui.theme.rememberEntrance
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.Fmt
+import dev.plattnericus.pokyh.core.util.GradeScales
 import dev.plattnericus.pokyh.ui.components.PokyhCard
 import dev.plattnericus.pokyh.ui.components.PokyhFittedText
-import dev.plattnericus.pokyh.ui.components.PokyhLabel
+import dev.plattnericus.pokyh.ui.home.markTone
 import dev.plattnericus.pokyh.ui.theme.Brand
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhFontFamily
+import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
+import dev.plattnericus.pokyh.ui.theme.cardSurface
 import dev.plattnericus.pokyh.ui.theme.distributionColor
+import dev.plattnericus.pokyh.ui.theme.pressHighlight
+import dev.plattnericus.pokyh.ui.theme.pressable
+import dev.plattnericus.pokyh.ui.theme.rememberEntrance
+import dev.plattnericus.pokyh.ui.theme.rememberHaptics
+import dev.plattnericus.pokyh.ui.theme.revealFromStart
+import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import dev.plattnericus.pokyh.ui.theme.PokyhType.bold
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
 
 /**
- * The four dashboard cards from the web app's Noten page, rebuilt for the phone.
+ * What Noten says beside the list of subjects: the average with where it is heading, how the marks
+ * are spread, and what came in last.
  *
- * The *diagrams* are 1:1: the sparkline and the donut are drawn from the same geometry the web
- * SVG uses ([SparkGeometry], [DonutLayout] for the ring), scaled to the card. What changes is the styling —
- * the app's own [PokyhCard] surface and type scale — and the layout, which stacks into a single
- * column plus a 2-up row instead of the web's four-across grid.
- *
- * Every card renders with zeroed values when there are no grades yet, rather than being replaced
- * by an empty state: the screen should look like itself from the first launch of a school year.
+ * The diagrams are the web's, drawn from the same numbers and in the same colours ([SparkGeometry],
+ * [DonutLayout]). Every card renders with empty values when there are no grades yet, so the page
+ * looks like itself from the first day of a school year.
  */
 
-/** How many recent entries the card shows — the same three at either size. */
-private const val RecentCount = 3
-
-// ── The web's card pieces (grades/page.tsx, inline styles) ──────────────────
-
-/**
- * The cards as square tiles, two to a row (GradesScreen's grid) — the pushed 2.1 sizes: 12dp in,
- * a one-line title with the pill beside it, a 28sp number, the diagram taking the middle and the
- * two foot facts stacked at the bottom, so everything fits the square at about 160dp.
- */
-internal val LocalStatCompact = androidx.compose.runtime.staticCompositionLocalOf { false }
-
-/** `.card`: the surface, 22dp in (12 as a tile), 26dp corners as a squircle. */
+/** A card's title, quiet: the number under it is what one looks for. */
 @Composable
-private fun GradeCard(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = dev.plattnericus.pokyh.ui.theme.SmoothCornerShape(if (LocalStatCompact.current) 22.dp else 26.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(PokyhTheme.colors.card)
-            .padding(if (LocalStatCompact.current) PokyhSpacing.md else 22.dp),
-        content = content,
-    )
-}
-
-/** A tile's middle: whatever the card is about, centred between header and foot (the pushed `CardBody`). */
-@Composable
-private fun ColumnScope.TileBody(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().weight(1f),
-        verticalArrangement = Arrangement.Center,
-        content = content,
-    )
+private fun CardTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }
 
 /** The web's `--g-good` (`--success-ink`): green text that reads on the page in both themes. */
 @Composable
 private fun goodInk(): Color = if (PokyhTheme.colors.isDark) Color(0xFF34D399) else Color(0xFF047857)
 
-/** `.pill`: 12.5sp at 700, 4/10 in; the inset tone, or sage / blush for a trend. */
+/** A figure in a small capsule: the inset tone, or sage and blush for the trend. */
 @Composable
-private fun StatPill(
-    text: String,
-    color: Color = PokyhTheme.colors.textSecondary,
-    fill: Color = PokyhTheme.colors.cardAlt,
-) {
-    val tile = LocalStatCompact.current
+private fun StatPill(text: String, modifier: Modifier = Modifier, color: Color = PokyhTheme.colors.textSecondary, fill: Color = PokyhTheme.colors.cardAlt) {
     Text(
         text = text,
-        style = PokyhType.caption.copy(fontSize = if (tile) 11.sp else 12.5.sp, lineHeight = if (tile) 14.sp else 16.sp, fontWeight = FontWeight.Bold),
+        style = PokyhType.footnote.copy(fontWeight = FontWeight.Bold).monospacedDigits(),
         color = color,
         maxLines = 1,
-        modifier = Modifier
-            .background(fill, PokyhShapes.pill)
-            .padding(horizontal = if (tile) 8.dp else 10.dp, vertical = if (tile) 3.dp else 4.dp),
+        modifier = modifier.background(fill, PokyhShapes.pill).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 
-/** `.card-hd`: the title (15 / 700) and the sub (13, ink-2) on the left, the pill on the right; 16dp under it. */
+/**
+ * A figure over its name, one of a few beside each other in columns of the same width.
+ * One with an [onClick] has more behind it, which its small arrow says.
+ */
 @Composable
-private fun CardHeader(title: String, subtitle: String, pill: (@Composable () -> Unit)? = null) {
-    if (LocalStatCompact.current) {
-        // A tile (the pushed sizes): the title on one line, shrinking to fit, the pill beside it.
-        // The sub only restates the title, so the square leaves it out.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-        ) {
-            PokyhFittedText(
-                text = title,
-                style = PokyhType.footnote.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.015).em),
-                color = PokyhTheme.colors.textPrimary,
-                maxLines = 1,
-                minScale = 0.68f,
-                modifier = Modifier.weight(1f),
+private fun RowScope.Fact(value: String, name: String, onClick: (() -> Unit)? = null) {
+    val colors = PokyhTheme.colors
+    val source = remember { MutableInteractionSource() }
+    Column(
+        Modifier
+            .weight(1f)
+            .then(
+                if (onClick == null) Modifier
+                else Modifier.pressable(source).clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
             )
-            if (pill != null) pill()
-        }
-        return
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(vertical = PokyhSpacing.xs),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = PokyhType.headline.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.015).em),
-                color = PokyhTheme.colors.textPrimary,
-            )
-            Spacer(Modifier.size(2.dp))
-            Text(subtitle, style = PokyhType.caption.copy(fontSize = 13.sp, lineHeight = 18.sp), color = PokyhTheme.colors.textSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
+            Text(value, style = PokyhType.title3.copy(fontWeight = FontWeight.Bold).monospacedDigits(), color = colors.textPrimary, maxLines = 1)
+            if (onClick != null) Icon(PokyhIcons.expandMenu, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(13.dp))
         }
-        if (pill != null) pill()
+        PokyhFittedText(name, style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, minScale = 0.8f)
     }
 }
 
-/** `.kpi-value`: 46sp at 800, tight (34 when compact). */
-private val KpiValueFull = PokyhType.statLarge.copy(fontSize = 46.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.05).em)
-private val KpiValue: androidx.compose.ui.text.TextStyle
-    @Composable get() = if (LocalStatCompact.current) KpiValueFull.copy(fontSize = 28.sp, lineHeight = 30.sp) else KpiValueFull
+// ── The average ─────────────────────────────────────────────────────────────
 
-/** A size of the ratio's numbers, scaled down with the card. */
+/**
+ * The average as the page's one large number, whether it is rising, and its line over the year.
+ * Under it the month before, and the best and the worst mark: a tap leads to where they were given ([onMarks]).
+ */
 @Composable
-private fun kpiSize(full: Int) = if (LocalStatCompact.current) (full * 0.61f).sp else full.sp
-
-/** `.kpi-foot`: two facts at either end, 13sp in ink-2, 16dp above. */
-@Composable
-private fun KpiFoot(left: @Composable () -> Unit, right: @Composable () -> Unit) {
-    if (LocalStatCompact.current) {
-        // A tile: the two facts stacked at the bottom, label left and value right.
-        Column(Modifier.fillMaxWidth().padding(top = PokyhSpacing.sm), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
-            left()
-            right()
-        }
-        return
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        left()
-        right()
-    }
-}
-
-/** A fact of the foot: label then value (`Vormonat 6,98`), or value then label when [valueFirst]. */
-@Composable
-private fun FootFact(label: String, value: String, valueColor: Color = PokyhTheme.colors.textSecondary, valueBold: Boolean = false, valueFirst: Boolean = false) {
-    if (LocalStatCompact.current) {
-        val small = PokyhType.caption.copy(fontSize = 12.sp, lineHeight = 16.sp)
-        // The label takes all the room the value leaves (no cut "Last mon…"), and every value
-        // ends at the card's right edge in tabular digits, so the two stack in a clean column.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = small, color = PokyhTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(
-                value,
-                style = small.copy(fontWeight = if (valueBold) FontWeight.Bold else FontWeight.SemiBold, textAlign = TextAlign.End).monospacedDigits(),
-                color = valueColor,
-                maxLines = 1,
-            )
-        }
-        return
-    }
-    val base = PokyhType.caption.copy(fontSize = 13.sp, lineHeight = 18.sp)
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (valueFirst) FootValue(value, base, valueColor, valueBold)
-        Text(label, style = base, color = PokyhTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!valueFirst) FootValue(value, base, valueColor, valueBold)
-    }
-}
-
-@Composable
-private fun FootValue(value: String, base: TextStyle, color: Color, bold: Boolean) {
-    Text(value, style = base.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal).monospacedDigits(), color = color, maxLines = 1)
-}
-
-// ── 1. Durchschnittsnote ────────────────────────────────────────────────────
-
-/** The average in ink, the trend pill, Vormonat / Beste Note, then the sparkline in the accent. */
-@Composable
-internal fun AverageStatCard(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
+internal fun AverageCard(dashboard: GradesDashboard, onMarks: (List<RecentGradeItem>) -> Unit, modifier: Modifier = Modifier) {
     val g = strings().grades
     val colors = PokyhTheme.colors
-    val improving = if (dev.plattnericus.pokyh.core.util.GradeScales.current.higherIsBetter) dashboard.delta >= 0 else dashboard.delta <= 0
-    val dark = colors.isDark
-    GradeCard(modifier) {
-        CardHeader(
-            title = g.avgTitle,
-            subtitle = g.avgSub,
-            pill = {
-                StatPill(
-                    text = "${if (improving) "↗" else "↘"} ${Fmt.num(absDelta(dashboard.delta))}",
-                    color = if (improving) goodInk() else colors.dangerText,
-                    fill = if (improving) dev.plattnericus.pokyh.ui.theme.PokyhDecorative.sage(dark).fill else dev.plattnericus.pokyh.ui.theme.PokyhDecorative.blush(dark).fill,
-                )
-            },
-        )
-        val value: @Composable () -> Unit = {
-            val counted by rememberEntrance()
+    // With a single value the best mark is the worst one too.
+    val worst = dashboard.worst.ifEmpty { dashboard.best }
+    val improving = if (GradeScales.current.higherIsBetter) dashboard.delta >= 0 else dashboard.delta <= 0
+    var read by remember(dashboard) { mutableStateOf<SparkPoint?>(null) }
+    PokyhCard(modifier) {
+        CardTitle(read?.let { "${g.average} · ${it.label}" } ?: g.avgTitle)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
             Text(
-                text = if (dashboard.hasGrades) Fmt.num(dashboard.overallAvg * counted) else "-",
-                style = KpiValue.monospacedDigits(),
+                text = read?.let { Fmt.num(it.avg) } ?: if (dashboard.hasGrades) Fmt.num(dashboard.overallAvg) else "–",
+                style = PokyhType.numeral(56.sp).copy(lineHeight = 62.sp),
                 color = colors.textPrimary,
+                maxLines = 1,
             )
-        }
-        val foot: @Composable () -> Unit = {
-            KpiFoot(
-                left = { FootFact(g.prevMonth, if (dashboard.hasGrades) Fmt.num(dashboard.previousMonthAvg) else "-") },
-                right = { FootFact(g.bestGrade, if (dashboard.bestGrade > 0) Fmt.num(dashboard.bestGrade) else "-") },
-            )
-        }
-        if (LocalStatCompact.current) {
-            // A tile: number and line in the middle, the facts at the bottom (pushed layout).
-            TileBody {
-                value()
-                Spacer(Modifier.size(PokyhSpacing.sm))
-                Sparkline(dashboard = dashboard, lineColor = Brand.accent, modifier = Modifier.fillMaxWidth().height(34.dp))
+            if (read == null && dashboard.hasGrades && absDelta(dashboard.delta) >= 0.005) {
+                StatPill(
+                    text = "${if (dashboard.delta >= 0) "+" else "−"}${Fmt.num(absDelta(dashboard.delta))}",
+                    color = if (improving) goodInk() else colors.dangerText,
+                    fill = if (improving) PokyhDecorative.sage(colors.isDark).fill else PokyhDecorative.blush(colors.isDark).fill,
+                )
             }
-            foot()
-        } else {
-            value()
-            foot()
-            Sparkline(dashboard = dashboard, lineColor = Brand.accent, modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(64.dp))
+        }
+        Spacer(Modifier.size(PokyhSpacing.md))
+        TrendLine(dashboard, read, onRead = { read = it }, Modifier.fillMaxWidth().height(72.dp))
+        Spacer(Modifier.size(PokyhSpacing.lg))
+        Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+            Fact(if (dashboard.hasGrades) Fmt.num(dashboard.previousMonthAvg) else "–", g.prevMonth)
+            Fact(
+                if (dashboard.hasGrades) Fmt.num(dashboard.bestGrade) else "–", g.bestGrade,
+                onClick = if (dashboard.best.isEmpty()) null else ({ onMarks(dashboard.best) }),
+            )
+            Fact(
+                worst.firstOrNull()?.let { Fmt.num(it.numeric) } ?: "–", g.worstGrade,
+                onClick = if (worst.isEmpty()) null else ({ onMarks(worst) }),
+            )
         }
     }
 }
 
 /**
- * The cumulative-average trend, drawn in the web's 200x60 coordinate space and scaled to the
- * available width: a filled gradient area under a 1.5-unit line, with a dot per month.
- *
- * With no data it draws the flat baseline the web draws for a single point, so the card keeps its
- * shape instead of collapsing.
+ * The web's line: the average month by month, its colour fading out under it, and a dot where it
+ * stands. A finger on it reads a month ([onRead]): the card's number becomes the average of then, and
+ * goes back when the finger lifts. With no marks a quiet line keeps the place.
  */
 @Composable
-private fun Sparkline(
-    dashboard: GradesDashboard,
-    lineColor: Color,
-    modifier: Modifier = Modifier,
-) {
+private fun TrendLine(dashboard: GradesDashboard, read: SparkPoint?, onRead: (SparkPoint?) -> Unit, modifier: Modifier = Modifier) {
+    val color = Brand.accent
+    val ground = PokyhTheme.colors.card
     val points = dashboard.spark.points
-    // A tap on the line shows that month and the average so far (web tooltip).
-    var picked by androidx.compose.runtime.remember(dashboard) { androidx.compose.runtime.mutableStateOf<SparkPoint?>(null) }
-    var boxPx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val boxW = with(androidx.compose.ui.platform.LocalDensity.current) { boxPx.toDp() }
-    Box(modifier.onSizeChanged { boxPx = it.width }) {
+    val haptics = rememberHaptics()
+    val report by rememberUpdatedState(onRead)
     Canvas(
-        modifier = Modifier.matchParentSize().revealFromStart().pointerInput(dashboard) {
-            detectTapGestures { tap ->
-                val sx = size.width / SparkGeometry.WIDTH
-                val hit = dashboard.sparkPoints.minByOrNull { kotlin.math.abs(it.x * sx - tap.x) }
-                picked = if (hit == picked) null else hit
+        modifier.revealFromStart().pointerInput(dashboard) {
+            var last: SparkPoint? = null
+            fun at(x: Float) {
+                val hit = dashboard.sparkPoints.minByOrNull { abs(it.x / SparkGeometry.WIDTH * size.width - x) } ?: return
+                if (hit != last) {
+                    last = hit
+                    haptics.picked()
+                    report(hit)
+                }
+            }
+            fun release() {
+                last = null
+                report(null)
+            }
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                // Up or down it is still the page that scrolls; sideways, or held, the finger reads.
+                val start = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis / 2) {
+                    awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                }
+                val holding = start ?: currentEvent.changes.firstOrNull { it.id == down.id && it.pressed && !it.isConsumed } ?: return@awaitEachGesture
+                at(holding.position.x)
+                horizontalDrag(down.id) { change ->
+                    change.consume()
+                    at(change.position.x)
+                }
+                release()
             }
         },
     ) {
         val sx = size.width / SparkGeometry.WIDTH
         val sy = size.height / SparkGeometry.HEIGHT
-        fun px(p: Pair<Float, Float>) = Offset(p.first * sx, p.second * sy)
-
+        val stroke = 2.5.dp.toPx()
         if (points.isEmpty()) {
-            // Empty state: a flat hairline at the vertical middle, so the card still reads as
-            // "a chart lives here" rather than as a gap.
-            val y = size.height * 0.5f
-            drawLine(
-                color = lineColor.copy(alpha = 0.28f),
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = 1.5f * sy,
-                cap = StrokeCap.Round,
-            )
+            drawLine(color.copy(alpha = 0.28f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), stroke, StrokeCap.Round)
             return@Canvas
         }
-
-        val linePath = Path().apply {
-            points.forEachIndexed { i, p ->
-                val o = px(p)
-                if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y)
-            }
-        }
-        val areaPath = Path().apply {
-            addPath(linePath)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
+        val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(p.first * sx, p.second * sy) else lineTo(p.first * sx, p.second * sy) } }
+        val area = Path().apply {
+            addPath(line)
+            lineTo(points.last().first * sx, size.height)
+            lineTo(points.first().first * sx, size.height)
             close()
         }
-
-        drawPath(
-            path = areaPath,
-            brush = Brush.verticalGradient(
-                listOf(lineColor.copy(alpha = 0.18f), lineColor.copy(alpha = 0f)),
-            ),
-        )
-        drawPath(
-            path = linePath,
-            color = lineColor,
-            style = Stroke(width = 1.5f * sy, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round),
-        )
-        dashboard.sparkPoints.forEach { p ->
-            drawCircle(color = lineColor.copy(alpha = if (p == picked) 1f else 0.45f), radius = (if (p == picked) 3.5f else 2f) * sy, center = Offset(p.x * sx, p.y * sy))
-        }
-    }
-    picked?.let { p ->
-        val x = boxW * (p.x / SparkGeometry.WIDTH)
-        Text(
-            p.label + " · Ø " + dev.plattnericus.pokyh.core.util.Fmt.num(p.avg),
-            style = PokyhType.caption2.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            color = PokyhTheme.colors.textPrimary,
-            maxLines = 1,
-            modifier = Modifier
-                .offset(x = (x - 60.dp).coerceIn(0.dp, (boxW - 120.dp).coerceAtLeast(0.dp)), y = (-4).dp)
-                .width(120.dp)
-                .background(PokyhTheme.colors.nested, PokyhShapes.sm)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-    }
+        drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.18f), color.copy(alpha = 0f))))
+        drawPath(line, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val dot = read?.let { it.x to it.y } ?: points.last()
+        // Whole at both ends too, where half of it would lie outside.
+        val at = Offset((dot.first * sx).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx()), dot.second * sy)
+        if (read != null) drawLine(color.copy(alpha = 0.35f), Offset(at.x, 0f), Offset(at.x, size.height), 1.5.dp.toPx(), StrokeCap.Round)
+        drawCircle(ground, 7.dp.toPx(), at)
+        drawCircle(color, 5.dp.toPx(), at)
     }
 }
 
-// ── 2. Notenverhältnis ──────────────────────────────────────────────────────
+// ── How the marks are spread ────────────────────────────────────────────────
 
-/** Passed over failed (`.ratio`), the bar (`.ratio-bar`) and how many either side of 6. */
+/**
+ * The web's ring of the marks; beside it how many are enough and how many aren't, the mark given
+ * most and the one in the middle. In the corner how many of a hundred are enough.
+ */
 @Composable
-internal fun RatioStatCard(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
+internal fun DistributionCard(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
     val g = strings().grades
-    val colors = PokyhTheme.colors
-    GradeCard(modifier) {
-        CardHeader(title = g.ratioTitle, subtitle = g.ratioSub, pill = { StatPill("${dashboard.passRate.roundToInt()} %") })
-        val tile = LocalStatCompact.current
-        val numbers: @Composable () -> Unit = {
-            val counted by rememberEntrance()
-            Row(horizontalArrangement = Arrangement.spacedBy(if (tile) 6.dp else 10.dp)) {
-                Text("${(dashboard.pos * counted).roundToInt()}", style = KpiValue.monospacedDigits(), color = goodInk(), modifier = Modifier.alignByBaseline())
-                Text("/", style = KpiValue.copy(fontSize = kpiSize(26), lineHeight = kpiSize(26), fontWeight = FontWeight.Normal, letterSpacing = 0.sp), color = colors.textTertiary, modifier = Modifier.alignByBaseline())
-                Text("${(dashboard.neg * counted).roundToInt()}", style = KpiValue.copy(fontSize = kpiSize(34), lineHeight = kpiSize(34)).monospacedDigits(), color = colors.dangerText, modifier = Modifier.alignByBaseline())
+    fun shown(text: String) = if (dashboard.hasGrades) text else "–"
+    PokyhCard(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardTitle(g.distTitle, Modifier.weight(1f))
+            if (dashboard.hasGrades) StatPill("${dashboard.passRate.roundToInt()} %")
+        }
+        Spacer(Modifier.size(PokyhSpacing.sm))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xl)) {
+            DistributionDonut(dashboard = dashboard, modifier = Modifier.size(148.dp))
+            Column(Modifier.weight(1f)) {
+                Ratio(dashboard.pos, dashboard.neg)
+                RatioBar(passRate = dashboard.passRate, hasGrades = dashboard.hasGrades, Modifier.padding(top = PokyhSpacing.sm, bottom = PokyhSpacing.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+                    PokyhFittedText(g.above6, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary, maxLines = 1, modifier = Modifier.weight(1f))
+                    PokyhFittedText(g.below6, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary, maxLines = 1)
+                }
+                Row(Modifier.padding(top = PokyhSpacing.lg), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+                    Fact(shown("${dashboard.mode}"), g.mode)
+                    Fact(shown(Fmt.num(dashboard.median)), g.median)
+                }
             }
         }
-        if (tile) {
-            // A tile: numbers and bar in the middle, the facts at the bottom (pushed layout).
-            TileBody {
-                numbers()
-                RatioBar(passRate = dashboard.passRate, hasGrades = dashboard.hasGrades, modifier = Modifier.padding(top = PokyhSpacing.md))
-            }
-        } else {
-            numbers()
-            RatioBar(passRate = dashboard.passRate, hasGrades = dashboard.hasGrades, modifier = Modifier.padding(top = 18.dp))
-        }
-        KpiFoot(
-            left = { FootFact(g.above6, "${dashboard.pos}", valueColor = goodInk(), valueBold = true, valueFirst = true) },
-            right = { FootFact(g.below6, "${dashboard.neg}", valueColor = colors.dangerText, valueBold = true, valueFirst = true) },
-        )
+    }
+}
+
+/** "20 / 2", as on the web: how many marks are enough, and how many aren't. */
+@Composable
+private fun Ratio(enough: Int, not: Int) {
+    val counted by rememberEntrance()
+    Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+        Text("${(enough * counted).roundToInt()}", style = PokyhType.numeral(42.sp).copy(lineHeight = 46.sp), color = goodInk(), maxLines = 1, modifier = Modifier.alignByBaseline())
+        Text("/", style = PokyhType.title1.copy(fontWeight = FontWeight.Normal), color = PokyhTheme.colors.textTertiary, modifier = Modifier.alignByBaseline())
+        Text("${(not * counted).roundToInt()}", style = PokyhType.numeral(30.sp).copy(lineHeight = 34.sp), color = PokyhTheme.colors.dangerText, maxLines = 1, modifier = Modifier.alignByBaseline())
     }
 }
 
@@ -430,27 +311,6 @@ private fun RatioBar(passRate: Double, hasGrades: Boolean, modifier: Modifier = 
         val positive = (passRate / 100.0).toFloat().coerceIn(0f, 1f)
         if (positive > 0f) Box(Modifier.weight(positive).fillMaxSize().background(Brand.success, PokyhShapes.pill))
         if (positive < 1f) Box(Modifier.weight(1f - positive).fillMaxSize().background(Brand.danger, PokyhShapes.pill))
-    }
-}
-
-// ── 3. Notenverteilung ──────────────────────────────────────────────────────
-
-/** The donut with every mark named around it, Modus and Median under it. */
-@Composable
-internal fun DistributionStatCard(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
-    val g = strings().grades
-    GradeCard(modifier) {
-        CardHeader(title = g.distTitle, subtitle = g.distSub, pill = { StatPill("σ ${Fmt.num(dashboard.sigma)}") })
-        // At least as large as on the web; the tile grows for it (StatCardGrid).
-        val tile = LocalStatCompact.current
-        DistributionDonut(
-            dashboard = dashboard,
-            modifier = if (tile) Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp).heightIn(min = DonutLayout.VIEW.dp) else Modifier.fillMaxWidth().padding(top = 4.dp).height(DonutLayout.VIEW.dp),
-        )
-        KpiFoot(
-            left = { FootFact(g.mode, if (dashboard.hasGrades) "${dashboard.mode}" else "-") },
-            right = { FootFact(g.median, if (dashboard.hasGrades) Fmt.num(dashboard.median) else "-") },
-        )
     }
 }
 
@@ -548,143 +408,65 @@ private fun DistributionDonut(dashboard: GradesDashboard, modifier: Modifier = M
 /** Plus Jakarta Sans' capital (and figure) height, as a share of the font size (OS/2 capHeight 745 of 1000). */
 private const val CAP_HEIGHT = 0.745f
 
-// ── 4. Kürzlich hinzugefügt ─────────────────────────────────────────────────
+// ── Marks, one by one ───────────────────────────────────────────────────────
 
-/** The web's tones for a recent mark: sage for a pass, butter below, blush when critical. */
+/** A mark in its tone. */
 @Composable
-private fun recentTone(band: GradeBand): dev.plattnericus.pokyh.ui.theme.DecorativeTone {
-    val dark = PokyhTheme.colors.isDark
-    return when (band) {
-        GradeBand.Excellent, GradeBand.Positive -> dev.plattnericus.pokyh.ui.theme.PokyhDecorative.sage(dark)
-        GradeBand.Negative -> dev.plattnericus.pokyh.ui.theme.PokyhDecorative.butter(dark)
-        GradeBand.Critical -> dev.plattnericus.pokyh.ui.theme.PokyhDecorative.blush(dark)
-        GradeBand.Neutral -> dev.plattnericus.pokyh.ui.theme.DecorativeTone(PokyhTheme.colors.cardAlt, PokyhTheme.colors.textPrimary)
+internal fun MarkBox(value: Double, modifier: Modifier = Modifier) {
+    val tone = markTone(value)
+    Box(modifier.defaultMinSize(minWidth = 48.dp).height(38.dp).clip(PokyhShapes.sm).background(tone.fill).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        Text(Fmt.num(value), style = PokyhType.callout.copy(fontWeight = FontWeight.Bold).monospacedDigits(), color = tone.ink, maxLines = 1)
     }
 }
 
-/** The newest entries (`.recent`): subject and date, the mark in its tone. */
+/** A mark as a line: its subject, what it was for and when, and the mark itself. Opens the subject. */
 @Composable
-internal fun RecentStatCard(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
-    val g = strings().grades
+internal fun MarkRow(subject: String, detail: String, value: Double, modifier: Modifier = Modifier, more: String? = null, onClick: () -> Unit) {
     val colors = PokyhTheme.colors
-    GradeCard(modifier) {
-        CardHeader(title = g.recentTitle, subtitle = g.recentSub(dashboard.recent.size))
-        if (LocalStatCompact.current) {
-            // A tile (pushed layout): three one-line rows sharing the height in equal bands, so
-            // they reach the bottom edge and can never run past it.
-            if (dashboard.recent.isEmpty()) {
-                TileBody {
-                    Text(g.recentEmpty, style = PokyhType.footnote, color = colors.textTertiary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-                return@GradeCard
-            }
-            val shown = dashboard.recent.take(RecentCount)
-            Column(Modifier.fillMaxWidth().weight(1f).padding(top = PokyhSpacing.sm)) {
-                shown.forEach { item -> RecentTileRow(item, Modifier.weight(1f)) }
-                if (shown.size < RecentCount) Spacer(Modifier.weight((RecentCount - shown.size).toFloat()))
-            }
-            return@GradeCard
-        }
-        if (dashboard.recent.isEmpty()) {
-            Text(g.recentEmpty, style = PokyhType.footnote.copy(fontSize = 14.sp), color = colors.textTertiary)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                dashboard.recent.take(RecentCount).forEach { item -> RecentRow(item) }
-            }
-        }
-    }
-}
-
-/**
- * A tile's recent entry: the subject over its date ("18.11.26"), the mark in its tone on the
- * right. It comes in with its card, like the other three, without a movement of its own.
- */
-@Composable
-private fun RecentTileRow(item: RecentGradeItem, modifier: Modifier) {
-    val colors = PokyhTheme.colors
+    val source = remember { MutableInteractionSource() }
     Row(
-        modifier = modifier
-            .fillMaxWidth(),
+        modifier
+            .fillMaxWidth()
+            .clip(PokyhShapes.md)
+            .pressHighlight(source, PokyhShapes.md)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = PokyhSpacing.md, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                item.subject,
-                style = PokyhType.footnote.copy(fontWeight = FontWeight(650), lineHeight = 17.sp),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(Fmt.dateShort(item.date), style = PokyhType.caption2.copy(lineHeight = 13.sp).monospacedDigits(), color = colors.textTertiary, maxLines = 1)
+        Column(Modifier.weight(1f)) {
+            Text(subject.ifEmpty { "–" }, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (more != null) Text(more, style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val tone = recentTone(gradeBand(item.numeric))
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 38.dp)
-                .height(28.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(tone.fill)
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                Fmt.num(item.numeric),
-                style = PokyhType.footnote.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold).monospacedDigits(),
-                color = tone.ink,
-                maxLines = 1,
-            )
-        }
+        MarkBox(value)
     }
 }
 
+// ── What came in last ───────────────────────────────────────────────────────
+
+/** The newest marks side by side, sliding under the edge of the screen: the mark in its tone, the subject, the day. */
 @Composable
-private fun RecentRow(item: RecentGradeItem) {
+internal fun RecentStrip(items: List<RecentGradeItem>, onOpen: (RecentGradeItem) -> Unit, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                item.subject,
-                style = PokyhType.headline.copy(fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight(650)),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(Fmt.dateShort(item.date), style = PokyhType.caption.copy(fontSize = 12.5.sp, lineHeight = 16.sp).monospacedDigits(), color = colors.textTertiary)
-        }
-        val tone = recentTone(gradeBand(item.numeric))
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 44.dp)
-                .height(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(tone.fill)
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                Fmt.num(item.numeric),
-                style = PokyhType.subheadline.copy(fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold).monospacedDigits(),
-                color = tone.ink,
-                maxLines = 1,
-            )
+    LazyRow(modifier, contentPadding = PaddingValues(horizontal = PokyhSpacing.screenH), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(items, key = { it.id }) { item ->
+            val source = remember { MutableInteractionSource() }
+            Column(
+                Modifier
+                    .width(124.dp)
+                    .pressable(source)
+                    .cardSurface(PokyhShapes.lg)
+                    .clip(PokyhShapes.lg)
+                    .pressHighlight(source, PokyhShapes.lg)
+                    .clickable(interactionSource = source, indication = null, onClick = { onOpen(item) })
+                    .padding(PokyhSpacing.md),
+            ) {
+                MarkBox(item.numeric)
+                Spacer(Modifier.size(PokyhSpacing.md))
+                Text(item.subject, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(Fmt.day(item.date), style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1)
+            }
         }
     }
-}
-
-/** A compact label for the screen header's eyebrow. */
-@Composable
-internal fun DashboardEyebrow(dashboard: GradesDashboard) {
-    val g = strings().grades
-    val text = if (dashboard.hasGrades) {
-        val stand = if (dashboard.latestGradeDate > 0) formatUntisDateLong(dashboard.latestGradeDate) else "—"
-        g.summary(stand, dashboard.subjectCount, dashboard.allCount)
-    } else {
-        g.noGradesYear
-    }
-    PokyhLabel(text)
 }

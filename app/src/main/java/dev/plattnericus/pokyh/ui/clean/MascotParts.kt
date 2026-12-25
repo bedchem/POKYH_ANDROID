@@ -45,16 +45,16 @@ private fun down(vararg stops: Pair<Float, Int>) = Linear(0f, 0f, 0f, 1f, stops.
 private val SKIN_INK = down(0.18f to 0x6156FC, 0.5f to 0x6359FC, 0.84f to 0x5C51FB, 0.96f to 0x6055FA)
 private val PAW_INK = down(0.45f to 0x5C4FF3, 0.68f to 0x5747F3)
 
-private val BACK by part {
+internal val BODY_BACK by part {
     group(clip = TILE) {
         fill("M0 0H512V512H0Z", SKY)
         // The darker glow close around the body, fading outwards.
         for (w in listOf(62f, 50f, 38f, 26f, 15f, 6f)) stroke(BODY, GLOW, w, alpha = 0.055f)
     }
 }
-private val CORNER_RIGHT by part { fill(ROUND, SKIN_INK) }
-private val CORNER_LEFT by part { group(508.8f, sx = -1f, sy = 1f) { fill(ROUND, SKIN_INK) } }
-private val FRONT by part {
+internal val CORNER_RIGHT by part { fill(ROUND, SKIN_INK) }
+internal val CORNER_LEFT by part { group(508.8f, sx = -1f, sy = 1f) { fill(ROUND, SKIN_INK) } }
+internal val FRONT by part {
     fill(BODY, SKIN_INK)
     fill(TOP, VIOLET)
 }
@@ -87,9 +87,9 @@ private fun Sketch.egg() {
     fill(oval(0f, 0f, 71.8f, 90.4f), PAW_INK)
     fill("M-71.6-7.1A71.8 90.4 0 1 1 69.2 24.3A73.6 71.3 0 0 0-71.6-7.1Z", HAND_LIGHT)
 }
-private val PAW_LEFT by part { egg() }
-private val PAW_RIGHT by part { group(sx = -1f, sy = 1f) { egg() } }
-private val THUMB by part {
+internal val PAW_LEFT by part { egg() }
+internal val PAW_RIGHT by part { group(sx = -1f, sy = 1f) { egg() } }
+internal val THUMB by part {
     fill(box(-31f, -150f, 58f, 150f, 29f), PAW_INK)
     fill("M-31-112V-121A29 29 0 0 1 27-121V-112C20-134-24-134-31-112Z", HAND_LIGHT)
 }
@@ -118,27 +118,27 @@ private const val SMILE = "M225 316.6C235 318.5 245 321 255.5 321S276 318.5 286 
 private const val STAR_EYE = "M0-74C5-74 9-71 12-65L30-28 70-22C82-20 86-8 77 1L48 29 55 70C57 82 46 89 36 84L0 64-36 84C-46 89-57 82-55 70L-48 29-77 1C-86-8-82-20-70-22L-30-28-12-65C-9-71-5-74 0-74Z"
 private const val HEART_EYE = "M0 74C-10 74-74 26-74-20C-74-52-52-70-30-70C-16-70-5-62 0-50C5-62 16-70 30-70C52-70 74-52 74-20C74 26 10 74 0 74Z"
 
-private val WHITE_OF_EYE by part { fill(box(-66f, -80.5f, 132f, 161f, 66f), EYE_WHITE) }
+internal val WHITE_OF_EYE by part { fill(box(-66f, -80.5f, 132f, 161f, 66f), EYE_WHITE) }
 // The logo's pupils: a pill with the round light bitten out of it, both turned in a little.
-private val PUPIL_LEFT by part { fill("M-5-48.7A36 36 0 0 1 36-13V14A36 36 0 0 1-36 14V-16.4A22.5 22.5 0 0 0-5-48.7Z", EYE_INK) }
-private val PUPIL_RIGHT by part { fill("M-7.9-48.6A37 37 0 0 1 37-12.5V15A37 37 0 0 1-37 15V-15A22.5 22.5 0 0 0-7.9-48.6Z", EYE_INK) }
-private val HAPPY_EYE by part { stroke("M-48 24C-37-28 37-28 48 24", EYE_INK, 23f) }
-private val CLOSED_EYE by part { stroke("M-48 0C-33 38 33 38 48 0", EYE_INK, 22f) }
+internal val PUPIL_LEFT by part { fill("M-5-48.7A36 36 0 0 1 36-13V14A36 36 0 0 1-36 14V-16.4A22.5 22.5 0 0 0-5-48.7Z", EYE_INK) }
+internal val PUPIL_RIGHT by part { fill("M-7.9-48.6A37 37 0 0 1 37-12.5V15A37 37 0 0 1-37 15V-15A22.5 22.5 0 0 0-7.9-48.6Z", EYE_INK) }
+internal val HAPPY_EYE by part { stroke("M-48 24C-37-28 37-28 48 24", EYE_INK, 23f) }
+internal val CLOSED_EYE by part { stroke("M-48 0C-33 38 33 38 48 0", EYE_INK, 22f) }
 /** A lid pressed down towards the middle, and the brow on it. */
-private val ANGRY_LID by part {
+internal val ANGRY_LID by part {
     fill("M-84-100H84V-8L-84-70Z", tone(0x6257FC))
     stroke("M-60-64L64-16", EYE_INK, 24f)
 }
-private val STARS by part {
+internal val STARS by part {
     group(sx = 1.04f) { fill(STAR_EYE, YOLK) }
     fill("M-12-62C-9-70 9-70 12-62L30-28 70-22C60-14 36-14 20-14C8-14 6-36 0-40C-6-36-8-14-20-14C-36-14-60-14-70-22L-30-28Z", YOLK_LIGHT)
 }
-private val HEARTS by part {
+internal val HEARTS by part {
     fill(HEART_EYE, tone(0xFF5474))
     fill("M-60-18C-60-42-46-56-30-56C-22-56-16-53-12-48C-28-50-44-36-46-12C-47-2-60-4-60-18Z", tone(0xFFB0BD))
 }
-private val CHEEKS by part { cheeks(CHEEK) }
-private val CHEEKS_ANGRY by part { cheeks(CHEEK_ANGRY) }
+internal val CHEEKS by part { cheeks(CHEEK) }
+internal val CHEEKS_ANGRY by part { cheeks(CHEEK_ANGRY) }
 
 private fun Sketch.cheeks(ink: Tone) {
     for ((x, turn) in listOf(115.3f to 6f, 396.4f to -6f)) group(x, 336.9f, turn = turn) { fill(box(-40.5f, -19.5f, 81f, 39f, 19.5f), ink) }
@@ -149,7 +149,7 @@ private fun Sketch.smile() {
     group(clip = SMILE) { fill(oval(256f, 366f, 28f, 22f), TONGUE) }
 }
 private val MOUTHS = HashMap<Mouth, List<Node>>()
-private fun mouth(kind: Mouth): List<Node> = MOUTHS.getOrPut(kind) {
+internal fun mouth(kind: Mouth): List<Node> = MOUTHS.getOrPut(kind) {
     sketch {
         when (kind) {
             Mouth.Flat -> stroke("M230 344H281", EYE_INK, 14f)
@@ -212,7 +212,7 @@ private fun Sketch.face(pose: Pose, joints: FaceJoints?) = moved(joints?.lean, l
 
 /** Everything but the hands: the dark blue, the body with its light edge, the face. Where a hand is away its corner is round. */
 internal fun Sketch.torso(pose: Pose, joints: FaceJoints?, cornerLeft: Mover?, cornerRight: Mover?) {
-    add(BACK)
+    add(BODY_BACK)
     if (cornerLeft != null) group(motion = cornerLeft) { add(CORNER_LEFT) }
     if (cornerRight != null) group(motion = cornerRight) { add(CORNER_RIGHT) }
     add(FRONT)
@@ -223,7 +223,7 @@ internal fun Sketch.torso(pose: Pose, joints: FaceJoints?, cornerLeft: Mover?, c
 internal fun Sketch.restingTorso(pose: Pose, away: Boolean) = restingTorso(pose, away, away)
 
 internal fun Sketch.restingTorso(pose: Pose, awayLeft: Boolean, awayRight: Boolean) {
-    add(BACK)
+    add(BODY_BACK)
     if (awayLeft) add(CORNER_LEFT)
     if (awayRight) add(CORNER_RIGHT)
     add(FRONT)

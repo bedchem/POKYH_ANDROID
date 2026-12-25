@@ -7,7 +7,6 @@ package dev.plattnericus.pokyh.core.i18n
  * where the app says the same; "browser" becomes the phone where the app means its own.
  */
 class AccountStrings(
-    val settingsLead: String,
     /** What is behind an entry of the settings that has no state of its own to show. */
     val accountEntry: String,
     val privacyEntry: String,
@@ -46,8 +45,8 @@ class AccountStrings(
     val faq: String,
     val source: String,
     val checkButton: String,
-    val logoutHint: String,
     val logoutConfirm: String,
+    val dangerZone: String,
     /** Deleting the POKYH account on the server (DELETE /users/me), as on iOS. */
     val deleteAccount: String,
     val deleteAccountHint: String,
@@ -58,12 +57,6 @@ class AccountStrings(
     val deleteAccountOpenWebsite: String,
     val website: String,
     val websiteHint: String,
-    val settingsHint: String,
-    val schoolLabel: String,
-    val activityKept: (Int) -> String,
-    val activityKeptConsent: (Int) -> String,
-    val activityKeptYear: String,
-    val activityKeptYearConsent: String,
     val less: String,
     val more: String,
     val accountsHint: String,
@@ -77,7 +70,6 @@ class AccountStrings(
 )
 
 val AccountDe = AccountStrings(
-    settingsLead = "Darstellung, Konto, Sicherheit, Mitteilungen und Datenschutz.",
     accountEntry = "Passwort, Zwei-Faktor-Anmeldung und Geräte",
     privacyEntry = "Statistik, deine Daten, Datenschutzerklärung",
     themeHint = "System folgt der Einstellung deines Geräts.",
@@ -115,8 +107,8 @@ val AccountDe = AccountStrings(
     faq = "Häufige Fragen",
     source = "Quellcode auf GitHub",
     checkButton = "Prüfen",
-    logoutHint = "Meldet dich auf diesem Gerät ab.",
     logoutConfirm = "Wirklich abmelden?",
+    dangerZone = "Gefahrenzone",
     deleteAccount = "Konto löschen",
     deleteAccountHint = "Löscht dein POKYH-Konto und alles, was POKYH dazu speichert. Dein WebUntis-Konto bleibt.",
     deleteAccountTitle = "POKYH-Konto endgültig löschen?",
@@ -126,12 +118,6 @@ val AccountDe = AccountStrings(
     deleteAccountOpenWebsite = "Website öffnen",
     website = "Website",
     websiteHint = "Die öffentliche Seite von POKYH mit allen Infos.",
-    settingsHint = "Darstellung, Sprache, Benachrichtigungen und Datenschutz.",
-    schoolLabel = "Schule",
-    activityKept = { n -> "POKYH bewahrt Server-Protokolle $n Tage auf; ältere Tage bleiben leer." },
-    activityKeptConsent = { n -> "Nutzungszeit wird mit deiner Zustimmung $n Tage deinem Konto zugeordnet." },
-    activityKeptYear = "POKYH bewahrt deine aktiven Tage und Anmeldungen für das laufende Schuljahr auf; am Schuljahresende kommen sie ins Schuljahresarchiv.",
-    activityKeptYearConsent = "Nutzungszeit wird mit deiner Zustimmung ebenso lange deinem Konto zugeordnet.",
     less = "Weniger",
     more = "Mehr",
     accountsHint = "Auf diesem Gerät gespeichert. Tippe auf ein Konto, um zu wechseln.",
@@ -145,7 +131,6 @@ val AccountDe = AccountStrings(
 )
 
 val AccountIt = AccountStrings(
-    settingsLead = "Aspetto, account, sicurezza, notifiche e privacy.",
     accountEntry = "Password, accesso a due fattori e dispositivi",
     privacyEntry = "Statistiche, i tuoi dati, informativa",
     themeHint = "Sistema segue l’impostazione del dispositivo.",
@@ -183,8 +168,8 @@ val AccountIt = AccountStrings(
     faq = "Domande frequenti",
     source = "Codice sorgente su GitHub",
     checkButton = "Verifica",
-    logoutHint = "Esci su questo dispositivo.",
     logoutConfirm = "Vuoi davvero uscire?",
+    dangerZone = "Zona pericolosa",
     deleteAccount = "Elimina account",
     deleteAccountHint = "Elimina il tuo account POKYH e tutto ciò che POKYH conserva. Il tuo account WebUntis resta.",
     deleteAccountTitle = "Eliminare definitivamente l’account POKYH?",
@@ -194,12 +179,6 @@ val AccountIt = AccountStrings(
     deleteAccountOpenWebsite = "Apri il sito",
     website = "Sito web",
     websiteHint = "Il sito pubblico di POKYH con tutte le informazioni.",
-    settingsHint = "Aspetto, lingua, notifiche e privacy.",
-    schoolLabel = "Scuola",
-    activityKept = { n -> "POKYH conserva i log del server per $n giorni; i giorni più vecchi restano vuoti." },
-    activityKeptConsent = { n -> "Con il tuo consenso il tempo d’uso resta collegato al tuo account per $n giorni." },
-    activityKeptYear = "POKYH conserva i tuoi giorni attivi e i tuoi accessi per l’anno scolastico in corso; alla fine dell’anno passano nell’archivio dell’anno scolastico.",
-    activityKeptYearConsent = "Con il tuo consenso il tempo d’uso resta collegato al tuo account per lo stesso periodo.",
     less = "Meno",
     more = "Più",
     accountsHint = "Salvati su questo dispositivo. Tocca un account per passare a quello.",
@@ -213,7 +192,6 @@ val AccountIt = AccountStrings(
 )
 
 val AccountEn = AccountStrings(
-    settingsLead = "Appearance, account, security, notifications and privacy.",
     accountEntry = "Password, two-factor sign-in and devices",
     privacyEntry = "Statistics, your data, privacy policy",
     themeHint = "System follows your device’s setting.",
@@ -251,8 +229,8 @@ val AccountEn = AccountStrings(
     faq = "Frequently asked questions",
     source = "Source code on GitHub",
     checkButton = "Check",
-    logoutHint = "Signs you out on this device.",
     logoutConfirm = "Really log out?",
+    dangerZone = "Danger zone",
     deleteAccount = "Delete account",
     deleteAccountHint = "Deletes your POKYH account and everything POKYH keeps about it. Your WebUntis account stays.",
     deleteAccountTitle = "Delete your POKYH account for good?",
@@ -262,12 +240,6 @@ val AccountEn = AccountStrings(
     deleteAccountOpenWebsite = "Open website",
     website = "Website",
     websiteHint = "The public POKYH site with all the details.",
-    settingsHint = "Appearance, language, notifications and privacy.",
-    schoolLabel = "School",
-    activityKept = { n -> "POKYH keeps server logs for $n days; older days stay empty." },
-    activityKeptConsent = { n -> "With your consent, time in POKYH stays linked to your account for $n days." },
-    activityKeptYear = "POKYH keeps your active days and sign-ins for the current school year; at its end they move to the school-year archive.",
-    activityKeptYearConsent = "With your consent, your time in POKYH stays linked to your account just as long.",
     less = "Less",
     more = "More",
     accountsHint = "Saved on this device. Tap an account to switch to it.",

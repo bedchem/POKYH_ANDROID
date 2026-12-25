@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,9 +73,11 @@ fun SkeletonBlock(
     height: Dp = LineHeightBody,
     width: Dp? = null,
     shape: Shape = PokyhShapes.xs,
+    /** On a coloured card: a breath of the card's own ink instead of the neutral grey. */
+    tint: Color? = null,
 ) {
     val sized = if (width != null) modifier.width(width) else modifier.fillMaxWidth()
-    Box(modifier = sized.height(height).insetSurface(shape).shimmer(shape))
+    Box(modifier = sized.height(height).then(if (tint != null) Modifier.background(tint, shape) else Modifier.insetSurface(shape)).shimmer(shape))
 }
 
 /** Circular placeholder for an avatar or icon tile. */
@@ -126,78 +130,20 @@ private fun SkeletonRowContent() {
 }
 
 /**
- * The placeholder for a list of standalone [PokyhTileRow]s — the lesson rows on Home and in the
- * Timetable day view, which each carry a leading accent bar.
+ * The placeholder for a list of standalone [PokyhTileRow]s — the lesson rows in the
+ * Timetable day view, the grades and messages on Home.
  */
 @Composable
 fun TileRowSkeleton(modifier: Modifier = Modifier, rows: Int = 3) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.rowGap)) {
         repeat(rows) {
             PokyhTileRow {
-                Box(Modifier.width(4.dp).height(40.dp).insetSurface(PokyhShapes.xs).shimmer(PokyhShapes.xs))
                 SkeletonTextPair(
                     modifier = Modifier.weight(1f),
                     titleWidth = SkeletonWidth.title,
                     subtitleWidth = SkeletonWidth.subtitle,
                 )
                 SkeletonBlock(height = LineHeightBody, width = SkeletonWidth.value)
-            }
-        }
-    }
-}
-
-/** The placeholder for the Mensa dish cards — image band plus two text lines. */
-@Composable
-fun MediaCardSkeleton(modifier: Modifier = Modifier, imageHeight: Dp = 150.dp) {
-    PokyhBleedCard(modifier = modifier) {
-        Box(Modifier.fillMaxWidth().height(imageHeight).insetSurface(PokyhShapes.xs).shimmer(PokyhShapes.xs))
-        Column(
-            modifier = Modifier.padding(PokyhSpacing.card),
-            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
-        ) {
-            SkeletonBlock(height = LineHeightCaption, width = SkeletonWidth.label)
-            SkeletonBlock(height = 16.dp, width = SkeletonWidth.title)
-            SkeletonBlock(height = LineHeightBody, width = SkeletonWidth.body)
-            // The stars' own line, reserved — see MiniStarsSlot for why it can't collapse.
-            MiniStarsPlaceholder()
-        }
-    }
-}
-
-/**
- * The placeholder for one day column of the Home menu strip: the day header, then three dishes
- * as thumbnail + name + stars.
- *
- * Sized from the same [width] the real card uses, so the strip doesn't re-flow horizontally when
- * the menu lands.
- */
-@Composable
-fun MensaDayCardSkeleton(width: Dp, modifier: Modifier = Modifier, dishes: Int = 3) {
-    PokyhCard(modifier = modifier.width(width), padding = PokyhSpacing.md) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SkeletonBlock(height = LineHeightTitle, width = 72.dp)
-            Spacer(Modifier.weight(1f))
-            SkeletonBlock(height = LineHeightCaption, width = 34.dp)
-        }
-        Spacer(Modifier.size(PokyhSpacing.md))
-        repeat(dishes) { index ->
-            if (index > 0) Spacer(Modifier.size(PokyhSpacing.md))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(Modifier.size(46.dp).insetSurface(PokyhShapes.sm).shimmer(PokyhShapes.sm))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-                ) {
-                    SkeletonBlock(height = LineHeightBody, width = 110.dp)
-                    MiniStarsPlaceholder()
-                }
             }
         }
     }
@@ -310,59 +256,6 @@ private fun SkeletonDayColumn(blocks: List<Pair<Float, Float>>, modifier: Modifi
 }
 
 /**
- * The placeholder for a pushed detail screen that leads with an image — the Mensa dish page.
- *
- * Mirrors that page's real structure (hero image, chips, copy, the rating card, the nutrients
- * card), so the layout doesn't rearrange itself around the reader when the dish lands. It
- * replaces a centred spinner, which promised nothing and reserved nothing.
- */
-@Composable
-fun MediaDetailSkeleton(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = PokyhSpacing.screenH),
-        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
-    ) {
-        SkeletonBlock(height = 210.dp, shape = PokyhShapes.xxl)
-        Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-                SkeletonBlock(height = 24.dp, width = 82.dp, shape = PokyhShapes.pill)
-                SkeletonBlock(height = 24.dp, width = 62.dp, shape = PokyhShapes.pill)
-            }
-            SkeletonBlock(height = LineHeightBody, width = SkeletonWidth.body)
-            SkeletonBlock(height = LineHeightBody, width = SkeletonWidth.title)
-        }
-        PokyhCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
-                repeat(5) { SkeletonBlock(height = 26.dp, width = 26.dp, shape = PokyhShapes.xs) }
-                Spacer(Modifier.size(PokyhSpacing.sm))
-                SkeletonBlock(height = LineHeightTitle, width = 52.dp)
-            }
-        }
-        PokyhCard {
-            SkeletonBlock(height = LineHeightCaption, width = SkeletonWidth.label)
-            Spacer(Modifier.size(PokyhSpacing.lg))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                repeat(4) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-                    ) {
-                        SkeletonBlock(height = 18.dp, width = 38.dp)
-                        SkeletonBlock(height = LineHeightCaption, width = 30.dp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * The placeholder for a page of prose — a message, a reminder's body.
  *
  * The lines shorten toward the end of each block, the way a paragraph does. Ruler-straight bars
@@ -394,24 +287,3 @@ fun ArticleSkeleton(modifier: Modifier = Modifier, paragraphs: Int = 2) {
     }
 }
 
-/**
- * A screen-level placeholder for a page built out of stacked cards — used where a whole screen
- * is waiting and there is no more specific shape to promise.
- */
-@Composable
-fun CardStackSkeleton(modifier: Modifier = Modifier, cards: Int = 3) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = PokyhSpacing.screenH),
-        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
-    ) {
-        repeat(cards) {
-            PokyhCard {
-                SkeletonTextPair(titleWidth = SkeletonWidth.title, subtitleWidth = SkeletonWidth.subtitle)
-                Spacer(Modifier.size(PokyhSpacing.lg))
-                SkeletonBlock(height = LineHeightBody, width = SkeletonWidth.body)
-            }
-        }
-    }
-}

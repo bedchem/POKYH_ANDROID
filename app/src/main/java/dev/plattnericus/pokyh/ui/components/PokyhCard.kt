@@ -1,6 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
-import dev.plattnericus.pokyh.ui.theme.PressCard
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,12 +33,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
-import dev.plattnericus.pokyh.ui.theme.PokyhRadius
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.PokyhType.medium
 import dev.plattnericus.pokyh.ui.theme.cardSurface
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import dev.plattnericus.pokyh.ui.theme.pressable
@@ -72,12 +70,15 @@ fun PokyhSection(
     modifier: Modifier = Modifier,
     title: String? = null,
     trailing: @Composable (() -> Unit)? = null,
+    /** Where the section leads: [openLabel] ("Alle") stands at the end of its title. */
+    onOpen: (() -> Unit)? = null,
+    openLabel: String? = null,
     contentSpacing: Dp = PokyhSpacing.rowGap,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (title != null) {
-            PokyhSectionHeader(title = title, trailing = trailing)
+            PokyhSectionHeader(title = title, trailing = trailing, onOpen = onOpen, openLabel = openLabel)
             Spacer(Modifier.size(PokyhSpacing.headerContent))
         }
         Column(verticalArrangement = Arrangement.spacedBy(contentSpacing)) { content() }
@@ -90,6 +91,8 @@ fun PokyhSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+    openLabel: String? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -101,13 +104,14 @@ fun PokyhSectionHeader(
             color = PokyhTheme.colors.textPrimary,
             modifier = Modifier.weight(1f),
         )
+        if (onOpen != null) PokyhTextButton(text = openLabel ?: dev.plattnericus.pokyh.core.i18n.strings().home.all, onClick = onOpen)
         if (trailing != null) trailing()
     }
 }
 
 /**
- * All-caps eyebrow. Above a screen title, or as the label of a block inside a card. Deliberately
- * quiet — it's a signpost, not a heading, and it lets the thing under it be the loud one.
+ * The small line over a group of rows, or the label of a block inside a card. Deliberately quiet —
+ * it's a signpost, not a heading, and it lets the thing under it be the loud one.
  */
 @Composable
 fun PokyhLabel(
@@ -116,8 +120,8 @@ fun PokyhLabel(
     color: androidx.compose.ui.graphics.Color = PokyhTheme.colors.textTertiary,
 ) {
     Text(
-        text = text.uppercase(),
-        style = PokyhType.label,
+        text = text,
+        style = PokyhType.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
         color = color,
         modifier = modifier,
     )
@@ -143,7 +147,7 @@ fun PokyhCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.pressable(interactionSource, PressCard) else Modifier)
+            .then(if (onClick != null) Modifier.pressable(interactionSource) else Modifier)
             .cardSurface(shape)
             .then(
                 if (onClick != null) {
@@ -156,38 +160,6 @@ fun PokyhCard(
                 },
             )
             .padding(padding),
-        content = content,
-    )
-}
-
-/**
- * A card whose content bleeds to its edges — an image header, a full-width chart. Same surface
- * and radius as [PokyhCard], but it clips instead of padding, so the caller pads the parts that
- * need it.
- */
-@Composable
-fun PokyhBleedCard(
-    modifier: Modifier = Modifier,
-    shape: Shape = PokyhShapes.xl,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.pressable(interactionSource, PressCard) else Modifier)
-            .cardSurface(shape)
-            .clip(shape)
-            .then(
-                if (onClick != null) {
-                    Modifier
-                        .pressHighlight(interactionSource, shape)
-                        .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-                } else {
-                    Modifier
-                },
-            ),
         content = content,
     )
 }
@@ -210,11 +182,8 @@ fun <T> PokyhListCard(
     itemContent: @Composable (T) -> Unit,
 ) {
     if (items.isEmpty()) return
-    Column(modifier = modifier.fillMaxWidth().cardSurface(shape).clip(shape)) {
-        items.forEachIndexed { index, item ->
-            if (index > 0) PokyhRowSeparator()
-            itemContent(item)
-        }
+    Column(modifier = modifier.fillMaxWidth().cardSurface(shape).clip(shape).padding(vertical = PokyhSpacing.sm)) {
+        items.forEach { itemContent(it) }
     }
 }
 
@@ -388,7 +357,7 @@ fun PokyhTileRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.pressable(interactionSource, PressCard) else Modifier)
+            .then(if (onClick != null) Modifier.pressable(interactionSource) else Modifier)
             .cardSurface(shape)
             .then(
                 if (onClick != null) {
@@ -434,12 +403,15 @@ fun PokyhFeatureTile(
     /** A fixed height instead of [minHeight] — for a grid whose tiles must line up regardless of
      * how long each label is. The title is held to one (fitted) line so it always fits. */
     height: Dp? = null,
-    glyphSize: Dp = 52.dp,
     glyphAlpha: Float = 0.20f,
+    /** A page of nothing but tiles: larger words, and a sign that grows with the tile. */
+    large: Boolean = false,
     /** How much is waiting there, small in the top corner; 0 shows nothing. */
     count: Int = 0,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val sign = if (large && height != null) (height * 0.42f).coerceIn(56.dp, 84.dp) else 52.dp
+    val arrow = if (large) 36.dp else 30.dp
     Column(
         modifier = modifier
             .then(if (height != null) Modifier.height(height) else Modifier.heightIn(min = minHeight))
@@ -459,7 +431,7 @@ fun PokyhFeatureTile(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                 PokyhFittedText(
                     text = title,
-                    style = PokyhType.title3,
+                    style = if (large) PokyhType.title2 else PokyhType.title3,
                     color = tone.ink,
                     maxLines = if (height != null) 1 else 2,
                     modifier = Modifier.weight(1f),
@@ -479,7 +451,7 @@ fun PokyhFeatureTile(
                     text = subtitle,
                     style = PokyhType.caption,
                     color = tone.ink.copy(alpha = 0.78f),
-                    maxLines = 2,
+                    maxLines = if (height != null) 1 else 2,
                 )
             }
         }
@@ -493,12 +465,12 @@ fun PokyhFeatureTile(
                 imageVector = glyph,
                 contentDescription = null,
                 tint = tone.ink.copy(alpha = glyphAlpha),
-                modifier = Modifier.size(glyphSize),
+                modifier = Modifier.size(sign),
             )
             Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(arrow)
                     .background(tone.ink.copy(alpha = 0.14f), PokyhShapes.pill),
                 contentAlignment = Alignment.Center,
             ) {
@@ -506,7 +478,7 @@ fun PokyhFeatureTile(
                     imageVector = PokyhIcons.openTile,
                     contentDescription = null,
                     tint = tone.ink,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(arrow / 2),
                 )
             }
         }
@@ -515,25 +487,3 @@ fun PokyhFeatureTile(
 
 // ── Statistics ──────────────────────────────────────────────────────────────
 
-/**
- * A labelled number. [PokyhType.statSmall]-sized by default — the compact form that sits two or
- * three to a row inside a card. Screens showing one hero number style it directly with
- * [PokyhType.statLarge] rather than passing a size in here.
- */
-@Composable
-fun PokyhStat(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    valueColor: androidx.compose.ui.graphics.Color = PokyhTheme.colors.textPrimary,
-    alignment: Alignment.Horizontal = Alignment.Start,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = alignment,
-        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs),
-    ) {
-        Text(value, style = PokyhType.statSmall, color = valueColor)
-        Text(label, style = PokyhType.caption.medium(), color = PokyhTheme.colors.textSecondary)
-    }
-}

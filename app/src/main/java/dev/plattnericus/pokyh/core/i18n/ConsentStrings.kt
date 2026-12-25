@@ -51,7 +51,7 @@ val ConsentDe = ConsentStrings(
         "Endet sie, meldet sich POKYH auf diesem Handy selbst neu an. Dein Passwort bleibt hier verschlüsselt und geht nur an WebUntis.",
         "Google stellt alles verschlüsselt zu und sieht nur, dass und wann etwas kommt.",
         "Nach Stundenausfällen sieht die App selbst nach, beim Digitalen Register auch nach dem Rest. Dort läuft die Anmeldung über den POKYH-Server, der das Passwort nicht speichert.",
-        "Es wird nur gelesen. Schaltest du es aus oder meldest dich ab, löscht der Server die Sitzung.",
+        "Es wird nur gelesen. Schaltest du es aus oder meldest dich ab, löscht der Server die Sitzung. Deine Antwort merkt sich dein POKYH-Konto, damit du nur einmal gefragt wirst.",
     ),
 )
 
@@ -77,7 +77,7 @@ val ConsentIt = ConsentStrings(
         "Quando finisce, POKYH accede di nuovo da sola su questo telefono. La tua password resta qui, cifrata, e va solo a WebUntis.",
         "Google consegna tutto in forma cifrata e vede solo che arriva qualcosa e quando.",
         "Le ore annullate le controlla l’app stessa, con il Digitales Register anche il resto. Lì l’accesso passa dal server di POKYH, che non salva la password.",
-        "Si legge soltanto. Se lo disattivi o esci dall’account, il server cancella la sessione.",
+        "Si legge soltanto. Se lo disattivi o esci dall’account, il server cancella la sessione. Il tuo account POKYH ricorda la risposta, così te lo chiediamo una volta sola.",
     ),
 )
 
@@ -103,6 +103,6 @@ val ConsentEn = ConsentStrings(
         "When it ends, POKYH signs in again by itself on this phone. Your password stays encrypted here and only goes to WebUntis.",
         "Google delivers everything encrypted and only sees that something comes, and when.",
         "The app itself looks for cancelled lessons, and with the Digitales Register for the rest as well. There the sign-in goes through the POKYH server, which doesn’t store the password.",
-        "It only reads. If you turn it off or sign out, the server deletes the session.",
+        "It only reads. If you turn it off or sign out, the server deletes the session. Your POKYH account remembers your answer, so you are only asked once.",
     ),
 )

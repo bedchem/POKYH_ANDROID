@@ -1,6 +1,10 @@
 package dev.plattnericus.pokyh.core.widgets
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 /**
  * Compact, disk-cacheable slices of app data for the home-screen widgets — Android port of iOS'
@@ -23,6 +27,8 @@ data class LessonSnapshot(
     val isExam: Boolean,
     /** "Mathematik"; empty in what was stored before there was one. */
     val longName: String = "",
+    /** The subject's colour in the timetable, in degrees: the widget doesn't know the year's other subjects. */
+    val hue: Float? = null,
 )
 
 @Serializable
@@ -84,15 +90,18 @@ data class TodosSnapshot(
     val ticked: Set<String> = emptySet(),
 )
 
+/** A dish of the Mensa; [rating] of 5 from [ratings] votes, as far as this phone knows. */
+@Serializable
+data class MenuDishSnapshot(val name: String, val extras: String = "", val photo: String? = null, val rating: Double = 0.0, val ratings: Int = 0)
+
 /** One day of the Mensa's menu; [date] as yyyy-MM-dd. */
 @Serializable
-data class MenuDaySnapshot(
-    val date: String,
-    val dishes: List<String>,
-    /** The dish with a photo, and where that is. */
-    val lead: String? = null,
-    val photo: String? = null,
-)
+data class MenuDaySnapshot(val date: String, val dishes: List<@Serializable(with = DishOrName::class) MenuDishSnapshot>)
+
+/** Before version 1.4 a dish was kept as its name alone: the widget still shows those until the menu is read again. */
+private object DishOrName : JsonTransformingSerializer<MenuDishSnapshot>(MenuDishSnapshot.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement = if (element is JsonPrimitive) JsonObject(mapOf("name" to element)) else element
+}
 
 /** The menu belongs to the school, not to a person. */
 @Serializable

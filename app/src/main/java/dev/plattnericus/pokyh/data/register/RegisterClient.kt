@@ -180,8 +180,14 @@ class RegisterClient internal constructor(
         return UntisClient.DownloadedAttachment(name, a.type.substringBefore(';').trim().ifEmpty { "application/octet-stream" }, a.bytes)
     }
 
-    private suspend fun call(s: UserSession, path: String, method: String, body: JsonObject?): Answer {
-        // Offline the session is a copy without its register session: nothing can be read.
+    /** As [UntisClient.signedIn]. */
+    @Volatile
+    var signedIn: (suspend (UserSession) -> UserSession?)? = null
+
+    private suspend fun call(asked: UserSession, path: String, method: String, body: JsonObject?): Answer {
+        // A stored copy has no register session: the sign-in behind it is waited for. Offline there
+        // is none, and nothing can be read.
+        val s = if (asked.isStored) signedIn?.invoke(asked) ?: asked else asked
         if (s.sessionId.isBlank() || s.apiToken.isNullOrBlank()) throw AppError.offlineNotSaved
         val sealed = s.sessionId
         val token = s.apiToken

@@ -3,10 +3,8 @@ package dev.plattnericus.pokyh.ui.absences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.util.SchoolDates
 import dev.plattnericus.pokyh.core.util.mondayOfWeek
-import dev.plattnericus.pokyh.core.util.toLocalDate
 import dev.plattnericus.pokyh.core.util.toYyyyMMdd
 import dev.plattnericus.pokyh.data.model.AbsenceEntry
 import dev.plattnericus.pokyh.data.model.AbsenceMeta
@@ -18,9 +16,6 @@ import dev.plattnericus.pokyh.data.untis.SchoolYears
 import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.state.AppState
 import javax.inject.Inject
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.data.model.AbsenceReason
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,9 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.plus
 import kotlinx.serialization.builtins.ListSerializer
 
 // The missed minutes and the rate are worked out as on the web — see [AbsenceCalc].

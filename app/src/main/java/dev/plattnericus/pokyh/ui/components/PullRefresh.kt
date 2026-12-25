@@ -15,6 +15,7 @@ import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,21 +24,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import dev.plattnericus.pokyh.ui.theme.Brand
+import androidx.compose.ui.draw.clipToBounds
+import dev.plattnericus.pokyh.data.network.SharedAnswers
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
+import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-/** Shorter than this the spinner only flickers, and an answer from the cache looks like nothing happened. */
-private const val MIN_SPIN_MS = 500L
+/** Shorter than this nobody sees that anything happened, and an answer from the cache looks like nothing. */
+private const val MIN_WORK_MS = 600L
 
-/**
- * Pull down to read the page again, the same everywhere. What is on screen stays while it loads.
- *
- * The spinner is held here rather than bound to [refreshing] directly: Material only puts it away
- * when the flag goes from true to false, so a refresh that ends at once would leave it hanging.
- */
+/** Pull down to read the page again, the same everywhere. What is on the page stays meanwhile. */
 @Composable
 fun PokyhPullRefresh(
     refreshing: Boolean,
@@ -48,28 +46,35 @@ fun PokyhPullRefresh(
 ) {
     val state = rememberPullToRefreshState()
     val running by rememberUpdatedState(refreshing)
-    var spinning by remember { mutableStateOf(false) }
-    LaunchedEffect(spinning) {
-        if (!spinning) return@LaunchedEffect
-        delay(MIN_SPIN_MS)
+    var working by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (!working) return@LaunchedEffect
+        delay(MIN_WORK_MS)
         snapshotFlow { running }.first { !it }
-        spinning = false
+        working = false
     }
+    // Felt where it can be let go.
+    val haptics = rememberHaptics()
+    val ready by remember { derivedStateOf { state.distanceFraction >= 1f } }
+    LaunchedEffect(ready) { if (ready && !working) haptics.picked() }
     Box(
         modifier
             .fillMaxSize()
-            .pullToRefresh(isRefreshing = spinning, state = state, enabled = enabled) {
-                spinning = true
+            .clipToBounds()
+            .pullToRefresh(isRefreshing = working, state = state, enabled = enabled) {
+                working = true
+                // Asked for by hand: nothing read a moment ago answers it.
+                SharedAnswers.forget()
                 onRefresh()
             },
     ) {
         content()
         PullToRefreshDefaults.Indicator(
             state = state,
-            isRefreshing = spinning,
+            isRefreshing = working,
+            containerColor = PokyhTheme.colors.menu,
+            color = PokyhTheme.colors.accentText,
             modifier = Modifier.align(Alignment.TopCenter),
-            containerColor = PokyhTheme.colors.card,
-            color = Brand.accent,
         )
     }
 }

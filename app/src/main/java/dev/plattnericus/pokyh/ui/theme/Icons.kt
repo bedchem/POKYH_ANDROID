@@ -6,11 +6,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * Every icon in the app, in one place, drawn from one family — Phosphor (see [Ph]).
  *
  * The rule, and the whole reason this file exists: **[Ph] regular for everything**. The [PhFill]
- * weight appears in exactly three situations, each of which is a state and not a style choice:
+ * weight appears in exactly four situations, three of them a state and not a style choice:
  *
  *  - the selected bottom-nav tab ([navSelected])
  *  - a status badge whose colored disc *is* the signal (ok / error / warning / verified)
  *  - a filled rating star
+ *  - the large faint picture on a coloured tile, as on iOS ([tileMessages] and its siblings)
  *
  * That replaces the previous arrangement, where screens imported `Icons.Filled.*`,
  * `Icons.Outlined.*` and `Icons.AutoMirrored.Filled.*` ad hoc, so a filled 24dp Material glyph
@@ -47,10 +48,11 @@ object PokyhIcons {
     val forward = Ph.ArrowRight
     val chevronRight = Ph.CaretRight
     val chevronLeft = Ph.CaretLeft
+    /** Behind a section's title that leads somewhere. */
+    val sectionOpen = PhBold.CaretRight
 
     /** The caret on a menu trigger — rotates 180° when the menu is open. */
     val expandMenu = Ph.CaretDown
-    val collapseMenu = Ph.CaretUp
     val close = Ph.X
     val add = Ph.Plus
     val more = Ph.DotsThreeVertical
@@ -114,16 +116,12 @@ object PokyhIcons {
     val timetable = Ph.CalendarBlank
     val calendarDay = Ph.CalendarDots
     val exam = Ph.ClipboardText
-    /** The web's class page glyphs (Phosphor bold): exams, homework, an open absence. */
-    val classExams = PhBold.Exam
     val classHomework = PhBold.NotePencil
     val absenceOpen = PhBold.XCircle
     val noExam = PhFill.SealCheck
     val grades = Ph.ChartBar
-    val gradeTrend = Ph.ChartLineUp
     val todos = Ph.ListChecks
     val reminders = Ph.Bell
-    val classRegister = Ph.BookBookmark
     val classMembers = Ph.UsersThree
     val absences = Ph.CalendarX
     val subjects = Ph.Books
@@ -132,6 +130,7 @@ object PokyhIcons {
     val dish = Ph.Pizza
     val holiday = Ph.Umbrella
     val weekend = Ph.Sun
+    val place = Ph.MapPin
     val room = Ph.MapPin
     // The lesson popup, as the website's.
     val lessonTeacher = Ph.ChalkboardTeacher
@@ -156,7 +155,6 @@ object PokyhIcons {
     val openOut = Ph.ArrowSquareOut
     val replacement = Ph.ArrowsLeftRight
     val recent = Ph.ClockCounterClockwise
-    val calculator = Ph.Function
     val target = Ph.Target
     val document = Ph.FileText
     val live = PhFill.Lightning
@@ -205,13 +203,14 @@ object PokyhIcons {
 
     // ── Ratings ──────────────────────────────────────────────────────────────
 
+    /** Sends Santa across the screen while the Christmas theme is on. */
+    val santa = Ph.Gift
     val starFilled = PhFill.Star
     val starEmpty = Ph.Star
 
     // ── Settings ─────────────────────────────────────────────────────────────
 
     val appearance = Ph.PaintBrush
-    val themeSystem = Ph.CircleHalf
     val themeLight = Ph.Sun
     val themeDark = Ph.Moon
 
@@ -230,27 +229,29 @@ object PokyhIcons {
      */
     val dragHandle = Ph.ArrowsDownUp
 
-    /**
-     * Whether a section is switched on. A filled check and an empty ring, not an eye: the
-     * control is a choice about what the list contains, and a check reads as a choice where an
-     * eye reads as a preview. [PhFill] is allowed here for the same reason it is allowed on a
-     * status badge — the fill *is* the state.
-     */
-    val sectionShown = PhFill.CheckCircle
-    val sectionHidden = Ph.Circle
     val reset = Ph.ArrowsCounterClockwise
     val undo = Ph.ArrowUUpLeft
     val radioOn = PhFill.CheckCircle
     val radioOff = Ph.Circle
     val dot = PhFill.Circle
 
-    // ── Decorative ───────────────────────────────────────────────────────────
-    // Large, low-opacity glyphs used as the illustration on a color-blocked category tile.
-    // Same family as every functional icon, so a tile reads as part of the app rather than as
-    // pasted-in artwork — which is what the PNG doodles they replaced looked like.
+    // ── Coloured tiles ───────────────────────────────────────────────────────
+    // The large, faint, filled picture on a tile of Home and School: iOS' symbols in this family.
+
+    val tileGrades = PhFill.ChartBar
+    val tileMessages = PhFill.Envelope
+    val tileAbsences = PhFill.UserMinus
+    val tileTodos = PhFill.ListChecks
+    val tileReminders = PhFill.Bell
+    val tileClassRegister = PhFill.Book
+    val tileClass = PhFill.UsersThree
+    val tileNotebook = PhFill.Note
+    val tileDocuments = PhFill.Folder
+
+    // ── Places ───────────────────────────────────────────────────────────────
+    // The same places where they stand small, in the search and in lists.
 
     val decorSubjects = Ph.Books
-    val decorMessages = Ph.Envelope
     /** A subject's trend: up (and turned down for falling), level. */
     val trendUp = Ph.ArrowUpRight
     val trendFlat = Ph.ArrowRight
@@ -259,10 +260,6 @@ object PokyhIcons {
     val decorReminders = Ph.Bell
     val decorClassRegister = Ph.BookBookmark
     val decorClassMembers = Ph.UsersThree
-    val decorDish = Ph.Pizza
-    val decorCelebrate = Ph.Confetti
-    val decorMood = Ph.Smiley
-    val decorBackpack = Ph.Backpack
 
     // ── Lesson marks ─────────────────────────────────────────────────────────
     // What WebUntis's per-period `icons` array can say. See [lessonMarkIcon].
@@ -291,7 +288,6 @@ object PokyhIcons {
     val support = Ph.Coffee
     val copy = Ph.Copy
     val absenceCalculator = Ph.Calculator
-    val switchCanteen = Ph.ArrowsLeftRight
 }
 
 /**

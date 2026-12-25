@@ -1,6 +1,5 @@
 package dev.plattnericus.pokyh.data.network
 
-import android.util.Base64
 import dev.plattnericus.pokyh.BuildConfig
 
 /**
@@ -40,10 +39,6 @@ object Config {
     val untisBase: String = BuildConfig.UNTIS_BASE_URL
     val school: String = BuildConfig.UNTIS_SCHOOL
     const val untisClient: String = "pockyh"
-
-    /** schoolname cookie: "_" + base64(school) */
-    val schoolCookie: String
-        get() = "_" + Base64.encodeToString(school.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 
     object Routes {
         // WebUntis
@@ -106,11 +101,6 @@ object Config {
                 add("$messages/$messageId/attachments/$attachmentId")
                 add("$messages/$messageId/attachments/$attachmentId/content")
             }
-        }
-        fun messageFolder(folder: String): String = when (folder) {
-            "sent" -> messagesSent
-            "drafts" -> messagesDrafts
-            else -> messages
         }
 
         // POKYH Backend

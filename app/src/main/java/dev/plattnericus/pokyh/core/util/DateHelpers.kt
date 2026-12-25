@@ -67,7 +67,6 @@ fun todayLocalDate(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDef
 
 /** Schuljahr-Kalender — entspricht `enum SchoolDates` aus DateHelpers.swift. */
 object SchoolDates {
-    fun todayIso(): String = todayLocalDate().toString()
     fun todayNum(): Int = todayLocalDate().toYyyyMMdd()
 
     /** Minuten seit Mitternacht auf der Schul-Uhr (Europe/Rome) — dieselbe Zone wie die Stundenzeiten. */

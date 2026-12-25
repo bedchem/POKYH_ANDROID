@@ -1,5 +1,13 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.season.hatOnLogo
+import dev.plattnericus.pokyh.ui.season.SantaHat
+import dev.plattnericus.pokyh.core.art.Season
+import dev.plattnericus.pokyh.core.art.LocalSeason
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -15,10 +23,9 @@ import dev.plattnericus.pokyh.R
  * background — so it drops in anywhere at any size.
  */
 @Composable
-fun PokyhMark(size: Dp, modifier: Modifier = Modifier) {
-    Image(
-        painter = painterResource(id = R.drawable.pokyh_logo),
-        contentDescription = null,
-        modifier = modifier.size(size),
-    )
+fun PokyhMark(size: Dp, modifier: Modifier = Modifier, shape: Shape = RectangleShape) {
+    Box(modifier.size(size)) {
+        Image(painterResource(id = R.drawable.pokyh_logo), contentDescription = null, modifier = Modifier.size(size).clip(shape))
+        if (LocalSeason.current == Season.Christmas) SantaHat(Modifier.hatOnLogo())
+    }
 }

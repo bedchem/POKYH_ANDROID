@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -22,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -102,8 +102,8 @@ fun CommentSort(order: CommentOrder, onChange: (CommentOrder) -> Unit, modifier:
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = colors.card,
+            shape = PokyhShapes.lg,
+            containerColor = colors.menu,
             modifier = Modifier.widthIn(min = 190.dp),
         ) {
             CommentOrder.entries.forEach { value ->
@@ -227,8 +227,8 @@ internal fun EmojiReact(reactions: List<ApiReaction>, value: String?, own: Decor
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = colors.card,
+            shape = PokyhShapes.lg,
+            containerColor = colors.menu,
         ) {
             Column(Modifier.width(268.dp).padding(horizontal = 8.dp)) {
                 if (total > 0) {
@@ -311,7 +311,7 @@ private fun EmojiSearch(value: String?, pick: (String) -> Unit) {
 
     Spacer(Modifier.height(8.dp))
     Box(
-        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(14.dp)).background(colors.cardAlt).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().fieldSurface().height(48.dp).padding(horizontal = 16.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (query.isEmpty()) {

@@ -153,6 +153,14 @@ class ProfileViewModel @Inject constructor(
 
     fun chooseArtStyle(style: ArtStyle) = appState.chooseArtStyle(style)
 
+    private val _seasonFailed = MutableStateFlow(false)
+    val seasonFailed: StateFlow<Boolean> = _seasonFailed.asStateFlow()
+
+    fun showSeason(on: Boolean) {
+        _seasonFailed.value = false
+        appState.showSeason(on) { _seasonFailed.value = true }
+    }
+
     /** Best-effort Metadaten-Refresh für ein gespeichertes Konto — meldet sich mit dem
      * gespeicherten Passwort erneut an, um Klassennamen/Avatar aufzufrischen, OHNE die aktive
      * Sitzung zu wechseln (ProfileView.swift `refreshAccount` für ein nicht-aktives Konto). */
@@ -394,10 +402,15 @@ class ProfileViewModel @Inject constructor(
     private val _activity = MutableStateFlow<ActivityState>(ActivityState.Loading)
     val activity: StateFlow<ActivityState> = _activity.asStateFlow()
 
-    /** The account's activity from the POKYH server; needs the POKYH account (backend token). */
+    /**
+     * The account's activity from the POKYH server; needs the POKYH account (backend token). What was
+     * read before is there at once the next time the profile opens and is only brought up to date.
+     */
     fun loadActivity(force: Boolean = false) {
         if (!force && _activity.value is ActivityState.Loaded) return
-        _activity.value = ActivityState.Loading
+        val who = appState.session.value?.username
+        val known = lastActivity?.takeIf { it.first == who }?.second
+        _activity.value = known?.let { ActivityState.Loaded(it) } ?: ActivityState.Loading
         viewModelScope.launch {
             // Opened while the sign-in is still on its way: it waits for it.
             val token = appState.awaitApiToken()
@@ -405,12 +418,19 @@ class ProfileViewModel @Inject constructor(
                 _activity.value = ActivityState.Unavailable
                 return@launch
             }
-            _activity.value = try {
-                ActivityState.Loaded(backendClient.accountActivity(token))
+            try {
+                val now = backendClient.accountActivity(token)
+                lastActivity = who?.let { it to now }
+                _activity.value = ActivityState.Loaded(now)
             } catch (e: Exception) {
-                ActivityState.Failed(e.message ?: "network_error")
+                if (known == null) _activity.value = ActivityState.Failed(e.message ?: "network_error")
             }
         }
+    }
+
+    private companion object {
+        /** Whose activity was read last, for as long as the app runs. */
+        var lastActivity: Pair<String, ApiAccountActivity>? = null
     }
 }
 

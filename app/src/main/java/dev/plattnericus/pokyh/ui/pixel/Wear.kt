@@ -8,7 +8,7 @@ import kotlin.math.floor
  * a hat reaches up into negative rows. Each one is drawn once and kept.
  */
 object Wear {
-    enum class Item { PartyHat, GradCap, Crown, Shades }
+    enum class Item { PartyHat, GradCap, Crown, Shades, SantaHat }
 
     private fun p(x: Int, y: Int) = Pt(x, y)
 
@@ -46,6 +46,7 @@ object Wear {
                 s.mass(band + points, "gd", deep = true)
                 s.set(16, -1, "rd3").set(20, -2, "wt3").set(24, -3, "lc3").set(19, -7, "gd4")
             }
+            Item.SantaHat -> s.paste(santaHatSprite(), 21, -7)
             Item.Shades -> {
                 s.fill(line(5, 15, 11, 13) + line(29, 11, 35, 9), "ik2")
                 s.mass(soft(10, 9, 9, 6, 2.0), "ik", outline = false)

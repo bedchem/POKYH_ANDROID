@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.register
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +49,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 
 /** The register's text (cleaned HTML) as plain lines: tags out, line breaks kept. */
 private fun plain(html: String): String =
@@ -74,9 +73,7 @@ fun RegisterDocumentsScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlace
         viewModel.linkOpened()
     }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = { PokyhTopBar(title = t.documents, eyebrow = t.docSubtitle, nav = TopBarNav.Back(onNavigateBack)) },
     ) { inner ->
         Column(

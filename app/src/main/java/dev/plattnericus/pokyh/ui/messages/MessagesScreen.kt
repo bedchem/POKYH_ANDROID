@@ -2,10 +2,11 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import dev.plattnericus.pokyh.ui.components.HeaderIcon
 import dev.plattnericus.pokyh.ui.components.LoadingFade
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,7 +39,6 @@ import dev.plattnericus.pokyh.ui.components.EmptyStateView
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.InitialAvatar
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
-import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhListCard
 import dev.plattnericus.pokyh.ui.components.PokyhSegmentedControl
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
@@ -52,12 +51,10 @@ import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.atTime
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -92,9 +89,7 @@ fun MessagesScreen(
     var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = ui.selecting) { viewModel.clearSelection() }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = {
             PokyhTopBar(
                 title = if (ui.selecting) strings().messages.selectedCount(ui.selected.size) else strings().nav.messages,
@@ -102,34 +97,15 @@ fun MessagesScreen(
                 actions = if (ui.selecting) {
                     {
                         PokyhTextButton(text = strings().messages.selectAll, onClick = viewModel::selectAll)
-                        PokyhIconButton(
-                            icon = PokyhIcons.delete,
-                            contentDescription = strings().messages.delete,
-                            onClick = { confirmDelete = true },
-                            tint = Brand.danger,
-                        )
+                        HeaderIcon(PokyhIcons.delete, strings().messages.delete, tint = Brand.danger) { confirmDelete = true }
                     }
                 } else {
                     {
-                    // Only the inbox has a read state, so the action only exists there — and it
-                    // greys out once nothing is left to mark, rather than disappearing.
-                    if (ui.folder == MessageFolder.Inbox) {
-                        PokyhTextButton(
-                            text = strings().messages.markAllRead,
-                            icon = PokyhIcons.markAllRead,
-                            onClick = viewModel::markAllRead,
-                            enabled = ui.unreadIds.isNotEmpty() && !ui.markingAll,
-                        )
-                    }
-                    if (viewModel.canWrite) {
-                        PokyhIconButton(
-                            icon = PokyhIcons.compose,
-                            contentDescription = strings().messages.compose,
-                            onClick = viewModel::openCompose,
-                            tint = Brand.onAccent,
-                            containerColor = Brand.accent,
-                        )
-                    }
+                        // Only the inbox has a read state, and only while something in it is unread.
+                        if (ui.folder == MessageFolder.Inbox && ui.unreadIds.isNotEmpty()) {
+                            HeaderIcon(PokyhIcons.markAllRead, strings().messages.markAllRead, enabled = !ui.markingAll, onClick = viewModel::markAllRead)
+                        }
+                        if (viewModel.canWrite) HeaderIcon(PokyhIcons.compose, strings().messages.compose, onClick = viewModel::openCompose)
                     }
                 },
             )
@@ -245,8 +221,8 @@ fun MessagesScreen(
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xl,
-            containerColor = PokyhTheme.colors.card,
+            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xxl,
+            containerColor = PokyhTheme.colors.surface,
             title = { Text(strings().messages.deleteConfirm(ui.selected.size), style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             confirmButton = {
                 PokyhTextButton(text = strings().messages.delete, color = Brand.danger, onClick = { confirmDelete = false; viewModel.deleteSelected() })
@@ -280,7 +256,7 @@ private fun MessageRow(msg: MessagePreview, onClick: () -> Unit, selected: Boole
             .then(if (selected) Modifier.background(colors.accentTint) else Modifier)
             .pressHighlight(interactionSource, shape = null)
             .combinedClickable(interactionSource = interactionSource, indication = null, onClick = onClick, onLongClick = onLongClick)
-            .padding(PokyhSpacing.card),
+            .padding(horizontal = PokyhSpacing.card, vertical = PokyhSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.iconText),
         verticalAlignment = Alignment.CenterVertically,
     ) {

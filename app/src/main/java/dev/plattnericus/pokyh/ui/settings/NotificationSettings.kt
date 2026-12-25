@@ -130,7 +130,7 @@ class NotificationSettingsViewModel @Inject constructor(
     /** The answer for these accounts: a yes comes from BackgroundQuestionSheet only, a no counts at once. */
     fun answerBackground(usernames: Collection<String>, agreed: Boolean) {
         viewModelScope.launch {
-            prefsStore.answerBackground(usernames, agreed)
+            appState.answerBackground(usernames, agreed)
             // Android's own "Allow" after the yes, as after the sign-in; it asks nobody who allowed them already.
             if (agreed) appState.askForNotifPermission()
         }

@@ -61,6 +61,8 @@ object PixelPalette {
         "wt" to Material(t("#5aa9e6"), shade = hex("#1d2f73"), out = hex("#0f1a45")),
         // Cheeks.
         "pk" to Material(t("#f59ab0"), shade = hex("#b0446a")),
+        // Skin.
+        "sn" to Material(t("#f0bf98"), shade = hex("#b0644e"), out = hex("#4a2018")),
         // The sky in the windows: by day and by night.
         "sk" to Material(t("#8fcdf3"), shade = hex("#1d2f73"), out = hex("#0f1a45")),
         "nt" to Material(t("#1d2652"), shade = hex("#05081f"), out = hex("#03040f"), light = hex("#6d7fd0")),

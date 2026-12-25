@@ -1,17 +1,15 @@
 package dev.plattnericus.pokyh.ui.classreg
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,7 +26,6 @@ import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.SmoothCornerShape
 
 // One class-register (Klassenbuch) entry and its row, as the web's
 // components/class/ClassregEntry.tsx: a calendar tile in the tone of the category, what was noted
@@ -57,21 +54,19 @@ private fun dateOf(d: Int): java.time.LocalDate? = runCatching { java.time.Local
 
 /** One entry (the web's `EntryRow`): the 48dp calendar tile, the subject, the note, who and when, the category. */
 @Composable
-internal fun ClassregEntryRow(ev: ClassregEvent, first: Boolean) {
+internal fun ClassregEntryRow(ev: ClassregEvent) {
     val colors = PokyhTheme.colors
     val tone = classregTone(ev.categoryName, ev.eventReasonName)
     val body = ev.text.ifEmpty { ev.eventReasonName }
     val day = dateOf(ev.createDate)
     Column(Modifier.fillMaxWidth()) {
-        // The thin rule between entries, inset 14dp, none above the first.
-        if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.line))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(tone.fill),
+                Modifier.size(48.dp).clip(PokyhShapes.md).background(tone.fill),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -103,7 +98,7 @@ internal fun ClassregEntryRow(ev: ClassregEvent, first: Boolean) {
                 }
                 if (ev.categoryName.isNotEmpty() || ev.eventReasonName.isNotEmpty()) {
                     Column(
-                        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(tone.fill).padding(horizontal = 12.dp, vertical = 6.dp),
+                        Modifier.padding(top = 10.dp).clip(PokyhShapes.sm).background(tone.fill).padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         if (ev.categoryName.isNotEmpty()) {
                             Text(ev.categoryName, style = PokyhType.caption.copy(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold), color = tone.ink, modifier = Modifier.alpha(0.75f))
@@ -122,50 +117,8 @@ internal fun ClassregEntryRow(ev: ClassregEvent, first: Boolean) {
 @Composable
 internal fun ClassregEntryList(items: List<ClassregEvent>, modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxWidth().clip(SmoothCornerShape(24.dp)).background(PokyhTheme.colors.card).padding(8.dp),
+        modifier.fillMaxWidth().clip(PokyhShapes.xl).background(PokyhTheme.colors.card).padding(8.dp),
     ) {
-        items.forEachIndexed { i, ev -> ClassregEntryRow(ev, first = i == 0) }
-    }
-}
-
-/** The web's `Section` (components/app/Page.tsx): the title at 20 extra bold, an action on the right, 14dp to the content. */
-@Composable
-internal fun WebSection(
-    title: String,
-    modifier: Modifier = Modifier,
-    action: (@Composable () -> Unit)? = null,
-    titleIcon: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (titleIcon != null) titleIcon()
-            Text(
-                title,
-                style = PokyhType.title2.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em),
-                color = PokyhTheme.colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            if (action != null) action()
-        }
-        content()
-    }
-}
-
-/** The web's page header (components/app/Page.tsx, `PageHeader`): the title at 34, the subtitle under it, the actions below. */
-@Composable
-internal fun WebPageHeader(title: String, subtitle: String?, modifier: Modifier = Modifier, actions: (@Composable () -> Unit)? = null) {
-    Column(modifier.fillMaxWidth().padding(top = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column {
-            Text(
-                title,
-                style = PokyhType.largeTitle.copy(fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.05).em),
-                color = PokyhTheme.colors.textPrimary,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = PokyhType.body.copy(fontSize = 15.sp, lineHeight = 24.sp), color = PokyhTheme.colors.textSecondary, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
-        if (actions != null) actions()
+        items.forEach { ClassregEntryRow(it) }
     }
 }

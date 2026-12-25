@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.reminders
 
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -72,24 +73,27 @@ class RemindersViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            appState.session.collectLatest { s ->
+            combine(appState.session, appState.isOffline) { s, offline -> s to offline }.distinctUntilChanged { a, b ->
+                a.first?.username == b.first?.username && a.first?.apiToken == b.first?.apiToken && a.first?.classId == b.first?.classId &&
+                    (a.second == b.second || b.first?.apiToken != null)
+            }.collectLatest { (s, _) ->
                 streamJob?.cancel()
                 val token = s?.apiToken
                 val classId = s?.classId
                 if (token == null || classId == null) {
                     // Offline session (no token, no class id in the snapshot): show what this
                     // device stored last time, if anything.
-                    val stored = if (s != null && appState.isOffline.value) {
+                    val stored = if (s != null && appState.onStoredCopy) {
                         offlineStore.peek(cacheKey(s.username), ListSerializer(ApiReminder.serializer()))
                     } else {
                         null
                     }
                     _ui.update {
                         UiState(
-                            loading = false,
+                            loading = stored == null && token == null && appState.catchingUp.value,
                             reminders = stored?.value.orEmpty(),
                             offlineCopy = stored != null,
-                            offline = s != null && token == null && appState.isOffline.value,
+                            offline = s != null && token == null && appState.onStoredCopy,
                             pending = it.pending,
                         )
                     }
@@ -194,7 +198,7 @@ class RemindersViewModel @Inject constructor(
         if (token == null) {
             // No server to send it to (offline session): queue it; the class id is taken from the
             // real session when it goes out.
-            if (!appState.isOffline.value) return
+            if (!appState.onStoredCopy) return
             outbox.enqueue(OutboxItem.Kind.Reminder, s.username, title, body, remindAt)
             onDone()
             return

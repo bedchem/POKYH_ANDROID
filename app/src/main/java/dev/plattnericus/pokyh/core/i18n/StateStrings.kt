@@ -18,9 +18,6 @@ class StateStrings(
     val offline: (feature: String) -> String,
     val needsAccount: (feature: String) -> String,
     val openAccount: String,
-    val featureTodos: String,
-    val featureReminders: String,
-    val featureClassList: String,
 )
 
 val StatesDe = StateStrings(
@@ -37,9 +34,6 @@ val StatesDe = StateStrings(
     offline = { "Du bist offline, und $it wurde auf diesem Gerät noch nicht gespeichert. Sobald du wieder Internet hast, wird es geladen." },
     needsAccount = { "$it benötigt ein POKYH-Konto." },
     openAccount = "Profil → POKYH-Konto öffnen",
-    featureTodos = "Todos",
-    featureReminders = "Erinnerungen",
-    featureClassList = "Die Klassenliste",
 )
 
 val StatesIt = StateStrings(
@@ -56,9 +50,6 @@ val StatesIt = StateStrings(
     offline = { "Sei offline e $it non è ancora salvato su questo dispositivo. Appena torni online verrà caricato." },
     needsAccount = { "$it richiede un account POKYH." },
     openAccount = "Profilo → apri account POKYH",
-    featureTodos = "I to-do",
-    featureReminders = "I promemoria",
-    featureClassList = "L’elenco della classe",
 )
 
 val StatesEn = StateStrings(
@@ -75,7 +66,4 @@ val StatesEn = StateStrings(
     offline = { "You are offline, and $it hasn't been saved on this device yet. It will load as soon as you're back online." },
     needsAccount = { "$it needs a POKYH account." },
     openAccount = "Profile → open POKYH account",
-    featureTodos = "To-dos",
-    featureReminders = "Reminders",
-    featureClassList = "The class list",
 )

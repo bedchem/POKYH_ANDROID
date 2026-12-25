@@ -147,8 +147,8 @@ private fun UpdateDialog(
     AlertDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        shape = PokyhShapes.xl,
-        containerColor = PokyhTheme.colors.card,
+        shape = PokyhShapes.xxl,
+        containerColor = PokyhTheme.colors.surface,
         title = { Text(title, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) { content() }

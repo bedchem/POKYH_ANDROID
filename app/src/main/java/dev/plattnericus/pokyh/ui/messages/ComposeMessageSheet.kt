@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.components.fieldSurface
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import android.content.Context
 import android.net.Uri
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -58,7 +58,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import dev.plattnericus.pokyh.ui.theme.accentSurface
-import dev.plattnericus.pokyh.ui.theme.insetSurface
 import dev.plattnericus.pokyh.ui.theme.nestedSurface
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import kotlinx.coroutines.launch
@@ -100,8 +99,8 @@ fun ComposeMessageSheet(
         onDismissRequest = ::dismiss,
         modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.card,
-        shape = PokyhShapes.topXxl,
+        containerColor = PokyhTheme.colors.surface,
+        shape = PokyhShapes.sheet,
         dragHandle = { SheetHandle() },
     ) {
         if (pickingRecipients && viewModel.isRegister) {
@@ -470,7 +469,7 @@ private fun RecipientGroup(
 @Composable
 private fun SheetField(label: String, value: String, placeholder: Boolean, onClick: (() -> Unit)?) {
     val colors = PokyhTheme.colors
-    Box(Modifier.fillMaxWidth().insetSurface(PokyhShapes.lg)) {
+    Box(Modifier.fillMaxWidth().fieldSurface()) {
         PokyhRow(
             title = label,
             trailing = {

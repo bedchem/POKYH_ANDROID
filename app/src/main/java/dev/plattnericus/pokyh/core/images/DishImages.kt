@@ -17,7 +17,10 @@ object DishImages {
     /** A row in the plan, a chip, a thumbnail on Home. */
     const val PLATE = 192
 
-    /** The next dish, the dish page, the large photo on Home. */
+    /** The large photo on Home and in the widgets. */
+    const val CARD = 384
+
+    /** The next dish, the dish page. */
     const val TABLE = 768
 
     /** The photo at least [px] wide, as small as the API has it; the original past 768. */

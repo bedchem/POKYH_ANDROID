@@ -25,18 +25,8 @@ fun sitePalette(isDark: Boolean): PokyhColors = if (isDark) {
         accentText = Color(0xFF9B9DFA),
     )
 } else {
-    LightPokyhColors.copy(
-        bg = Color(0xFFF5F2ED),
-        surface = Color.White,
-        card = Color.White,
-        cardAlt = Color(0xFFEBE6DE),
-        line = Color(0xFFE2DCD2),
-        separator = Color(0xFFECE7DF),
-        textPrimary = Color(0xFF1C1A17),
-        textSecondary = Color(0xFF625B52),
-        textTertiary = Color(0xFF6C665D),
-        accentText = Color(0xFF4F46E5),
-    )
+    // The light page is the app's own neutral one.
+    LightPokyhColors
 }
 
 /** The category tones of the web's `.site`. */

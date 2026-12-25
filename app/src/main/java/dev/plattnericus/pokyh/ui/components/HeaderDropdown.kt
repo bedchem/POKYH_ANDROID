@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
@@ -91,14 +92,14 @@ fun HeaderDropdown(
                 }
                 .width(panelW)
                 .heightIn(max = config.screenHeightDp.dp * 0.72f)
-                .floatingSurface(shape = DropdownShape, color = PokyhTheme.colors.card, elevation = PokyhElevation.level4)
+                .floatingSurface(shape = DropdownShape, color = PokyhTheme.colors.menu, elevation = PokyhElevation.level4)
                 .padding(6.dp),
             content = content,
         )
     }
 }
 
-private val DropdownShape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+private val DropdownShape = PokyhShapes.lg
 
 /** Below the anchor, its right edge on the anchor's, kept inside the window. */
 private class DropdownPosition(private val gap: Int, private val margin: Int) : PopupPositionProvider {

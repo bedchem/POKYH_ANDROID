@@ -1,24 +1,17 @@
 package dev.plattnericus.pokyh.ui.settings
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.model.AppError
 import dev.plattnericus.pokyh.state.AppState
-import dev.plattnericus.pokyh.ui.components.PokyhRow
 import dev.plattnericus.pokyh.ui.profile.PokyhDialog
-import dev.plattnericus.pokyh.ui.theme.Brand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -205,20 +198,3 @@ fun rememberWebSignIn(appState: AppState): WebSignInFlow {
 @Composable
 fun WebSignInDialogs(flow: WebSignInFlow) = flow.Dialogs()
 
-/** The settings' row: scans on a tap, a spinner while it looks the code up or signs in. */
-@Composable
-fun WebSignInRow(appState: AppState, leading: @Composable () -> Unit) {
-    val t = strings().settings
-    val flow = rememberWebSignIn(appState)
-    PokyhRow(
-        title = t.webSignIn,
-        subtitle = t.webSignInHint,
-        leading = leading,
-        trailing = if (flow.working) {
-            { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Brand.accent) }
-        } else null,
-        onClick = { flow.scan() },
-        enabled = !flow.working,
-    )
-    WebSignInDialogs(flow)
-}

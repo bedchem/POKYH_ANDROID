@@ -11,7 +11,6 @@ class NavStrings(
     val messagesUnread: (Int) -> String,
     val profile: String,
     val settings: String,
-    val arrangeHome: String,
     val switching: String,
     val actionTheme: String,
 )
@@ -26,7 +25,6 @@ val NavDe = NavStrings(
     messagesUnread = { "Nachrichten, $it ungelesen" },
     profile = "Profil",
     settings = "Einstellungen",
-    arrangeHome = "Startseite anordnen",
     switching = "Lädt…",
     actionTheme = "Hell/Dunkel umschalten",
 )
@@ -41,7 +39,6 @@ val NavIt = NavStrings(
     messagesUnread = { "Messaggi, $it non letti" },
     profile = "Profilo",
     settings = "Impostazioni",
-    arrangeHome = "Riordina la home",
     switching = "Caricamento…",
     actionTheme = "Cambia chiaro/scuro",
 )
@@ -56,7 +53,6 @@ val NavEn = NavStrings(
     messagesUnread = { "Messages, $it unread" },
     profile = "Profile",
     settings = "Settings",
-    arrangeHome = "Arrange home",
     switching = "Loading…",
     actionTheme = "Toggle light/dark",
 )

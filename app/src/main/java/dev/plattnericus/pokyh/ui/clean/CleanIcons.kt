@@ -97,7 +97,60 @@ private val QR by lazy {
     }
 }
 
+/** The timetable: a week's page, a lesson of each colour on it. */
+private val TIMETABLE by lazy {
+    icon {
+        pale(box(6f, 8f, 36f, 33f, 6.5f), line = 4.8f, edge = 1.8f) {
+            fill("M0 0H48V17.5H0Z", BLUE.tone)
+            listOf(12f to 21.5f, 21f to 21.5f, 30f to 21.5f, 12f to 30.5f, 21f to 30.5f, 30f to 30.5f)
+                .zip(listOf(BLUE.light, GOLD.tone, GREEN.light, CORAL.tone, BLUE.light, GOLD.tone))
+                .forEach { (at, ink) -> fill(box(at.first, at.second, 6.5f, 6f, 2f), ink) }
+            sweep()
+        }
+    }
+}
+
+/** The grades: a sheet with three bars that rise. */
+private val GRADES by lazy {
+    icon {
+        pale(box(7f, 6f, 34f, 36f, 6.5f), line = 4.8f, edge = 1.8f) {
+            fill(box(13f, 26f, 5.6f, 10f, 2f), GOLD.tone)
+            fill(box(21.2f, 20f, 5.6f, 16f, 2f), BLUE.light)
+            fill(box(29.4f, 13f, 5.6f, 23f, 2f), GREEN.tone)
+            sweep()
+        }
+    }
+}
+
+private const val BUN = "M1.2 5.3C1.2 2.3 3.8 0.9 7 0.9S12.8 2.3 12.8 5.3C12.8 5.9 12.5 6.2 12 6.2H2C1.5 6.2 1.2 5.9 1.2 5.3Z"
+private const val SALAD = "M0.6 6.5C0.9 5.8 1.6 5.7 2.2 5.7H11.8C12.4 5.7 13.1 5.8 13.4 6.5C13.7 7.3 12.9 7.8 12.2 7.4C11.5 7 11.1 8 10.3 8S9.4 7.3 8.6 7.3 7.8 8 7 8 6.2 7.3 5.4 7.3 4.5 8 3.7 8 2.5 7 1.8 7.4C1.1 7.8 0.3 7.3 0.6 6.5Z"
+private const val MEAT = "M2.2 8.3H11.8C12.6 8.3 13 8.7 13 9.35S12.6 10.4 11.8 10.4H2.2C1.4 10.4 1 10 1 9.35S1.4 8.3 2.2 8.3Z"
+private const val BASE = "M1.5 10.1H12.5V10.9C12.5 12.1 11.6 12.9 10.5 12.9H3.5C2.4 12.9 1.5 12.1 1.5 10.9Z"
+
+/** What the canteen has today: the hamburger of the mascot's own drawings. */
+private val MEAL by lazy {
+    icon {
+        group(2.6f, 3f, sx = 3.05f) {
+            body(BUN + SALAD + MEAT + BASE, ORANGE.dark, 1.5f)
+            fill(BASE, ORANGE.tone)
+            group(clip = BASE) { fill("M1.5 11.7H12.5V13H1.5Z", tone(0xD98430)) }
+            fill(MEAT, WOOD.tone)
+            fill("M1.7 7.4H12.3L11.9 8.5L10.5 8.7L9 10L7.4 8.7L4.4 8.7L3.5 9.4L2.6 8.6Z", GOLD.tone)
+            fill(SALAD, tone(0x7FB765))
+            fill("M0.6 6.5C0.9 5.8 1.6 5.7 2.2 5.7H11.8C12.4 5.7 13.1 5.8 13.4 6.5C9 6.1 5 6.1 0.6 6.5Z", tone(0x5B9450))
+            group(clip = BUN) {
+                fill(BUN, ORANGE.light)
+                group(y = 0.6f) { fill(BUN, tone(0xE9963F)) }
+                stroke("M4.1 3.4L4.5 3.1M6.9 2.5H7.3M9.7 3.2L10 3.5M5.6 4.4L6 4.3M8.4 4.2L8.8 4.4M2.9 4.9L3.1 4.6M11.1 4.8L11.3 5", tone(0xFFF0CF), 0.62f)
+            }
+        }
+    }
+}
+
 internal fun cleanIcon(name: PixelIconName): Drawing = when (name) {
+    PixelIconName.Timetable -> TIMETABLE
+    PixelIconName.Grades -> GRADES
+    PixelIconName.Meal -> MEAL
     PixelIconName.Mail -> ENVELOPE
     PixelIconName.Key -> KEY_ICON
     PixelIconName.ShieldOn -> SHIELD_ON

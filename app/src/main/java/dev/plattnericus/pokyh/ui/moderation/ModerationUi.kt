@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.moderation
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -182,7 +182,7 @@ private fun NoticeDialog(measure: ApiMeasure, step: Int, total: Int, onConfirm: 
                 .padding(horizontal = PokyhSpacing.xl)
                 .fillMaxWidth()
                 .heightIn(max = maxHeight)
-                .background(colors.card, RoundedCornerShape(28.dp)),
+                .background(colors.card, PokyhShapes.xxl),
         ) {
             Column(
                 modifier = Modifier
@@ -216,7 +216,7 @@ private fun NoticeDialog(measure: ApiMeasure, step: Int, total: Int, onConfirm: 
                 ReasonCard(measure, m, look, Modifier.padding(top = 18.dp))
                 measure.comment?.let { c ->
                     Row(
-                        Modifier.padding(top = 10.dp).fillMaxWidth().border(1.dp, colors.line, RoundedCornerShape(18.dp)).padding(14.dp),
+                        Modifier.padding(top = 10.dp).fillMaxWidth().border(1.dp, colors.line, PokyhShapes.lg).padding(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(PokyhIcons.moderationQuote, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(16.dp).padding(top = 2.dp))
@@ -272,7 +272,7 @@ private fun Bullet(text: String, dot: Color) {
 @Composable
 private fun ReasonCard(measure: ApiMeasure, m: ModerationStrings, look: MeasureLook, modifier: Modifier = Modifier) {
     val lang by I18n.lang.collectAsStateWithLifecycle()
-    Column(modifier.fillMaxWidth().background(PokyhTheme.colors.cardAlt, RoundedCornerShape(20.dp)).padding(16.dp)) {
+    Column(modifier.fillMaxWidth().background(PokyhTheme.colors.cardAlt, PokyhShapes.lg).padding(16.dp)) {
         Text(m.category(measure.category).uppercase(lang.locale), style = webText(12f, weight = FontWeight.Bold, tracking = 0.06f), color = look.ink)
         Text(measure.reason, style = webText(15.5f, line = 1.5f), color = PokyhTheme.colors.textPrimary, modifier = Modifier.padding(top = 4.dp))
     }
@@ -286,7 +286,7 @@ private fun RefusalDialog(refusal: ModerationState.Refusal, onClose: () -> Unit)
     val now = rememberServerNow()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth().background(colors.card, RoundedCornerShape(28.dp)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(22.dp),
+            Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth().background(colors.surface, PokyhShapes.xxl).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(22.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).background(look.wash, CircleShape), contentAlignment = Alignment.Center) {
@@ -317,7 +317,7 @@ fun ModerationBanner(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .background(look.wash, RoundedCornerShape(18.dp))
+            .background(look.wash, PokyhShapes.lg)
             .clickable { open = true }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -341,7 +341,7 @@ private fun RefusalLikeDetails(measure: ApiMeasure, onClose: () -> Unit) {
     val colors = PokyhTheme.colors
     val look = lookOf(measure.kind)
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth().background(colors.card, RoundedCornerShape(28.dp)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(22.dp)) {
+        Column(Modifier.padding(horizontal = PokyhSpacing.xl).widthIn(max = 560.dp).fillMaxWidth().background(colors.surface, PokyhShapes.xxl).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(22.dp)) {
             Text(m.title(measure.kind), style = webText(20f, line = 1.25f, weight = FontWeight.ExtraBold), color = colors.textPrimary)
             Text(m.untilText(measure), style = webText(14f), color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
             ReasonCard(measure, m, look, Modifier.padding(top = 16.dp))
@@ -363,7 +363,7 @@ fun CommentComposerLocked(measure: ApiMeasure, modifier: Modifier = Modifier) {
     val look = lookOf(measure.kind)
     val now = rememberServerNow()
     Row(
-        modifier.fillMaxWidth().background(look.wash, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().background(look.wash, PokyhShapes.lg).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -397,7 +397,7 @@ fun ModerationHistory(modifier: Modifier = Modifier) {
                 else -> m.ended
             }
             Row(
-                Modifier.fillMaxWidth().background(colors.cardAlt, RoundedCornerShape(16.dp)).padding(12.dp),
+                Modifier.fillMaxWidth().background(colors.cardAlt, PokyhShapes.md).padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.size(36.dp).background(look.wash, CircleShape), contentAlignment = Alignment.Center) {

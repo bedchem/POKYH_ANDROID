@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.navigation
 
+import androidx.compose.ui.unit.Dp
+import dev.plattnericus.pokyh.ui.theme.pressable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -50,10 +52,11 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 
-data class PokyhNavItem(val tab: AppTab, val icon: ImageVector, val label: String, val badge: Int = 0)
+/** [iconSize]: four squares fill their field less than the other signs do, so they are drawn larger to look the same. */
+data class PokyhNavItem(val tab: AppTab, val icon: ImageVector, val label: String, val badge: Int = 0, val iconSize: Dp = 22.dp)
 
 /** The web's bar (components/app/shell.module.css, `.bar`): a squircle, 40px at the top. */
-private val BarShape = dev.plattnericus.pokyh.ui.theme.TopSmoothCornerShape(40.dp)
+private val BarShape = PokyhShapes.bar
 
 /** The web's active pill (`.pill`): a fixed 64 × 32 in the periwinkle tone. */
 private val PillWidth = 64.dp
@@ -102,7 +105,7 @@ fun PokyhBottomNav(
                             pill.placeWithLayer(0, top) { translationX = tab * at.value + (tab - pill.width) / 2f }
                         }
                     }
-                    .background(tone.fill, PokyhShapes.pill),
+                    .background(if (colors.isDark) tone.fill else colors.accentTint, PokyhShapes.pill),
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -123,6 +126,7 @@ private fun BarTab(item: PokyhNavItem, isSelected: Boolean, onClick: () -> Unit,
         animationSpec = tween(250),
         label = "tabInk",
     )
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .height(TabHeight)
@@ -132,9 +136,10 @@ private fun BarTab(item: PokyhNavItem, isSelected: Boolean, onClick: () -> Unit,
                 selected = isSelected,
                 onClick = onClick,
                 role = Role.Tab,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
-            ),
+            )
+            .pressable(interaction),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
@@ -143,7 +148,7 @@ private fun BarTab(item: PokyhNavItem, isSelected: Boolean, onClick: () -> Unit,
                 imageVector = if (isSelected) PokyhIcons.navSelected(item.icon) else item.icon,
                 contentDescription = item.label,
                 tint = ink,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(item.iconSize),
             )
             if (item.badge > 0) {
                 // The web's badge: its left edge 8dp right of the middle, 2dp from the top, ringed in the bar's tone.
@@ -221,7 +226,7 @@ fun PokyhSideNav(
             verticalArrangement = if (roomy) Arrangement.spacedBy(PokyhSpacing.md) else Arrangement.SpaceEvenly,
         ) {
             if (roomy) {
-                dev.plattnericus.pokyh.ui.components.PokyhMark(size = 40.dp, modifier = Modifier.clip(PokyhShapes.md))
+                dev.plattnericus.pokyh.ui.components.PokyhMark(size = 40.dp, shape = PokyhShapes.md)
                 Spacer(Modifier.height(PokyhSpacing.md))
             }
             items.forEach { item ->
@@ -267,6 +272,7 @@ private fun PokyhBottomNavItem(
                 interactionSource = interactionSource,
                 indication = null,
             )
+            .pressable(interactionSource)
             .padding(vertical = PokyhSpacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -281,7 +287,7 @@ private fun PokyhBottomNavItem(
                 imageVector = if (isSelected) PokyhIcons.navSelected(item.icon) else item.icon,
                 contentDescription = item.label,
                 tint = contentColor,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(item.iconSize),
             )
             if (item.badge > 0) {
                 dev.plattnericus.pokyh.ui.components.UnreadBadge(

@@ -3,8 +3,10 @@
     <!-- The POKYH logo's own ground, sampled from `pokyh_logo.png`, behind the adaptive icon. -->
     <color name="pokyh_mark_indigo">#5240F2</color>
 
-    <!-- The logo's dark ink (the pupils): the system splash, on which the logo stands out. -->
-    <color name="pokyh_splash">#2D1B6C</color>
+    <!-- The stage the mascot stands on (ui/stage/StageScaffold.kt, stageColor): the splash goes over
+         into it without a cut. -->
+    <color name="pokyh_splash">#DEDDFB</color>
+    <color name="pokyh_splash_ink">#4A46A6</color>
 
     <!-- Conventional name the adaptive-icon XML expects. -->
     <color name="ic_launcher_background">@color/pokyh_mark_indigo</color>
@@ -13,5 +15,5 @@
          (ui/theme/Palette.kt) for light mode; see values-night/colors.xml for dark. The real
          palette otherwise intentionally isn't duplicated as XML resources (Compose reads it
          directly). -->
-    <color name="window_background">#F5F2ED</color>
+    <color name="window_background">#E9EAEF</color>
 </resources>

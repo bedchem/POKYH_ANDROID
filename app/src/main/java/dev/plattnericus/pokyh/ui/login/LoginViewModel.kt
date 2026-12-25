@@ -1,9 +1,6 @@
 package dev.plattnericus.pokyh.ui.login
 
 import android.content.Context
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
-import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -82,8 +79,6 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    fun forgetSchool() = SchoolChoice.forget(appContext)
-
     fun pickSchool(school: dev.plattnericus.pokyh.data.model.School) = SchoolChoice.save(appContext, school)
 
     private val _loginOptions = MutableStateFlow<dev.plattnericus.pokyh.data.backend.BackendClient.LoginOptions?>(null)
@@ -99,19 +94,6 @@ class LoginViewModel @Inject constructor(
 
     /** No account on this device yet: the first run, which gets the intro (IntroFlow.kt). */
     val firstRun: Boolean get() = appState.accounts.value.isEmpty()
-
-    /**
-     * The intro's school check: how [school] signs in, at most ~5s (no answer is the password
-     * form, as everywhere). Also sets [loginOptions], so the form and the Office sheet agree.
-     */
-    fun checkSchool(school: School, onDone: (dev.plattnericus.pokyh.data.backend.BackendClient.LoginOptions?) -> Unit) {
-        _loginOptions.value = null
-        viewModelScope.launch {
-            val options = kotlinx.coroutines.withTimeoutOrNull(5_000) { backendClient.loginOptions(school) }
-            _loginOptions.value = options
-            onDone(options)
-        }
-    }
 
     // ── Passwort vergessen ──────────────────────────────────────────────────
 

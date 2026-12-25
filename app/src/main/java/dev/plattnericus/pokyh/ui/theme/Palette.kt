@@ -46,6 +46,9 @@ object Brand {
     val warning = Color(0xFFF59E0B)
     val danger = Color(0xFFEF4444)
 
+    /** [danger] as a fill that carries white words. */
+    val dangerFill = Color(0xFFDC2626)
+
     /** Rating stars only — the one place a pure yellow is wanted. */
     val star = Color(0xFFF5B301)
 
@@ -65,15 +68,14 @@ object Brand {
  *
  * The three fill tokens are a deliberate ladder, and every screen is built from them:
  *
- *   [bg]      page canvas — a warm off-white, never pure white, so that…
- *   [card]    …the card/sheet/nav fill (pure white in light, a lifted gray in dark) reads as a
- *             distinct layer from tone alone, with only a whisper of shadow and no border.
+ *   [bg]      page canvas — a neutral light gray, never pure white, so that…
+ *   [card]    …the card fill, one step darker in light and lifted in dark, reads as a distinct
+ *             layer from tone alone, with no border.
  *   [cardAlt] *inset* fill — one step the other way from [card]. Inputs, segmented tracks,
  *             skeleton blocks, image placeholders: things that sit *inside* a card and should
  *             read as recessed rather than as a second card.
  *
- * [surface] is an alias of [card] (a card is the app's surface) and exists for the handful of
- * call sites that read "surface" for a sheet/nav/overlay fill.
+ * [surface] is the fill of sheets and dialogs: white in light, the card's tone in dark.
  */
 data class PokyhColors(
     val bg: Color,
@@ -85,11 +87,14 @@ data class PokyhColors(
      * line.
      *
      * Deliberately hue-free in both themes, and deliberately NOT [cardAlt]. [cardAlt] carries the
-     * theme's cast (a touch of blue in dark, a touch of warm in light) which is right for a
-     * control's track but reads as a blue (or tan) patch when it fills a large area inside a
-     * white/near-black card. This is the same value at every size: plain gray.
+     * theme's cast (a touch of blue) which is right for a control's track but reads as a blue patch
+     * when it fills a large area inside a white/near-black card. This is the same value at every size: plain gray.
      */
     val nested: Color,
+    /** What opens over the page without dimming it (menus, dropdowns): a tone of its own under a real shadow. */
+    val menu: Color,
+    /** What every field stands on, typed in or tapped to choose: the same on a page, a card and a sheet. */
+    val field: Color,
     /**
      * The bottom nav's fill. One step off [card] on purpose: when the bar was card-colored, a
      * card scrolled up against it merged with it into one shape — in dark mode the shadow that
@@ -120,22 +125,35 @@ data class PokyhColors(
     val isDark: Boolean,
 )
 
+/**
+ * The light theme: white cards on a light, clean gray. What is lighter than its ground reads as lying
+ * on it, what is darker reads as a hole in it, and gray cards on a white page only look dirty. The page
+ * is a full step darker than white, more than fashion asks for: that way the edges still show on a poor
+ * or washed-out display, without borders and without shadows. Only what really floats has a shadow (the
+ * bar below, menus).
+ *
+ * The gray is clean on purpose, neither lilac nor beige: the colour comes from the pastel tiles and the
+ * accent. Lines on the page ([PokyhColors.line]) are darker than those on a card
+ * ([PokyhColors.separator]), so both are equally easy to see.
+ */
 val LightPokyhColors = PokyhColors(
-    // The web's :root (pokyh-frontend app/globals.css), value for value.
-    bg = Color(0xFFF2EEE7),
-    surface = Color(0xFFFBF9F5),
-    card = Color(0xFFFBF9F5),
-    cardAlt = Color(0xFFECE7DF),
-    nested = Color(0xFFE9E6E0),
-    nav = Color(0xFFE9E4DB),
-    border = Color(0xFFE0D9CE),
-    separator = Color(0xFFE9E3D9),
-    line = Color(0xFFE0D9CE),
-    dangerText = Color(0xFFB91C1C),
-    textPrimary = Color(0xFF1C1A17),
-    textSecondary = Color(0xFF625B52),
-    textTertiary = Color(0xFF6B655B),
-    accentTint = Color(0xFFEDECFD),
+    bg = Color(0xFFE9EAEF),
+    surface = Color(0xFFFFFFFF),
+    card = Color(0xFFFFFFFF),
+    // See-through: a clear step darker than whatever it lies on, a card, a white sheet or the page.
+    cardAlt = Color(0x245B6078),
+    nested = Color(0xFFF2F3F6),
+    menu = Color(0xFFFFFFFF),
+    field = Color(0xFFDADCE5),
+    nav = Color(0xFFFFFFFF),
+    border = Color(0xFFCBCDD6),
+    separator = Color(0xFFE2E3E9),
+    line = Color(0xFFCDCFD8),
+    dangerText = Color(0xFFB01818),
+    textPrimary = Color(0xFF17181C),
+    textSecondary = Color(0xFF545761),
+    textTertiary = Color(0xFF626570),
+    accentTint = Color(0xFFD5D3FC),
     accentText = Brand.accentInk,
     isDark = false,
 )
@@ -167,6 +185,8 @@ val DarkPokyhColors = PokyhColors(
     card = Color(0xFF1B1B1F),
     cardAlt = Color(0xFF26262B),
     nested = Color(0xFF232323),
+    menu = Color(0xFF242429),
+    field = Color(0xFF2A2A30),
     // A small step above the card. 0xFF25252A glowed against the dark page, and 0xFF151518
     // (below the card) sank into the background.
     nav = Color(0xFF1E1E23),
@@ -301,10 +321,6 @@ fun senderColor(name: String): Color {
     return hsv(hue, 0.60f, 0.55f)
 }
 
-/** Profile-avatar color from a persisted random hue (`Palette.color(for:)` + [AvatarColorStore]).
- * `hue01` is in `[0, 1)`, as stored by [AvatarColorStore]. */
-fun avatarColorFromHue(hue01: Double): Color = hsv((hue01 * 360.0).toFloat(), 0.60f, 0.55f)
-
 /**
  * Grade color ramp, Italian 1–10 scale, as the web's lib/colors.ts:
  *   value >= 6.4 : lerp #86EFAC -> #15803D over t = (v-6.4)/3.6
@@ -334,26 +350,6 @@ fun gradeColor(raw: Double): Color {
     }
 }
 
-/** Simplified binary grade color used by widgets (Phase 3) — `Brand.grade` on iOS. */
-fun gradeColorSimple(value: Double): Color = if (dev.plattnericus.pokyh.core.util.GradeScales.current.passes(value)) Brand.success else Brand.danger
-
-/**
- * The Noten dashboard's four-tier band color (see `gradeBand`), matching the web frontend's
- * `gradeClass` -> CSS-variable mapping: excellent is a lightened success, positive is success,
- * negative is the warning-orange step, critical is danger.
- *
- * Takes the band rather than the raw value so the *thresholds* live in one place (the dashboard
- * model, ported from the web) and only the *colors* live here.
- */
-fun bandColor(band: dev.plattnericus.pokyh.ui.grades.GradeBand): Color = when (band) {
-    dev.plattnericus.pokyh.ui.grades.GradeBand.Excellent ->
-        androidx.compose.ui.graphics.lerp(Brand.success, Color.White, 0.18f)
-    dev.plattnericus.pokyh.ui.grades.GradeBand.Positive -> Brand.success
-    dev.plattnericus.pokyh.ui.grades.GradeBand.Negative -> Brand.orange
-    dev.plattnericus.pokyh.ui.grades.GradeBand.Critical -> Brand.danger
-    dev.plattnericus.pokyh.ui.grades.GradeBand.Neutral -> Color(0xFF8D8D93)
-}
-
 /**
  * The distribution ring's colour for a mark: the web's `DONUT_GRADE_COLORS` (grades/page.tsx) by the
  * Italian mark; other scales take the colour of the mark as good.
@@ -369,16 +365,6 @@ fun distributionColor(mark: Int): Color = when (dev.plattnericus.pokyh.core.util
     0 -> Color(0xFF8D8D93) // the scale is not known for sure
     else -> Color(0xFF636366)
 }
-
-/**
- * Rendering-layer treatment, NOT a data-color change (unlike everything above this line, this
- * is safe to adjust freely). Softens a fully-saturated subject/status color toward the card
- * fill for solid decorative use (e.g. a timetable cell's accent bar) against the warm backdrop:
- * same hue, same relative distinctness between subjects, gentler than the raw hex. Do NOT use
- * it for badges/dots/icons that rely on fast color-scanning (cancelled/exam status) — those
- * stay at full saturation everywhere.
- */
-fun Color.softenedFill(): Color = androidx.compose.ui.graphics.lerp(this, Color.White, 0.18f)
 
 // ── Subject pastels ─────────────────────────────────────────────────────────
 
@@ -533,8 +519,10 @@ data class SubjectTone(val fill: Color, val ink: Color, val bar: Color)
  * Saturation is deliberately modest in both themes. A grid can hold a dozen subjects at once,
  * and a dozen fully-saturated pastels is not a palette, it is confetti.
  */
-fun subjectTone(name: String, isDark: Boolean): SubjectTone {
-    val hue = SubjectHues.hueFor(name)
+fun subjectTone(name: String, isDark: Boolean): SubjectTone = subjectTone(SubjectHues.hueFor(name), isDark)
+
+/** [hue] in degrees, for who keeps a subject's colour without knowing the others (a widget). */
+fun subjectTone(hue: Float, isDark: Boolean): SubjectTone {
     return if (isDark) {
         // Same values as the web timetable, and softer than [statusTone]: a subject is a quiet
         // block of colour, the loud ones are reserved for what a colour *means*.

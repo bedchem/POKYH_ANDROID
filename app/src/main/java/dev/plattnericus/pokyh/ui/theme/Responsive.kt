@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.theme
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -10,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -78,21 +80,26 @@ fun Modifier.wideContent(): Modifier = if (isRegularWidthClass()) {
 }
 
 /**
- * The same idea at a form's measure, for the Login/Lock screens. Unlike [readableContent] this
- * applies on phones too — `widthIn(max=)` is always a cap and never a forced minimum, so on a
- * narrower phone it's simply a no-op.
+ * A page of the app: its header, what is under it and what stays at the bottom. It paints no ground of
+ * its own. The window has the app's (MainActivity), and every full-screen layer above it would only be
+ * the same colour once more, which slow phones pay for in every frame.
  */
 @Composable
-fun Modifier.centeredForm(maxWidth: Dp = 480.dp): Modifier =
-    this.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = maxWidth)
-
-/**
- * What a screen root applies. Currently just [readableContent] — the background *color* comes
- * from the screen's `Scaffold(containerColor = PokyhTheme.colors.bg)`, so it participates in the
- * theme crossfade; painting it here as well would double-draw the canvas on every screen.
- */
-@Composable
-fun Modifier.appBackground(): Modifier = this.readableContent()
+fun PokyhPage(
+    modifier: Modifier = Modifier.readableContent(),
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) = Scaffold(
+    modifier = modifier,
+    topBar = topBar,
+    bottomBar = bottomBar,
+    floatingActionButton = floatingActionButton,
+    containerColor = Color.Transparent,
+    contentColor = PokyhTheme.colors.textPrimary,
+    content = content,
+)
 
 /**
  * The narrowest layout width the screens are designed for. Every tile, row and chip is laid out

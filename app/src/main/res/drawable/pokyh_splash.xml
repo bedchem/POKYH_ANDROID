@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the system shows while the app starts: the mascot and under it the name, both inside the circle
+     of 192 dp that is all some phones show of the icon. The mascot stands exactly where the stage has it
+     in its first moment (Seat.Logo in ui/stage/Stage.kt), so it is this very picture that comes alive.
+     Everything in shares of the whole: the system asks for it in other sizes than its own. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <inset android:drawable="@drawable/pokyh_splash_logo" android:insetLeft="9.72%" android:insetTop="5.58%" android:insetRight="9.72%" android:insetBottom="13.86%" />
+    </item>
+    <item android:drawable="@drawable/pokyh_splash_name" />
+</layer-list>

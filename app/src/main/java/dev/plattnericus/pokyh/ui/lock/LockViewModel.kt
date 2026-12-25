@@ -2,7 +2,6 @@ package dev.plattnericus.pokyh.ui.lock
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.plattnericus.pokyh.core.biometric.biometricUnlockAvailable
@@ -10,9 +9,7 @@ import dev.plattnericus.pokyh.data.model.SavedAccount
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import dev.plattnericus.pokyh.state.AppState
 import javax.inject.Inject
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 
 /**
  * LockView.swift has no view model of its own on iOS (it talks to the injected `AppState`
@@ -23,7 +20,6 @@ import kotlinx.coroutines.flow.stateIn
 @HiltViewModel
 class LockViewModel @Inject constructor(
     private val appState: AppState,
-    prefsStore: PreferencesStore,
     @ApplicationContext context: Context,
 ) : ViewModel() {
 
@@ -44,10 +40,12 @@ class LockViewModel @Inject constructor(
      * observes this to open the add-account/password sheet even without an explicit button tap. */
     val showAddAccount: StateFlow<Boolean> = appState.showAddAccount
 
-    /** `PreferencesStore.defaultAccount` — which saved account the "Standard" badge marks
-     * (LockView.swift `acc.username == app.defaultUsername`). */
-    val defaultUsername: StateFlow<String?> = prefsStore.defaultAccount
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** The saved account whose password is asked for, and why. */
+    val passwordPrompt: StateFlow<AppState.PasswordPrompt?> = appState.passwordPrompt
+
+    /** The account the one button opens, when one was chosen, and all of them as they were open last. */
+    val defaultUsername: StateFlow<String?> = appState.defaultUsername
+    val recentUsernames: StateFlow<List<String>> = appState.recentUsernames
 
     /** LockView.swift `app.showAddAccount = true` — opens the add-account/password-login flow;
      * whatever hosts [LockScreen] shows [dev.plattnericus.pokyh.ui.login.LoginScreen] (isAdditional

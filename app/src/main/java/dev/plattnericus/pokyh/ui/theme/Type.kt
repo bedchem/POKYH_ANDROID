@@ -134,7 +134,6 @@ object PokyhType {
     fun TextStyle.medium() = copy(fontWeight = FontWeight.Medium)
     fun TextStyle.semibold() = copy(fontWeight = FontWeight.SemiBold)
     fun TextStyle.bold() = copy(fontWeight = FontWeight.Bold)
-    fun TextStyle.extraBold() = copy(fontWeight = FontWeight.ExtraBold)
 
     /** `.monospacedDigit()` — tabular figures via the `tnum` OpenType feature, so numbers in a
      * column (grade averages, countdowns, timetable times) don't shift width as they change. */
@@ -162,12 +161,6 @@ object PokyhType {
     /** Secondary statistic, sharing a row with [statLarge] or sitting in its own small card. */
     val statMedium = numeral(28.sp)
 
-    /** Inline statistic in a compact stat row. */
-    val statSmall = numeral(19.sp, FontWeight.Bold)
-
-    /** "POKYH" on Login/Lock. */
-    val wordmark = numeral(32.sp)
-
     // ── Dense, fixed-size UI ─────────────────────────────────────────────────
     // The timetable week grid packs 6 days x ~10 periods onto one phone screen; these sizes are
     // driven by the cell geometry, not by the scale, and deliberately stay put.
@@ -194,9 +187,6 @@ object PokyhType {
     // ── Widgets / Live Activity ──────────────────────────────────────────────
     // Rendered by Glance outside the app's own theme.
 
-    val widgetHeader = style(10, 12, FontWeight.SemiBold, tracking = 0.06f)
-    val widgetBigNumber = numeral(38.sp)
-    val liveActivityCountdown = numeral(28.sp)
 }
 
 /** Material3 Typography bridge — lets stock M3 components (TextField labels, menu items,

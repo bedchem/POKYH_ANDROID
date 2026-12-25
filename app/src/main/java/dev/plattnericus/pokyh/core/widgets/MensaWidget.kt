@@ -3,8 +3,8 @@ package dev.plattnericus.pokyh.core.widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -19,19 +19,21 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import dev.plattnericus.pokyh.core.i18n.I18n
+import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
+import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import java.io.File
 import java.time.LocalDate
 
-/** The next menu: its photo over the whole tile, the day and the dishes on it. */
+/** The next menu, as the card on Home: the dish with its photo beside it, and what else there is as rows under it. */
 class MensaWidget : PokyhWidget<MenuSnapshot>() {
     override suspend fun read(bridge: WidgetDataBridge) = bridge.readMenu()
     override fun ownerOf(data: MenuSnapshot) = data.owner
@@ -44,62 +46,66 @@ class MensaWidget : PokyhWidget<MenuSnapshot>() {
         if (data.generatedAtEpochMs == 0L) return NeverOpened(Tones.butter, route)
         val meal = WidgetRules.meal(data, WidgetRules.timeOf(now)) ?: return Quiet(t.noMenu, Tones.butter, route, data.owner, Poses.calm)
         val lead = WidgetRules.lead(meal)
-        val others = meal.dishes.filter { it != lead }
+        val others = meal.dishes.filter { it !== lead }
+        val plates = others.any { it.photo != null }
         val day = dayLabel(LocalDate.parse(meal.date))
-        val photo = dishPhoto(meal.photo)
-        val listed = others.isNotEmpty() && (room() == Room.Wide || room() == Room.Large || room() == Room.Tall)
-        when {
-            // The photo over everything, white words where it is dark.
-            photo != null && !listed -> Tile(Tones.butter, route, data.owner, padding = 0.dp, behind = { Photo(photo, size.width, size.height, Corners.All, shaded = true) }) {
-                OnPhoto(day, lead, others.size, size.width, size.height)
-            }
-            photo != null && room() == Room.Wide -> Tile(Tones.butter, route, data.owner, padding = 0.dp) {
-                val left = size.width * 0.5f
-                Row(GlanceModifier.fillMaxSize()) {
-                    Box(GlanceModifier.width(left).fillMaxHeight()) {
-                        Photo(photo, left, size.height, Corners.Start, shaded = true)
-                        OnPhoto(day, lead, 0, left, size.height)
-                    }
-                    Others(others, size.width - left, size.height)
+        val room = room()
+        Surface(Tones.card, route, data.owner) {
+            if (room == Room.Strip) {
+                val side = minOf(size.height - 20.dp, 56.dp)
+                Strip(size, start = side + 12.dp) { words ->
+                    Plate(lead, side)
+                    Across(12.dp)
+                    Two(lead.name, day, Tones.card.ink, Tones.card.soft, words, size.height - 6.dp, size = 15f, weight = 800, whole = true)
                 }
-            }
-            photo != null -> Tile(Tones.butter, route, data.owner, padding = 0.dp) {
-                val top = (size.height * 0.58f).coerceAtMost(size.height - 74.dp)
-                Column(GlanceModifier.fillMaxSize()) {
-                    Box(GlanceModifier.fillMaxWidth().height(top)) {
-                        Photo(photo, size.width, top, Corners.Top, shaded = true)
-                        OnPhoto(day, lead, 0, size.width, top)
+            } else {
+                val pad = if (room == Room.Wide) 14.dp else padOf(size)
+                val width = size.width - pad * 2
+                val height = size.height - pad * 2
+                when (room) {
+                    Room.Small -> Box(GlanceModifier.fillMaxSize().padding(pad)) { Upright(day, lead, DpSize(width, height)) }
+                    Room.Tall -> Column(GlanceModifier.fillMaxSize().padding(pad)) {
+                        val low = if (others.isEmpty()) 0.dp else minOf(ROW * others.size, height * 0.44f)
+                        Upright(day, lead, DpSize(width, height - low - if (others.isEmpty()) 0.dp else AIR))
+                        if (others.isNotEmpty()) {
+                            Gap(AIR)
+                            Stack(others, low, LEAST, ROW) { dish, each -> Other(dish, plates, DpSize(width, each)) }
+                        }
                     }
-                    Others(others, size.width, size.height - top)
-                }
-            }
-            room() == Room.Strip -> Tile(Tones.butter, route, data.owner, padding = 0.dp) {
-                Row(GlanceModifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Round(PokyhIcons.mensa, Tones.butter, 42.dp)
-                    Across(11.dp)
-                    Column {
-                        Say(day, 12f, Tones.butter.soft, 700, size.width - 81.dp)
-                        Say(lead, 15f, Tones.butter.ink, 800, size.width - 81.dp)
+                    Room.Wide -> Column(GlanceModifier.fillMaxSize().padding(pad)) {
+                        val under = others.isNotEmpty() && height >= 76.dp + AIR + LEAST
+                        Lead(day, lead, DpSize(width, if (under) height - AIR - LEAST else height))
+                        if (under) {
+                            Gap(AIR)
+                            // Side by side where one line has to do for all of them.
+                            val beside = others.take(if (width >= 280.dp) 2 else 1)
+                            val each = DpSize((width - 12.dp * (beside.size - 1)) / beside.size, LEAST)
+                            Row { beside.forEachIndexed { i, dish -> if (i > 0) Across(12.dp); Other(dish, plates, each) } }
+                        }
                     }
-                }
-            }
-            else -> Tile(
-                Tones.butter, route, data.owner,
-                behind = { Box(GlanceModifier.fillMaxSize().padding(end = 10.dp), contentAlignment = Alignment.BottomEnd) { Mascot(Poses.happy, minOf(size.width * 0.34f, size.height * 0.36f, 92.dp)) } },
-            ) {
-                val width = size.width - PAD * 2
-                Column(GlanceModifier.fillMaxSize()) {
-                    Pill(day, Tones.butter, width = width)
-                    Gap(9.dp)
-                    SayFitting(lead, if (room() == Room.Small) listOf(20f, 18f, 16f) else listOf(25f, 22f, 19f), Tones.butter.ink, 800, width, lines = 2)
-                    Gap(5.dp)
-                    val beside = width - minOf(size.width * 0.34f, 92.dp)
-                    Stack(others, if (room() == Room.Small) 1 else 4, 3.dp) { Say(it, 12.5f, Tones.butter.soft, 600, beside) }
+                    else -> Column(GlanceModifier.fillMaxSize()) {
+                        val head = headHigh(false)
+                        val free = size.height - head - 4.dp - pad
+                        val top = if (others.isEmpty()) minOf(free, 150.dp) else minOf(maxOf(free - AIR - ROW * others.size, free * 0.42f), 128.dp)
+                        Head(t.mensa, day, size.width)
+                        Column(GlanceModifier.padding(start = PAD, top = 4.dp)) {
+                            Lead("", lead, DpSize(size.width - PAD * 2, top))
+                            if (others.isNotEmpty()) {
+                                Gap(AIR)
+                                Stack(others, free - top - AIR, LEAST, ROW) { dish, each -> Other(dish, plates, DpSize(size.width - PAD * 2, each)) }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+/** Between the dish and the others; a row of them, and how low it may get. */
+private val AIR = 8.dp
+private val ROW = 52.dp
+private val LEAST = 40.dp
 
 class MensaWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MensaWidget()
@@ -114,46 +120,91 @@ internal fun dishPhoto(url: String?): File? {
     return photo
 }
 
-internal enum class Corners { All, Start, Top }
-
+/** A dish's photo, square and rounded; the canteen's sign until there is one. */
 @Composable
-internal fun Photo(file: File, width: Dp, height: Dp, corners: Corners, shaded: Boolean, radius: Dp = 28.dp) {
-    val density = LocalLook.current.density
-    val r = radius.value * density
-    val radii = when (corners) {
-        Corners.All -> FloatArray(8) { r }
-        Corners.Start -> floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
-        Corners.Top -> floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-    }
+internal fun Plate(dish: MenuDishSnapshot, side: Dp) {
+    val radius = (side * 0.22f).coerceIn(9.dp, 20.dp)
     // A photo needs no more than two pixels per dp; a widget may only carry so much.
-    val fine = minOf(density, 2f) / density
-    val picture = WidgetPaint.photo(file, (width.value * density * fine).toInt(), (height.value * density * fine).toInt(), FloatArray(8) { radii[it] * fine }, shaded) ?: return
-    Image(ImageProvider(picture), null, GlanceModifier.width(width).height(height), ContentScale.FillBounds)
+    val fine = minOf(LocalLook.current.density, 2f)
+    val picture = dishPhoto(dish.photo)?.let { WidgetPaint.photo(it, (side.value * fine).toInt(), (side.value * fine).toInt(), radius.value * fine) }
+    if (picture != null) Image(ImageProvider(picture), null, GlanceModifier.size(side), ContentScale.FillBounds)
+    else Box(GlanceModifier.size(side).filled(Tones.butter.fill, radius), contentAlignment = Alignment.Center) { Glyph(PokyhIcons.mensa, Tones.butter.ink, side * 0.42f) }
 }
 
-private val White = Tone(same(Color.Black), same(Color.White), same(Color.White.copy(alpha = 0.84f)))
-
+/** The dish with its photo beside it. */
 @Composable
-internal fun OnPhoto(day: String, dish: String, more: Int, width: Dp, height: Dp) {
-    val low = height < 108.dp
-    val pad = if (low) 12.dp else 14.dp
-    val inner = width - pad * 2
-    Column(GlanceModifier.fillMaxSize().padding(pad)) {
-        if (!low) Pill(day, White, fill = same(Color.Black.copy(alpha = 0.42f)), width = inner)
-        Spacer(GlanceModifier.defaultWeight())
-        if (low) Say(day, 11.5f, White.soft, 700, inner)
-        val sizes = if (width > 230.dp) listOf(24f, 21f, 18f) else if (low) listOf(16f, 14f) else listOf(19f, 17f, 15f)
-        SayFitting(dish, sizes, White.ink, 800, inner, lines = if (low) 1 else 2)
-        if (more > 0 && !low) Say(I18n.s.widget.more(more), 12f, White.soft, 600, inner)
+private fun Lead(day: String, dish: MenuDishSnapshot, size: DpSize) {
+    val side = minOf(size.height, size.width * 0.4f, 128.dp)
+    val words = size.width - side - 14.dp
+    val line = highOf(SMALL)
+    // The name first, two lines of it; the rest as far as there is room.
+    var free = size.height - highOf(15f) * 2
+    fun room(wanted: Boolean, high: Dp): Boolean = (wanted && free >= high).also { if (it) free -= high }
+    val first = room(day.isNotEmpty(), line)
+    val stars = room(dish.ratings > 0, line + 5.dp)
+    val extras = room(dish.extras.isNotEmpty(), line)
+    Row(GlanceModifier.width(size.width).height(size.height), verticalAlignment = Alignment.CenterVertically) {
+        Plate(dish, side)
+        Across(14.dp)
+        Column(GlanceModifier.width(words)) {
+            if (first) Say(day, SMALL, Tones.card.soft, 500, words)
+            SayFitting(dish.name, listOf(18f, 17f, 16f, 15f, 14f, 13f), Tones.card.ink, 800, words, lines = 2, high = highOf(15f) * 2 + free)
+            if (extras) Say(dish.extras, SMALL, Tones.card.soft, 500, words)
+            if (stars) {
+                Gap(5.dp)
+                Stars(dish)
+            }
+        }
     }
 }
 
+/** The same where there is no room beside the photo: the words under it. */
 @Composable
-private fun Others(dishes: List<String>, width: Dp, height: Dp) {
-    val inner = width - 28.dp
-    val lines = if (width < 200.dp && height > 130.dp) 2 else 1
-    val each = if (lines == 2) 40.dp else 25.dp
-    Box(GlanceModifier.width(width).height(height).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-        Stack(dishes, ((height - 20.dp).value / each.value).toInt().coerceAtLeast(1), 7.dp) { Say(it, 13.5f, Tones.butter.ink, 700, inner, lines = lines) }
+private fun Upright(day: String, dish: MenuDishSnapshot, size: DpSize) {
+    val line = highOf(SMALL)
+    val side = minOf(size.height - line - highOf(16f) * 2 - 6.dp, size.width * 0.62f, 104.dp)
+    val shown = side >= 30.dp
+    Column(GlanceModifier.width(size.width).height(size.height)) {
+        if (shown) Row(GlanceModifier.fillMaxWidth()) {
+            Plate(dish, side)
+            Spacer(GlanceModifier.defaultWeight())
+            if (dish.ratings > 0 && size.width - side >= starsWidth(dish) + 6.dp) Stars(dish, votes = false)
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        Say(day, SMALL, Tones.card.soft, 500, size.width)
+        SayFitting(dish.name, listOf(19f, 18f, 17f, 16f, 15f, 14f, 13f), Tones.card.ink, 800, size.width, lines = 2, high = size.height - line - if (shown) side + 4.dp else 0.dp)
+    }
+}
+
+private const val SMALL = 12.5f
+private val star = same(Brand.star)
+
+@Composable
+private fun starsWidth(dish: MenuDishSnapshot): Dp = widthOf(Fmt.fixed(dish.rating, 1), SMALL, 700) + 19.dp
+
+@Composable
+private fun Stars(dish: MenuDishSnapshot, votes: Boolean = true) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Glyph(PokyhIcons.starFilled, star, 14.dp)
+        Across(4.dp)
+        Say(Fmt.fixed(dish.rating, 1), SMALL, Tones.card.ink, 700, 60.dp)
+        if (votes) {
+            Across(4.dp)
+            Say("(${dish.ratings})", SMALL, Tones.card.soft, 500, 60.dp)
+        }
+    }
+}
+
+/** One of the others, as the rows on Home's card. */
+@Composable
+private fun Other(dish: MenuDishSnapshot, plates: Boolean, size: DpSize) {
+    val side = minOf(size.height - 4.dp, 44.dp)
+    val words = size.width - if (plates) side + 10.dp else 0.dp
+    Row(GlanceModifier.width(size.width).height(size.height), verticalAlignment = Alignment.CenterVertically) {
+        if (plates) {
+            Plate(dish, side)
+            Across(10.dp)
+        }
+        Two(dish.name, dish.extras, Tones.card.ink, Tones.card.soft, words, size.height, size = 14f, weight = 600, whole = true)
     }
 }

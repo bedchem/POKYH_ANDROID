@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Theme.Pokyh.Splash needs no override here — it's theme-invariant, see the base
-         values/themes.xml doc comment. Only the post-splash window background/system-bar
-         appearance actually differs at night. -->
+    <!-- Theme.Pokyh.Splash needs no override here, only its colour (colors.xml). -->
     <style name="Theme.Pokyh" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.components.fieldSurface
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -409,8 +410,8 @@ internal fun AbsenceSheetFrame(
         },
         modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.card,
-        shape = PokyhShapes.topXxl,
+        containerColor = PokyhTheme.colors.surface,
+        shape = PokyhShapes.sheet,
         dragHandle = { SheetHandle() },
     ) {
         Column(
@@ -526,8 +527,8 @@ internal fun DateTimeField(
         val state = rememberTimePickerState(initialHour = start.hour, initialMinute = start.minute, is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickTime = false },
-            shape = PokyhShapes.xl,
-            containerColor = PokyhTheme.colors.card,
+            shape = PokyhShapes.xxl,
+            containerColor = PokyhTheme.colors.surface,
             confirmButton = {
                 PokyhTextButton(
                     text = t.apply,
@@ -550,7 +551,7 @@ internal fun DateTimeField(
 internal fun ReasonField(reason: AbsenceReason?, enabled: Boolean, onClick: () -> Unit) {
     val colors = PokyhTheme.colors
     val t = strings().absences
-    Box(Modifier.fillMaxWidth().insetSurface(PokyhShapes.lg)) {
+    Box(Modifier.fillMaxWidth().fieldSurface()) {
         PokyhRow(
             title = t.reason,
             enabled = enabled,

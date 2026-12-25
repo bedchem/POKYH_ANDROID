@@ -156,16 +156,12 @@ object Px {
     val throb = PxAnim(600, tx = tr(1, 0.0 to 0, .49 to 0, .50 to 1, 1.0 to 1), ty = tr(1, 0.0 to 0, .49 to 0, .50 to -1, 1.0 to -1))
     val steam = PxAnim(1200, ty = tr(4, 0.0 to 0, 1.0 to -4), opacity = tr(4, 0.0 to 1, 1.0 to 0))
     val buzz = PxAnim(320, tx = tr(1, 0.0 to -1, .25 to 1, .50 to -1, .75 to 1, 1.0 to -1), ty = tr(1, 0.0 to 0, .25 to -2, .50 to -3, .75 to -1, 1.0 to 0))
-    val zapA = PxAnim(360, opacity = tr(1, 0.0 to 1, .49 to 1, .50 to 0, 1.0 to 0))
-    val zapB = PxAnim(360, delayMs = 180, baseOpacity = 0.0, reducedOpacity = 0.0, opacity = tr(1, 0.0 to 1, .49 to 1, .50 to 0, 1.0 to 0))
     val pop = PxAnim(240, infinite = false, fillBoth = true, opacity = tr(3, 0.0 to 0, 1.0 to 1), ty = tr(3, 0.0 to 2, 1.0 to 0))
     val drip = PxAnim(1100, ty = tr(3, 0.0 to 0, 1.0 to 3), opacity = tr(3, 0.0 to 1, 1.0 to .4))
 
     // ── The Mensa plate (.pxp-*) ────────────────────────────────────────────
     val wisp = PxAnim(2800, baseOpacity = 0.0, reducedOpacity = 0.7,
         opacity = tr(7, 0.0 to 0, .20 to 1, .70 to .8, 1.0 to 0), ty = tr(7, 0.0 to 2, 1.0 to -5))
-    val plateSpark = PxAnim(4000, delayMs = 800, baseOpacity = 0.0,
-        opacity = tr(1, 0.0 to 0, .78 to 0, .80 to 1, .84 to .35, .88 to 1, .92 to 0, 1.0 to 0))
     val glint = PxAnim(5000, delayMs = 1400, baseOpacity = 0.0,
         opacity = tr(20, 0.0 to 0, .60 to 0, .61 to 1, .80 to 1, .81 to 0, 1.0 to 0),
         ty = tr(20, 0.0 to 0, .61 to 0, .80 to 20, 1.0 to 20))

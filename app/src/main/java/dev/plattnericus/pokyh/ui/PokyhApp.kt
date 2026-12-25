@@ -1,5 +1,16 @@
 package dev.plattnericus.pokyh.ui
 
+import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
+import dev.plattnericus.pokyh.core.notifications.NotificationRoute
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.unit.dp
+import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
+import dev.plattnericus.pokyh.ui.stage.Opening
+import androidx.compose.ui.graphics.Color
+import dev.plattnericus.pokyh.ui.home.firstNameOf
+import dev.plattnericus.pokyh.ui.stage.rememberStage
+import dev.plattnericus.pokyh.ui.stage.StageWorking
+import dev.plattnericus.pokyh.ui.stage.StageOpening
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.imePadding
@@ -8,21 +19,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -45,22 +47,13 @@ import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.update.UpdateDialogHost
 import dev.plattnericus.pokyh.ui.update.UpdateViewModel
 import dev.plattnericus.pokyh.ui.navigation.AppTab
-import dev.plattnericus.pokyh.ui.components.AnimatedCheck
-import dev.plattnericus.pokyh.ui.components.BrandSpinner
 import dev.plattnericus.pokyh.ui.components.OfflineNotice
 import dev.plattnericus.pokyh.ui.navigation.PokyhBottomNav
 import dev.plattnericus.pokyh.ui.navigation.PokyhNavHost
 import dev.plattnericus.pokyh.ui.navigation.PokyhNavItem
-import dev.plattnericus.pokyh.ui.theme.Brand
-import dev.plattnericus.pokyh.ui.theme.PokyhElevation
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
-import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
-import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
-import dev.plattnericus.pokyh.ui.theme.floatingSurface
-import dev.plattnericus.pokyh.ui.theme.popIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -81,34 +74,51 @@ fun PokyhApp(appState: AppState) {
     val serviceStates by appState.serviceStates.collectAsStateWithLifecycle()
     val deviceOnline by appState.deviceOnline.collectAsStateWithLifecycle()
 
-    // Brief, skippable success confirmation on Login/Lock -> Authed, so signing in resolves
-    // instead of cutting straight to the tab shell. Purely additive: reacts to the existing
-    // phase StateFlow. Naturally skipped on the add-account path (phase stays Authed
-    // throughout that flow, so no Authed->Authed "transition" fires here).
-    var previousPhase by remember { mutableStateOf(phase) }
-    var showSuccessFlash by remember { mutableStateOf(false) }
-    // Signed in at the end of the intro: its own "Sieht gut aus!" with the mascot and confetti
-    // in place of the plain tick.
-    var showIntroSuccess by remember { mutableStateOf(false) }
+    // Everything around signing in happens on one stage (ui/stage), up to the app opening.
+    val stage = rememberStage()
+    // How the app opens after Login/Lock; null once it is open. Decided with the phase itself, so
+    // there is no frame of the app before the stage's last scene.
+    val before = remember { arrayOfNulls<AppState.Phase>(1) }
+    val opening = remember(phase) {
+        val from = before[0]
+        before[0] = phase
+        mutableStateOf(
+            when {
+                phase != AppState.Phase.Authed -> null
+                from == null -> Opening.Again.takeIf { stage.starting }
+                from == AppState.Phase.Lock -> Opening.Unlocked
+                else -> Opening.SignedIn
+            },
+        )
+    }
+    // Behind the stage's last scene the app is built when the scene says so (StageOpening).
+    var built by remember(phase) { mutableStateOf(opening.value == null || opening.value == Opening.Again) }
+    // The logo comes alive and leaps to where the mascot is wanted.
+    val still = rememberReducedMotion()
+    LaunchedEffect(Unit) {
+        if (!stage.starting || opening.value != null) return@LaunchedEffect
+        stage.wake(still)
+        stage.begin()
+    }
     val stageContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(phase) {
-        dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(stageContext, phase.toString().lowercase())
-        if (phase == AppState.Phase.Authed && previousPhase != AppState.Phase.Authed) {
-            val intro = dev.plattnericus.pokyh.ui.login.IntroCelebration.pending.value
-            dev.plattnericus.pokyh.ui.login.IntroCelebration.pending.value = false
-            showSuccessFlash = true
-            showIntroSuccess = intro
-            // Long enough for the tick to finish being drawn and register as finished.
-            // At 500ms the stroke was still travelling when the overlay disappeared.
-            delay(if (intro) 2300 else 950)
-            showSuccessFlash = false
-            showIntroSuccess = false
+    LaunchedEffect(phase) { dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(stageContext, phase.toString().lowercase()) }
+    // Another account from the profile: the sign-in comes over the app, and opens it when it worked.
+    val wantsAccount by appState.showAddAccount.collectAsStateWithLifecycle()
+    var adding by remember { mutableStateOf(false) }
+    LaunchedEffect(wantsAccount, phase) {
+        if (phase != AppState.Phase.Authed) {
+            adding = false
+        } else if (wantsAccount) {
+            stage.reset()
+            adding = true
+        } else if (adding) {
+            if (stage.worksAt >= 0) opening.value = Opening.SignedIn
+            adding = false
         }
-        previousPhase = phase
     }
 
     // Held sideways, everything keeps clear of the camera and the navigation buttons at the sides.
-    Box(Modifier.fillMaxSize().background(PokyhTheme.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         // An account saved from before this version: first a one-time greeting and its school to
         // confirm, *then* whatever comes next (the lock screen, the app, or the sign-in form if a
         // password is due anyway). Shown instead of that screen, so the lock screen's fingerprint
@@ -116,34 +126,21 @@ fun PokyhApp(appState: AppState) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val accounts by appState.accounts.collectAsStateWithLifecycle()
         val session by appState.session.collectAsStateWithLifecycle()
-        // Read again on every phase change: a first sign-in through the intro marked it seen.
-        var welcomed by remember(phase) { mutableStateOf(dev.plattnericus.pokyh.ui.login.IntroPrefs.seen(context)) }
-        val greet = !welcomed && accounts.isNotEmpty() && !showSuccessFlash
-        androidx.compose.animation.AnimatedContent(
-            targetState = greet,
-            transitionSpec = {
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(450, delayMillis = 100)) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))
-            },
-            label = "updateWelcome",
-        ) { showGreeting ->
-            if (showGreeting) {
-                val account = accounts.firstOrNull { it.username.equals(session?.username, ignoreCase = true) }
-                    ?: accounts.firstOrNull()
-                // An account without a stored school signs in at the default one (as everywhere).
-                val school = account?.school ?: dev.plattnericus.pokyh.data.model.School.Default
-                dev.plattnericus.pokyh.ui.login.UpdateWelcome(school = school, onDone = { welcomed = true })
-            } else {
-                when (phase) {
-                    AppState.Phase.Login -> dev.plattnericus.pokyh.ui.login.LoginScreen()
-                    AppState.Phase.Lock -> dev.plattnericus.pokyh.ui.lock.LockScreen()
-                    AppState.Phase.Authed -> AuthedShell(appState)
-                }
+        // Read again on every phase change and with the first account: a first sign-in marked it seen.
+        var welcomed by remember(phase, accounts.isEmpty()) { mutableStateOf(dev.plattnericus.pokyh.ui.login.IntroPrefs.seen(context)) }
+        val greet = !welcomed && accounts.isNotEmpty() && opening.value == null
+        if (greet) {
+            val account = accounts.firstOrNull { it.username.equals(session?.username, ignoreCase = true) }
+                ?: accounts.firstOrNull()
+            // An account without a stored school signs in at the default one (as everywhere).
+            val school = account?.school ?: dev.plattnericus.pokyh.data.model.School.Default
+            dev.plattnericus.pokyh.ui.login.UpdateWelcome(stage, school = school, onDone = { welcomed = true })
+        } else {
+            when (phase) {
+                AppState.Phase.Login -> dev.plattnericus.pokyh.ui.login.LoginScreen(stage)
+                AppState.Phase.Lock -> dev.plattnericus.pokyh.ui.lock.LockScreen(stage)
+                AppState.Phase.Authed -> if (built) AuthedShell(appState)
             }
-        }
-
-        if (busy && phase == AppState.Phase.Authed) {
-            SwitchingOverlay(statusText.ifEmpty { dev.plattnericus.pokyh.core.i18n.strings().nav.switching })
         }
 
         // Above every screen and its top bar: an outage is a property of the app, not of
@@ -158,11 +155,11 @@ fun PokyhApp(appState: AppState) {
                 states = serviceStates,
                 isOffline = isOffline,
                 deviceOnline = deviceOnline,
-                // Only the success check holds it back, and only for the ~1s it is on
+                // Only the app's opening holds it back, and only for the 1-2s it is on
                 // screen. It used to wait on `busy` as well, which couples the one thing
                 // the user has to be told to a flag set in half a dozen places — if any of
                 // them leaves it stuck, the banner never appears at all.
-                ready = !showSuccessFlash,
+                ready = opening.value == null,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .systemBarsPadding()
@@ -170,17 +167,40 @@ fun PokyhApp(appState: AppState) {
             )
         }
 
-        if (showSuccessFlash && !showIntroSuccess) {
-            SuccessFlash()
+        // Changing accounts: the stage comes over the app and opens it again for the other one.
+        var switching by remember { mutableStateOf(false) }
+        val changes = busy && phase == AppState.Phase.Authed && !adding && opening.value == null
+        LaunchedEffect(changes) {
+            if (changes) {
+                delay(180)
+                switching = true
+            } else if (switching) {
+                if (phase == AppState.Phase.Authed && !wantsAccount) opening.value = Opening.Unlocked
+                switching = false
+            }
         }
-        // The intro's own "Sieht gut aus!", fading away over the app once it has had its moment.
         androidx.compose.animation.AnimatedVisibility(
-            visible = showIntroSuccess,
-            // No fade in: it takes over from the intro on the same background, seamlessly.
-            enter = androidx.compose.animation.EnterTransition.None,
-            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(500)),
+            visible = switching && phase == AppState.Phase.Authed,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+            exit = if (opening.value != null) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)),
         ) {
-            dev.plattnericus.pokyh.ui.login.IntroSuccess()
+            StageWorking(stage, statusText, register = session?.schoolRef?.isRegister == true)
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = adding && phase == AppState.Phase.Authed,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+            exit = if (opening.value != null) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+        ) {
+            dev.plattnericus.pokyh.ui.login.LoginScreen(stage, isAdditional = true, onCancel = appState::closeAddAccount)
+        }
+        opening.value?.let { how ->
+            StageOpening(
+                stage,
+                how,
+                name = session?.let(::firstNameOf),
+                onStanding = { built = true },
+                onDone = { opening.value = null },
+            )
         }
 
         // Update prompt from GitHub releases — in every phase, since an outdated app that can't
@@ -196,12 +216,11 @@ fun PokyhApp(appState: AppState) {
         // signing in would otherwise keep anyone from ever reaching a place to send it from.
         CrashReportDialog()
 
-        // What needs a yes and hasn't been answered yet: one sheet, once the sign-in and its confetti
-        // are over. It says what the privacy notice would, so that banner only comes without it: when
+        // What needs a yes and hasn't been answered yet: one sheet, once the app has opened. It says what the privacy notice would, so that banner only comes without it: when
         // the notice changed and there is nothing to ask.
         val privacyNotice by appState.privacyNotice.collectAsStateWithLifecycle()
         val question by appState.consentQuestion.collectAsStateWithLifecycle()
-        val settled = phase == AppState.Phase.Authed && !showSuccessFlash
+        val settled = phase == AppState.Phase.Authed && opening.value == null
         if (settled && question == null) {
             dev.plattnericus.pokyh.ui.privacy.PrivacyNoticeHost(
                 appState,
@@ -220,7 +239,7 @@ fun PokyhApp(appState: AppState) {
 
         // What moderators decided about the account (ui/moderation): a popup per measure to
         // confirm, a refused write explained. Before the announcements, which wait for it.
-        if (phase == AppState.Phase.Authed && !showSuccessFlash) {
+        if (phase == AppState.Phase.Authed && opening.value == null) {
             dev.plattnericus.pokyh.ui.moderation.ModerationHost()
         }
 
@@ -230,30 +249,48 @@ fun PokyhApp(appState: AppState) {
 
         // Admin announcement popups (backend /popups/active). Held back while the sign-in
         // check, a notice, a question or the update prompt is on screen so they never stack.
-        if (phase == AppState.Phase.Authed && !showSuccessFlash && privacyNotice == null && question == null && updateState == AppUpdater.State.Idle) {
+        if (phase == AppState.Phase.Authed && opening.value == null && privacyNotice == null && question == null && updateState == AppUpdater.State.Idle) {
             dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost()
         } else if (phase == AppState.Phase.Login || phase == AppState.Phase.Lock) {
             // A sign-in that failed because WebUntis is down gets its explanation here.
             dev.plattnericus.pokyh.ui.popups.AnnouncementPopupHost(asks = false)
         }
 
-        // A recap ("Dein Schuljahr") as a story over everything; it opens by itself once, when no
-        // device of the account has shown it yet.
-        if (phase == AppState.Phase.Authed && !showSuccessFlash) {
+        // A recap ("Dein Schuljahr") as a story over everything.
+        if (phase == AppState.Phase.Authed && opening.value == null) {
             dev.plattnericus.pokyh.ui.recap.RecapHost()
         }
 
-        // ProfileScreen's "Konto hinzufügen" row (ProfileViewModel.addAccount -> AppState.
-        // addAccount) only flips `AppState.showAddAccount` — LockScreen hosts its own copy of
-        // this sheet for the Lock phase, so this one only needs to cover Authed.
-        if (phase == AppState.Phase.Authed) {
-            val showAddAccount by appState.showAddAccount.collectAsStateWithLifecycle()
-            if (showAddAccount) {
-                dev.plattnericus.pokyh.ui.login.AddAccountDialog(onDismiss = appState::closeAddAccount)
+        // One no device of the account has shown yet is announced once, and then the season's design:
+        // each when nothing else wants an answer.
+        val recap by hiltViewModel<dev.plattnericus.pokyh.ui.recap.RecapViewModel>().store.state.collectAsStateWithLifecycle()
+        val popups by hiltViewModel<dev.plattnericus.pokyh.ui.popups.AnnouncementPopupViewModel>().stack.collectAsStateWithLifecycle()
+        // Android's own question about notifications counts as well: then the window is not in front.
+        val inFront = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        val calm = settled && question == null && privacyNotice == null && popups.current == null && updateState == AppUpdater.State.Idle
+        var quiet by remember { mutableStateOf(false) }
+        LaunchedEffect(calm, inFront) {
+            // Something may still be on its way: Android's question comes a moment after ours closes. What
+            // is up already takes the focus itself, and stays.
+            if (!calm) quiet = false
+            else if (inFront) {
+                kotlinx.coroutines.delay(700)
+                quiet = true
             }
         }
+        if (quiet && recap.open == null) dev.plattnericus.pokyh.ui.recap.RecapInvite()
+        if (quiet && recap.recaps != null && recap.open == null && recap.invite == null) {
+            dev.plattnericus.pokyh.ui.season.SeasonTip(
+                onShow = { NotificationRoute.open(PokyhDestinations.settingsPage(dev.plattnericus.pokyh.ui.settings.SettingsPage.Appearance)) },
+                // Over the bar with the tabs.
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp),
+            )
+        }
+        dev.plattnericus.pokyh.ui.season.SantaSky()
+
     }
 }
+
 
 /**
  * The authed tab shell. One shared [PokyhNavHost] whose start destination follows the selected
@@ -315,15 +352,15 @@ private fun AuthedShell(appState: AppState) {
     // only exists once the app is unlocked, so a notification tapped while it was locked — or
     // not running — waits for the lock screen and lands here after it. A tab's own root is
     // selected like a tap on the bar; anything else is pushed onto the tab that is open.
-    val notificationRoute by dev.plattnericus.pokyh.core.notifications.NotificationRoute.pending.collectAsStateWithLifecycle()
+    val notificationRoute by NotificationRoute.pending.collectAsStateWithLifecycle()
     LaunchedEffect(notificationRoute) {
-        val route = notificationRoute?.takeIf { it != dev.plattnericus.pokyh.core.notifications.NotificationRoute.SCAN } ?: return@LaunchedEffect
+        val route = notificationRoute?.takeIf { it != NotificationRoute.SCAN } ?: return@LaunchedEffect
         // About another account of this phone: that one is unlocked first, then this runs again.
-        val whose = dev.plattnericus.pokyh.core.notifications.NotificationRoute.account.value
+        val whose = NotificationRoute.account.value
         if (whose != null && !whose.equals(appState.session.value?.username, ignoreCase = true) && appState.lockFor(whose)) return@LaunchedEffect
         // The graph is set and the start screen is there before anything is pushed.
         navController.currentBackStackEntryFlow.first()
-        dev.plattnericus.pokyh.core.notifications.NotificationRoute.consumed(route)
+        NotificationRoute.consumed(route)
         val tab = AppTab.entries.firstOrNull { it.route == route }
         if (tab != null) appState.selectTab(tab) else runCatching { navController.navigate(route) }
     }
@@ -334,8 +371,8 @@ private fun AuthedShell(appState: AppState) {
     val webSignIn = dev.plattnericus.pokyh.ui.settings.rememberWebSignIn(appState)
     // Asked for from outside the app (tile, shortcut): straight to the camera.
     LaunchedEffect(notificationRoute) {
-        if (notificationRoute == dev.plattnericus.pokyh.core.notifications.NotificationRoute.SCAN) {
-            dev.plattnericus.pokyh.core.notifications.NotificationRoute.consumed(dev.plattnericus.pokyh.core.notifications.NotificationRoute.SCAN)
+        if (notificationRoute == NotificationRoute.SCAN) {
+            NotificationRoute.consumed(NotificationRoute.SCAN)
             webSignIn.scan()
         }
     }
@@ -378,25 +415,31 @@ private fun AuthedShell(appState: AppState) {
         val nav = dev.plattnericus.pokyh.core.i18n.strings().nav
         add(PokyhNavItem(AppTab.Home, PokyhIcons.tabHome, nav.home))
         if (hasUntis) add(PokyhNavItem(AppTab.Timetable, PokyhIcons.tabTimetable, nav.timetable))
-        add(PokyhNavItem(AppTab.School, PokyhIcons.tabSchool, nav.school, badge = if (hasUntis) unreadMessages else 0))
+        add(PokyhNavItem(AppTab.School, PokyhIcons.tabSchool, nav.school, badge = if (hasUntis) unreadMessages else 0, iconSize = 26.dp))
         if (hasUntis) add(PokyhNavItem(AppTab.Grades, PokyhIcons.tabGrades, nav.grades))
         if (mensaAvailable != false) add(PokyhNavItem(AppTab.Mensa, PokyhIcons.tabMensa, nav.mensa))
     }
     // The tabs follow the window, as the web's frame does: a bar along the bottom on phones, a
     // floating one on mid-size windows, a side bar on wide ones (tablets on their side).
     val width = dev.plattnericus.pokyh.ui.theme.widthClass()
-    // The open tab tapped again: from a page opened in it back to its first page.
+    // The open tab tapped again: from a page opened in it back to its first page, there to its top.
     val onSelect: (AppTab) -> Unit = { tab ->
-        if (tab == effectiveTab) trail.toRoot(tab)
+        if (tab == effectiveTab) {
+            // Already on its first page: back to the top of it.
+            if (navController.currentDestination?.route == tab.route) dev.plattnericus.pokyh.ui.components.TabReselect.taps.tryEmit(Unit)
+            trail.toRoot(tab)
+        }
         appState.selectTab(tab)
     }
-    Row(Modifier.fillMaxSize().background(PokyhTheme.colors.bg)) {
+    dev.plattnericus.pokyh.ui.season.Snowfall()
+    Row(Modifier.fillMaxSize()) {
         if (width == dev.plattnericus.pokyh.ui.theme.WidthClass.Expanded) {
             dev.plattnericus.pokyh.ui.navigation.PokyhSideNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
         }
         Scaffold(
             modifier = Modifier.weight(1f),
-            containerColor = PokyhTheme.colors.bg,
+            containerColor = Color.Transparent,
+            contentColor = PokyhTheme.colors.textPrimary,
             bottomBar = {
                 when (width) {
                     dev.plattnericus.pokyh.ui.theme.WidthClass.Compact ->
@@ -439,43 +482,3 @@ private fun AuthedShell(appState: AppState) {
         }
     }
 }
-
-/** Brief checkmark badge on a genuine Login/Lock -> Authed transition — see the
- * `showSuccessFlash` LaunchedEffect in [PokyhApp] for exactly when this fires. */
-@Composable
-private fun SuccessFlash() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .size(84.dp)
-                .floatingSurface(shape = PokyhShapes.pill, color = Brand.accent, elevation = PokyhElevation.level4)
-                .popIn(),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedCheck(color = Brand.onAccent, strokeWidth = 4.dp, modifier = Modifier.size(42.dp))
-        }
-    }
-}
-
-/** Full-screen dim plus a centered spinner card, e.g. while switching accounts. The dimmed
- * backdrop already separates the card, so it sits at card elevation rather than adding a
- * heavier shadow on top of a scrim. */
-@Composable
-private fun SwitchingOverlay(text: String) {
-    Box(
-        Modifier.fillMaxSize().background(PokyhTheme.colors.bg.copy(alpha = 0.72f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .floatingSurface(shape = PokyhShapes.xl, elevation = PokyhElevation.level4)
-                .padding(PokyhSpacing.xxxl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
-        ) {
-            BrandSpinner(color = Brand.accent, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
-            Text(text, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary)
-        }
-    }
-}
-

@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.ui.components.fieldSurface
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import dev.plattnericus.pokyh.ui.components.LoadingFade
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
@@ -24,7 +26,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -49,7 +50,6 @@ import dev.plattnericus.pokyh.data.model.ApiReminder
 import dev.plattnericus.pokyh.ui.components.BackendUnavailableView
 import dev.plattnericus.pokyh.ui.components.EmptyStateView
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
-import dev.plattnericus.pokyh.ui.components.IconTile
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
 import dev.plattnericus.pokyh.ui.components.PendingSyncRow
 import dev.plattnericus.pokyh.ui.components.PokyhFab
@@ -59,7 +59,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.components.PokyhTileRow
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
-import dev.plattnericus.pokyh.ui.components.StatusLabel
 import dev.plattnericus.pokyh.ui.components.SwipeToDeleteBackground
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
@@ -69,9 +68,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
-import dev.plattnericus.pokyh.ui.theme.insetSurface
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -103,9 +100,7 @@ fun RemindersScreen(
     var showAdd by remember { mutableStateOf(false) }
     val visible = remember(ui.reminders) { visibleReminders(ui.reminders) }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = {
             PokyhTopBar(
                 title = strings().tasks.reminders,
@@ -333,8 +328,8 @@ internal fun AddReminderSheet(
         onDismissRequest = ::dismiss,
         modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.card,
-        shape = PokyhShapes.topXxl,
+        containerColor = PokyhTheme.colors.surface,
+        shape = PokyhShapes.sheet,
         dragHandle = { SheetHandle() },
     ) {
         Column(
@@ -369,7 +364,7 @@ internal fun AddReminderSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .insetSurface(PokyhShapes.md)
+                        .fieldSurface()
                         .padding(horizontal = PokyhSpacing.sm, vertical = PokyhSpacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
@@ -447,8 +442,8 @@ internal fun AddReminderSheet(
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
-            shape = PokyhShapes.xl,
-            containerColor = PokyhTheme.colors.card,
+            shape = PokyhShapes.xxl,
+            containerColor = PokyhTheme.colors.surface,
             confirmButton = {
                 PokyhTextButton(
                     text = strings().tasks.apply,
@@ -490,8 +485,7 @@ internal fun visibleReminders(list: List<ApiReminder>): List<ApiReminder> {
 }
 
 /** `TodoRow.dueText`, ported — date only (no time), matching the iOS source 1:1. */
-internal fun dueText(instant: Instant): String =
-    instant.atZone(ZoneId.systemDefault()).toLocalDate().format(DueDateFormatter)
+internal fun dueText(instant: Instant): String = dev.plattnericus.pokyh.core.util.Fmt.day(instant.atZone(ZoneId.systemDefault()).toLocalDate())
 
 /** `MessageFormat.parse`, ported — tries ISO-8601 first, then a handful of common backend
  * timestamp shapes, else `null`. */

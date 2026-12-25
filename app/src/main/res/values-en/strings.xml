@@ -10,13 +10,13 @@
     <string name="widget_messages_description">Messages – the latest and how many are unread.</string>
     <string name="widget_todos_label">POKYH – To-dos</string>
     <string name="widget_todos_description">To-dos – what is open, to tick off.</string>
-    <string name="widget_mensa_label">POKYH – Cafeteria</string>
-    <string name="widget_mensa_description">Cafeteria – the next menu.</string>
+    <string name="widget_mensa_label">POKYH – Canteen</string>
+    <string name="widget_mensa_description">Canteen – the next menu.</string>
     <string name="widget_overview_label">POKYH – Overview</string>
     <string name="widget_overview_description">Overview – next lesson, average, messages and to-dos.</string>
     <string name="tile_timetable">Timetable</string>
     <string name="tile_grades">Grades</string>
     <string name="tile_messages">Messages</string>
-    <string name="tile_mensa">Cafeteria</string>
+    <string name="tile_mensa">Canteen</string>
     <string name="tile_scan">Scan QR code</string>
 </resources>

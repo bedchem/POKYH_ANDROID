@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -41,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Stable
@@ -52,7 +49,6 @@ import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.components.SecurityRow
 import dev.plattnericus.pokyh.ui.components.SettingsItem
-import dev.plattnericus.pokyh.ui.components.SettingsRule
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
 import dev.plattnericus.pokyh.ui.components.StatusPill
 import dev.plattnericus.pokyh.ui.components.WebButton
@@ -62,12 +58,8 @@ import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.pixel.PixelIconName
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import kotlinx.coroutines.CoroutineScope
-import dev.plattnericus.pokyh.ui.components.PokyhCard
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
-import dev.plattnericus.pokyh.ui.components.PokyhRow
-import dev.plattnericus.pokyh.ui.components.PokyhRowSeparator
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
-import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.theme.Brand
@@ -164,9 +156,8 @@ internal fun UntisEmailRow(holder: UntisAccountHolder, appState: AppState) {
     var editing by remember { mutableStateOf(false) }
     when (val l = holder.load) {
         UntisAccountLoad.Loading -> Column(Modifier.fillMaxWidth()) {
-            SettingsRule()
-            Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                SkeletonBlock(height = 48.dp, width = 48.dp, shape = RoundedCornerShape(12.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                SkeletonBlock(height = 48.dp, width = 48.dp, shape = PokyhShapes.sm)
                 Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkeletonBlock(height = 16.dp, width = 128.dp)
                     SkeletonBlock(height = 14.dp, modifier = Modifier.fillMaxWidth(0.6f))
@@ -341,7 +332,7 @@ private fun EmailSheet(current: String, onDismiss: () -> Unit, onSave: (String, 
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.surface, shape = PokyhShapes.sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(t.acctEmail, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             Text(t.acctEmailLead, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
@@ -393,7 +384,7 @@ private fun TwoFactorSheet(disable: Boolean, appState: AppState, untis: UntisCli
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.card, shape = PokyhShapes.topXxl) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.surface, shape = PokyhShapes.sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(if (step == "disable") t.tfDisableTitle else if (step == "done") t.tfDoneTitle else t.tfTitle, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             when (step) {

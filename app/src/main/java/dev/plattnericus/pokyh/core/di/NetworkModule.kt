@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.di
 
+import dev.plattnericus.pokyh.data.network.SharedAnswers
 import okhttp3.Dispatcher
 import dagger.Module
 import dagger.Provides
@@ -29,6 +30,9 @@ object NetworkModule {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
+            // The same question asked twice at once goes out once. First of all, so nothing below
+            // counts it twice.
+            .addInterceptor(SharedAnswers)
             // Every call to either host is a reachability observation, and putting that here
             // rather than in the clients means no request can forget to make one. See
             // [ServiceHealthInterceptor].

@@ -1,7 +1,7 @@
 package dev.plattnericus.pokyh.data.model
 
+import dev.plattnericus.pokyh.core.consent.BackgroundAnswer
 import dev.plattnericus.pokyh.data.network.BackendUrls
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -111,11 +111,6 @@ data class AuthResponse(
 )
 
 @Serializable
-data class RefreshResponse(
-    val token: String,
-)
-
-@Serializable
 data class ApiErrorBody(
     val error: String,
     /** A machine-readable reason, where the backend gives one (e.g. "session_revoked"). */
@@ -123,13 +118,6 @@ data class ApiErrorBody(
 )
 
 // ── Cafeteria ────────────────────────────────────────────────────────────
-
-@Serializable
-data class LocalizedText(
-    val de: String = "",
-    val it: String = "",
-    val en: String = "",
-)
 
 @Serializable
 data class DishDto(
@@ -374,10 +362,16 @@ data class ApiSocialItem(
 @Serializable
 data class ApiSocialFeed(val items: List<ApiSocialItem> = emptyList())
 
-/** `GET /site` (POKYH's own look) and `GET`/`PUT /users/me/site` (the account's): the style of the drawings, null for an account that never chose one. */
+/**
+ * `GET /site` (POKYH's own look: the season's [theme]) and `GET`/`PUT /users/me/site` (the account's: whether it
+ * does without that, [seasonOff]); in both the style of the drawings, null for an account that never chose one.
+ */
 @Serializable
-data class ApiSiteLook(val artStyle: String? = null)
+data class ApiSiteLook(val artStyle: String? = null, val theme: String? = null, val seasonOff: Boolean? = null)
 
-/** `GET`/`PUT /users/me/notifications`: the kinds by name, and whether the account wants them. */
+/**
+ * `GET`/`PUT /users/me/notifications`: the kinds by name and whether the account wants them, and what it
+ * answered about the checks in the background; null where it wasn't asked, or on a server older than that.
+ */
 @Serializable
-data class ApiNotifyChoices(val kinds: Map<String, Boolean> = emptyMap())
+data class ApiNotifyChoices(val kinds: Map<String, Boolean> = emptyMap(), val background: BackgroundAnswer? = null)

@@ -56,9 +56,7 @@ class SystemStrings(
     val privacyFailed: String,
     val understood: String,
     val channelInfo: String,
-    val widgetGrades: String,
     val widgetNoGrades: String,
-    val widgetNext: String,
     val widgetNoMore: String,
     val widgetEvent: String,
 )
@@ -118,9 +116,7 @@ val SystemDe = SystemStrings(
     privacyFailed = "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     understood = "Verstanden",
     channelInfo = "Nachrichten, Noten, Stundenausfälle und Erinnerungen",
-    widgetGrades = "Noten",
     widgetNoGrades = "Keine Noten verfügbar",
-    widgetNext = "Nächste Stunde",
     widgetNoMore = "Keine weiteren Stunden",
     widgetEvent = "Veranstaltung",
 )
@@ -180,9 +176,7 @@ val SystemIt = SystemStrings(
     privacyFailed = "Non ha funzionato. Riprova.",
     understood = "Ho capito",
     channelInfo = "Messaggi, voti, ore saltate e promemoria",
-    widgetGrades = "Voti",
     widgetNoGrades = "Nessun voto disponibile",
-    widgetNext = "Prossima ora",
     widgetNoMore = "Nessun’altra ora",
     widgetEvent = "Evento",
 )
@@ -242,9 +236,7 @@ val SystemEn = SystemStrings(
     privacyFailed = "That didn’t work. Please try again.",
     understood = "Got it",
     channelInfo = "Messages, grades, cancelled lessons and reminders",
-    widgetGrades = "Grades",
     widgetNoGrades = "No grades available",
-    widgetNext = "Next lesson",
     widgetNoMore = "No more lessons",
     widgetEvent = "Event",
 )

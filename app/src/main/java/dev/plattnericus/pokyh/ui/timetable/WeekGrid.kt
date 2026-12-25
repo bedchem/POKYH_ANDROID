@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.plattnericus.pokyh.ui.theme.pressHighlight
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,14 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -75,8 +77,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import dev.plattnericus.pokyh.ui.theme.SubjectHues
 import dev.plattnericus.pokyh.ui.theme.SubjectTone
 import dev.plattnericus.pokyh.ui.theme.lessonMarkIcon
-import dev.plattnericus.pokyh.ui.theme.pressable
-import dev.plattnericus.pokyh.ui.theme.smoothCorner
 import dev.plattnericus.pokyh.ui.theme.statusTone
 import dev.plattnericus.pokyh.ui.theme.subjectTone
 import kotlinx.datetime.LocalDate
@@ -126,9 +126,10 @@ fun WeekGrid(
     anyDayHasEntries: Boolean,
     onTap: (MergedSlot) -> Unit,
     modifier: Modifier = Modifier,
-    weekNumber: Int? = null,
     /** The student's Abwesenheiten — drawn as [AbsenceOverlay] bands over the lessons they cover. */
     absences: List<AbsenceEntry> = emptyList(),
+    /** What a week without school shows instead of its days: on one panel beside the times, as on the web. */
+    empty: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier) {
         val gutter = GRID_GUTTER_DP.dp
@@ -153,11 +154,13 @@ fun WeekGrid(
         val maxMins = remember(allEntries) {
             allEntries.maxOfOrNull { Fmt.minutes(it.endTime) } ?: TIMETABLE_PERIODS.last().endMinute
         }
+        var headerRoom by remember { mutableStateOf(GridHeaderRoom) }
+        val density = LocalDensity.current
         // The school day spread over the height there is, as the web's fitted grid, so the whole
         // day shows without scrolling: at least 0.62 dp a minute (a lesson's text still fits),
         // at most 2.4. Without a bounded height, the fixed scale.
         val pxPerMinute = if (constraints.hasBoundedHeight) {
-            ((maxHeight.value - GridHeaderRoom.value - PokyhSpacing.xxxl.value) / maxOf(1, maxMins - minMins)).coerceIn(0.62f, 2.4f)
+            ((maxHeight - headerRoom - GridFootRoom).value / maxOf(1, maxMins - minMins)).coerceIn(0.62f, 2.4f)
         } else {
             PX_PER_MINUTE
         }
@@ -190,9 +193,10 @@ fun WeekGrid(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = GridEdgeInset)
-                .padding(bottom = PokyhSpacing.xxxl),
+                .padding(bottom = GridFootRoom),
         ) {
             WeekGridHeaderRow(
+                modifier = Modifier.onSizeChanged { headerRoom = with(density) { it.height.toDp() } },
                 colW = colW,
                 colGap = colGap,
                 gutter = gutter,
@@ -200,7 +204,6 @@ fun WeekGrid(
                 dates = dates,
                 todayNum = todayNum,
                 dayNums = dayNums,
-                weekNumber = weekNumber,
             )
             Box {
             Row(
@@ -214,7 +217,12 @@ fun WeekGrid(
                     minMins = minMins,
                     height = totalHeight,
                 )
-                for (d in 0 until 6) {
+                if (empty != null) {
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clip(PokyhShapes.xl).background(PokyhDecorative.periwinkle(PokyhTheme.colors.isDark).fill),
+                        contentAlignment = Alignment.Center,
+                    ) { empty() }
+                } else for (d in 0 until 6) {
                     DayColumn(
                         width = colW,
                         height = totalHeight,
@@ -232,7 +240,7 @@ fun WeekGrid(
                 }
             }
             val todayIndex = dayNums.indexOf(todayNum)
-            if (todayIndex in 0 until 6) {
+            if (todayIndex in 0 until 6 && empty == null) {
                 NowIndicator(
                     todayIndex = todayIndex,
                     minute = minute,
@@ -252,8 +260,11 @@ fun WeekGrid(
 /** Dp per minute of the shown week's grid (see [WeekGrid]). */
 private val LocalPxPerMinute = androidx.compose.runtime.staticCompositionLocalOf { PX_PER_MINUTE }
 
-/** The day header row and its gap above the grid. */
-private val GridHeaderRoom = 64.dp
+/** The day header row and its gap above the grid, until it is measured: taller with large letters. */
+private val GridHeaderRoom = 48.dp
+
+/** Between the last lesson and the bar below. */
+private val GridFootRoom = PokyhSpacing.lg
 
 /**
  * Minutes since midnight on the school's clock (the zone the lesson times are in), re-read every
@@ -336,30 +347,15 @@ private fun WeekGridHeaderRow(
     dates: List<LocalDate>,
     todayNum: Int,
     dayNums: List<Int>,
-    weekNumber: Int?,
+    modifier: Modifier = Modifier,
 ) {
     val colors = PokyhTheme.colors
     Row(
-        modifier = Modifier.padding(bottom = PokyhSpacing.sm),
+        modifier = modifier.padding(bottom = PokyhSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(colGap),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Column(
-            modifier = Modifier.width(gutter).padding(bottom = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            if (weekNumber != null) {
-                Text(strings().timetable.cw(weekNumber), style = PokyhType.caption2, color = colors.textTertiary, maxLines = 1)
-            }
-            dates.firstOrNull()?.let { first ->
-                Text(
-                    text = strings().common.monthsShort[first.month.number - 1],
-                    style = PokyhType.caption.semibold(),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-        }
+        Spacer(Modifier.width(gutter))
         for (d in 0 until 6) {
             val isToday = dayNums.getOrNull(d) == todayNum
             Column(
@@ -727,7 +723,7 @@ private fun DayColumn(
                     .fillMaxWidth()
                     .height(1.dp)
                     .offset(y = top)
-                    .background(colors.separator.copy(alpha = 0.55f)),
+                    .background(colors.line),
             )
         }
 
@@ -757,15 +753,14 @@ private fun DayColumn(
                 val right = width * (cell.start + cell.width) / PerMille
                 val cellWidth = (right - left).coerceAtLeast(MinCellWidth)
                 // Finished lessons (earlier days, or today once their end has passed) step back so the
-                // rest of the day stands out — faded, still readable.
+                // rest of the day stands out.
                 val past = dayNum < todayNum || (dayNum == todayNum && cell.endMinute <= minute)
                 Box(
                     modifier = Modifier
                         .width(cellWidth)
                         .height(h)
                         .offset(x = left, y = top)
-                        .padding(vertical = 1.dp)
-                        .then(if (past) Modifier.pastLessonShade(isDark = colors.isDark) else Modifier),
+                        .padding(vertical = 1.dp),
                 ) {
                     TappableCell(slot = cell.slot, onTap = onTap) { m ->
                         GridLessonCell(
@@ -774,6 +769,7 @@ private fun DayColumn(
                             height = h,
                             width = cellWidth,
                             dense = sharing,
+                            past = past,
                             modifier = m,
                             ownTime = ownTime(cell, strings().timetable),
                             ownTimeSpoken = if (cell.actualStart != null && cell.actualEnd != null) {
@@ -854,27 +850,16 @@ private fun AbsenceOverlay(band: AbsenceBand, width: Dp, top: Dp, height: Dp, wh
 }
 
 /**
- * Finished lessons keep their subject colour with a darkening layer over the cell, so the rest of the
- * day stands out — same as the web timetable. In light mode a cool grey is *multiplied* in: a plain
- * overlay covered the pastels (black went muddy, grey washed them out), multiply darkens every colour
- * but keeps its hue. Dark mode lays 50% black over the cell.
+ * A colour of a finished lesson (the web's `.cellPast`): a hint of its hue goes, then a cool gray is
+ * multiplied into it, in dark half of black laid on. Each subject stays recognisable and nothing of
+ * the page shines through. Worked out per colour instead of blended over the cell while drawing.
  */
-private fun Modifier.pastLessonShade(isDark: Boolean): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val outline = CellShape.createOutline(size, layoutDirection, this)
-        // Take most of the colour out first: darkening alone left a reddish subject reading as a
-        // bright red block — close to what an Entfall looks like — while the same cell on the web
-        // reads as "done". `BlendMode.Color` keeps the cell's brightness and replaces its hue with
-        // the grey's, so at 70% only a hint of the subject's colour is left.
-        drawOutline(outline, Color(0xFF8A8F99), alpha = 0.35f, blendMode = BlendMode.Color)
-        if (isDark) {
-            drawOutline(outline, Color.Black.copy(alpha = 0.5f))
-        } else {
-            drawOutline(outline, Color(0xFFC4CAD4), blendMode = BlendMode.Multiply)
-        }
-    }
+private fun Color.finished(isDark: Boolean): Color {
+    val gray = 0.3f * red + 0.59f * green + 0.11f * blue
+    fun quiet(c: Float, by: Float) = ((c + (gray - c) * 0.35f) * by).coerceIn(0f, 1f)
+    return if (isDark) Color(quiet(red, 0.5f), quiet(green, 0.5f), quiet(blue, 0.5f), alpha)
+    else Color(quiet(red, 196 / 255f), quiet(green, 202 / 255f), quiet(blue, 212 / 255f), alpha)
+}
 
 /** Below this a cell can't hold even one line of text legibly, so it stops shrinking. */
 private val MinCellHeight = 26.dp
@@ -900,7 +885,7 @@ private val RoomyCellWidth = 34.dp
 private val CellGap = 2.dp
 
 
-/** Press-scale + click wiring, so [GridLessonCell] stays a pure renderer. */
+/** What a tap does and how it feels: the lesson darkens where it stands, it never moves in its grid. */
 @Composable
 private fun TappableCell(
     slot: MergedSlot,
@@ -912,14 +897,14 @@ private fun TappableCell(
     content(
         modifier
             .fillMaxHeight()
-            .pressable(interactionSource)
+            .pressHighlight(interactionSource, CellShape)
             .clickable(interactionSource = interactionSource, indication = null) { onTap(slot) },
     )
 }
 
 // ── Cell ────────────────────────────────────────────────────────────────────
 
-private val CellShape = PokyhShapes.sm
+private val CellShape = PokyhShapes.xs
 
 /**
  * One lesson block: a pastel [SubjectTone.fill] and up to three lines — subject, teacher, room —
@@ -939,6 +924,7 @@ private fun GridLessonCell(
     width: Dp,
     modifier: Modifier = Modifier,
     dense: Boolean = false,
+    past: Boolean = false,
     /** The lesson's own times, written in it when it is drawn over a longer stretch. */
     ownTime: String? = null,
     /** The same in full, for TalkBack. */
@@ -947,7 +933,8 @@ private fun GridLessonCell(
     val isDark = PokyhTheme.colors.isDark
     val cancelled = kind == SlotKind.CANCELLED || entry.isCancelled
     val changes = entry.changes()
-    val tone = cellTone(entry = entry, kind = kind, isDark = isDark)
+    val shade: (Color) -> Color = { if (past) it.finished(isDark) else it }
+    val tone = cellTone(entry = entry, kind = kind, isDark = isDark).let { SubjectTone(shade(it.fill), shade(it.ink), shade(it.bar)) }
 
     // **A cancelled lesson is ringed in red, an exam in yellow — a changed one is not ringed at
     // all.** A different room or a stand-in teacher already gets its badge on the field itself,
@@ -957,7 +944,7 @@ private fun GridLessonCell(
         cancelled -> Brand.danger.copy(alpha = if (isDark) 0.85f else 0.60f)
         entry.isExam || kind == SlotKind.EXAM -> Brand.warning.copy(alpha = if (isDark) 0.95f else 0.80f)
         else -> null
-    }
+    }?.let(shade)
 
     val subjectText = entry.subjectName.ifEmpty { entry.note ?: "—" }
     val cancelledLabel = dev.plattnericus.pokyh.core.i18n.strings().timetable.cancelled
@@ -1022,6 +1009,7 @@ private fun GridLessonCell(
                 style = subjectStyle,
                 color = tone.ink,
                 struck = cancelled,
+                shade = shade,
             )
             secondaryLines.take(roomForLines).forEach { (parts, style) ->
                 ChangeableLine(
@@ -1029,6 +1017,7 @@ private fun GridLessonCell(
                     style = style,
                     color = tone.ink.copy(alpha = 0.78f),
                     struck = cancelled,
+                    shade = shade,
                 )
             }
         }
@@ -1106,7 +1095,10 @@ private fun fieldParts(
         .filter { it !in present }
         .map { it to PartMark.Removed }
 
-    val parts = (current + gone).sortedBy { it.second == PartMark.Plain }
+    // Where somebody stands in, their name says it all; who is away is in the lesson's sheet. Both
+    // side by side never fit a column, and left a red chip with nothing but "…" in it.
+    val shownGone = if (current.any { it.second == PartMark.Added }) emptyList() else gone
+    val parts = (current + shownGone).sortedBy { it.second == PartMark.Plain }
     if (dense && parts.any { it.second != PartMark.Plain }) {
         return parts.filter { it.second != PartMark.Plain }
     }
@@ -1132,6 +1124,8 @@ private fun ChangeableLine(
     style: androidx.compose.ui.text.TextStyle,
     color: Color,
     struck: Boolean,
+    /** What a finished lesson does to its colours. */
+    shade: (Color) -> Color = { it },
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         parts.forEach { (text, mark) ->
@@ -1139,19 +1133,19 @@ private fun ChangeableLine(
                 PartMark.Added -> Brand.accent
                 PartMark.Removed -> Brand.danger
                 PartMark.Plain -> null
-            }
+            }?.let(shade)
             if (fill != null) {
                 Text(
                     text = text,
                     style = style,
-                    color = Brand.onAccent,
+                    color = shade(Brand.onAccent),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     // A dropped name keeps its strikethrough *on* the badge: the badge says the
                     // roster changed, the rule says this is the name that left.
                     textDecoration = if (mark == PartMark.Removed) TextDecoration.LineThrough else TextDecoration.None,
                     modifier = Modifier
-                        .background(fill, smoothCorner(4.dp))
+                        .background(fill, RoundedCornerShape(4.dp))
                         .padding(horizontal = 4.dp, vertical = 1.5.dp),
                 )
             } else {

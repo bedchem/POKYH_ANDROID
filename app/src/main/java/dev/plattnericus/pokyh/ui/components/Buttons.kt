@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +38,7 @@ import dev.plattnericus.pokyh.ui.theme.pressable
  *
  *  - [PokyhPrimaryButton]      solid [Brand.accent]. The one thing the screen wants you to do.
  *  - [PokyhSecondaryButton]    accent-tinted. An alternative to the primary action.
- *  - [PokyhDestructiveButton]  danger-tinted. Delete / sign out.
+ *  - [PokyhDestructiveButton]  blush, or solid red for what cannot be undone. Sign out / delete.
  *  - [PokyhTextButton]         label only. Dismissals, inline links.
  *  - [PokyhIconButton]         a bare glyph with a real tap target. Toolbar affordances.
  *
@@ -99,8 +99,8 @@ fun PokyhSecondaryButton(
 
 /**
  * A destructive action as a *tinted* button rather than a solid red one — a solid danger fill is
- * loud enough to read as the screen's primary action, which "Abmelden" and "Cache löschen"
- * aren't. The red text carries the meaning; the fill only makes it a button.
+ * loud enough to read as the screen's primary action, which "Abmelden" isn't. The red text carries
+ * the meaning; the fill only makes it a button. [solid] is for the one thing that is gone for good.
  */
 @Composable
 fun PokyhDestructiveButton(
@@ -111,13 +111,15 @@ fun PokyhDestructiveButton(
     loading: Boolean = false,
     icon: ImageVector? = null,
     compact: Boolean = false,
+    solid: Boolean = false,
 ) {
+    val colors = PokyhTheme.colors
     ButtonShell(
         onClick = onClick,
         enabled = enabled && !loading,
         modifier = modifier,
-        container = Brand.danger.copy(alpha = if (PokyhTheme.colors.isDark) 0.18f else 0.09f),
-        contentColor = Brand.danger,
+        container = if (solid) Brand.dangerFill else PokyhDecorative.blush(colors.isDark).fill,
+        contentColor = if (solid) Color.White else colors.dangerText,
         compact = compact,
         loading = loading,
         icon = icon,
@@ -179,6 +181,7 @@ fun PokyhTextButton(
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
+            .pressable(interactionSource)
             .clip(PokyhShapes.pill)
             .pressHighlight(interactionSource, PokyhShapes.pill)
             .clickable(
@@ -228,6 +231,7 @@ fun PokyhIconButton(
     Box(
         modifier = modifier
             .size(size)
+            .pressable(interactionSource)
             .clip(PokyhShapes.pill)
             .then(
                 when {

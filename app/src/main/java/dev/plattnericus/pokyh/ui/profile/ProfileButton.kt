@@ -1,9 +1,11 @@
 package dev.plattnericus.pokyh.ui.profile
 
+import androidx.compose.runtime.rememberUpdatedState
+import dev.plattnericus.pokyh.ui.theme.pressable
+import dev.plattnericus.pokyh.ui.components.HeaderControlSize
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -21,7 +23,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.strings
-import dev.plattnericus.pokyh.ui.components.TabRootAvatarSize
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.ui.theme.LocalThemeReveal
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
@@ -38,9 +39,8 @@ fun ProfileButton(onNavigate: (String) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(TabRootAvatarSize)
-            .clip(PokyhShapes.pill)
-            .pressHighlight(interaction, PokyhShapes.pill)
+            .size(HeaderControlSize)
+            .pressable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClickLabel = label, role = Role.Button) { onNavigate(PokyhDestinations.PROFILE) },
         contentAlignment = Alignment.Center,
     ) {
@@ -59,23 +59,25 @@ fun ThemeButton(onChange: (dark: Boolean) -> Unit) {
     val label = strings().nav.actionTheme
     val reveal = LocalThemeReveal.current
     val spot = rememberTapSpot()
+    // Asked when its turn comes: tapped twice in a row, the second one leads back.
+    val now by rememberUpdatedState(dark)
     val interaction = remember { MutableInteractionSource() }
     val night by animateFloatAsState(if (dark) 1f else 0f, tween(500, easing = LinearOutSlowInEasing), label = "themeIcon")
     Box(
         Modifier
-            .size(40.dp)
+            .size(HeaderControlSize)
             .clip(PokyhShapes.pill)
-            .background(colors.cardAlt)
             .tapSpot(spot)
+            .pressable(interaction)
             .pressHighlight(interaction, PokyhShapes.pill)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
-                if (reveal == null) onChange(!dark) else reveal.play(spot.inWindow) { onChange(!dark) }
+                if (reveal == null) onChange(!now) else reveal.play(spot.inWindow, { now }) { onChange(!now) }
             }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         // Where it leads: the moon by day, the sun by night.
-        Icon(PokyhIcons.themeLight, null, Modifier.size(20.dp).graphicsLayer { alpha = night; rotationZ = -90f * (1f - night) }, tint = colors.textPrimary)
-        Icon(PokyhIcons.themeDark, null, Modifier.size(20.dp).graphicsLayer { alpha = 1f - night; rotationZ = 90f * night }, tint = colors.textPrimary)
+        Icon(PokyhIcons.themeLight, null, Modifier.size(22.dp).graphicsLayer { alpha = night; rotationZ = -90f * (1f - night) }, tint = colors.textPrimary)
+        Icon(PokyhIcons.themeDark, null, Modifier.size(22.dp).graphicsLayer { alpha = 1f - night; rotationZ = 90f * night }, tint = colors.textPrimary)
     }
 }

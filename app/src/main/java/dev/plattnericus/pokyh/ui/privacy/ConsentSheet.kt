@@ -6,7 +6,6 @@ import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.foundation.background
@@ -61,7 +60,7 @@ import kotlinx.coroutines.launch
  * yes are the same size, the same colour and equally close. It stands for the privacy notice as well
  * (AppState.answerConsents), so nobody taps through two of them. The sheet can't be swiped away by
  * accident: it stays until one of them is tapped. Only when the answer could not be saved it closes
- * without one, and asks again after the next sign-in.
+ * without one, which counts as a no. Every account is asked once.
  */
 @Composable
 fun ConsentHost(appState: AppState, question: ConsentQuestion, recaps: RecapViewModel = hiltViewModel()) {
@@ -187,7 +186,7 @@ private fun QuestionSheet(
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !mustAnswer),
         dragHandle = if (mustAnswer) ({ Spacer(Modifier.height(PokyhSpacing.xxl)) }) else ({ SheetHandle() }),
         containerColor = colors.bg,
-        shape = PokyhShapes.topXxl,
+        shape = PokyhShapes.sheet,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = PokyhSpacing.screenH).padding(bottom = 16.dp)) {
             // The answers stay in view however long the text is.
@@ -212,8 +211,8 @@ private fun QuestionSheet(
                 Text(failed, style = PokyhType.footnote, color = colors.dangerText, modifier = Modifier.padding(bottom = PokyhSpacing.sm))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-                WebButton(no, onClick = onNo, modifier = Modifier.weight(1f), variant = WebButtonVariant.Ink, enabled = !saving)
-                WebButton(yes, onClick = onYes, modifier = Modifier.weight(1f), variant = WebButtonVariant.Ink, enabled = !saving && yesEnabled)
+                WebButton(no, onClick = onNo, modifier = Modifier.weight(1f), variant = WebButtonVariant.Tone, enabled = !saving)
+                WebButton(yes, onClick = onYes, modifier = Modifier.weight(1f), variant = WebButtonVariant.Tone, enabled = !saving && yesEnabled)
             }
         }
     }

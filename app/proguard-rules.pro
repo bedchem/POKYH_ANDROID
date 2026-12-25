@@ -4,3 +4,7 @@
 
 # Keep Hilt-generated entry points across ProGuard's stricter default rules.
 -keep class dagger.hilt.internal.GeneratedComponentManager { *; }
+
+# Glance remembers across updates which widget on the home screen is which, by the name of its class.
+# Renamed anew (or merged) with every build, one widget would be drawn into another's place.
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget

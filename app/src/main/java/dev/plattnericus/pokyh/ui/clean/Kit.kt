@@ -51,6 +51,7 @@ internal val WATER = tones(0x5F9FCB, 0xA9D0E8, 0x2C5F8A)
 internal val ROSE = tones(0xE0899B, 0xF5C2CB, 0x8A3B53)
 internal val CARROT = tones(0xEE8A2E, 0xF8B878, 0x9C4A10)
 internal val CORAL = tones(0xE9797F, 0xF8B6B3, 0x8F3040)
+internal val SKIN = tones(0xF0BF98, 0xFBDCC2, 0x96593C)
 internal val LILAC = tones(0x9A95FD, 0xC9C6FF, 0x4A3FC0)
 
 /** The outline of white things: paper, snow, clouds. */

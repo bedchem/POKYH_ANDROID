@@ -1,5 +1,14 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.pressable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.animation.core.spring
+import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeOut
@@ -8,7 +17,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,12 +34,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,8 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -69,11 +73,9 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 
-// The settings and the profile as the web sets them out (components/app/SettingsRows.tsx,
-// components/account/SecurityRow.tsx, components/app/Page.tsx): each group's name above its
-// rows, the rows on the canvas under thin rules — no cards around them — with the control
-// below the text on phones and beside it from 640dp on, as the web's `sm:` breakpoint. The
-// buttons, the switch and the segmented control are the web's recipes, not Material's.
+// The settings and the profile: rows on a card like everywhere else in the app, a group's name
+// above it. A row's control is below its text on phones and beside it from 640dp on. The buttons,
+// the switch and the segmented control are the web's recipes, not Material's.
 
 /** The web's `sm:` breakpoint: title and control side by side from here on. */
 @Composable
@@ -81,43 +83,31 @@ private fun wide(): Boolean = LocalConfiguration.current.screenWidthDp >= 640
 
 /** The type of these pages, in the web's sizes. */
 object SettingsType {
-    /** PageHeader's h1: 34px, extra bold, tight. */
-    val pageTitle: TextStyle = PokyhType.body.copy(fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.05).em)
-    val pageLead: TextStyle = PokyhType.body.copy(fontSize = 15.sp, lineHeight = 24.sp)
     /** A group's name: 22px, extra bold. */
     val groupTitle: TextStyle = PokyhType.body.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em)
     val rowTitle: TextStyle = PokyhType.body.copy(fontSize = 16.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.015).em)
-    val rowHint: TextStyle = PokyhType.body.copy(fontSize = 14.5.sp, lineHeight = 22.5.sp)
+    val rowHint: TextStyle = PokyhType.body.copy(fontSize = 14.sp, lineHeight = 20.sp)
     val rowValue: TextStyle = PokyhType.body.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
 }
 
-/** The page's title and what it is for, at the top of its content (the web's `PageHeader`). */
-@Composable
-fun SettingsPageHeader(title: String, subtitle: String?, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(top = 16.dp, bottom = 28.dp)) {
-        Text(title, style = SettingsType.pageTitle, color = PokyhTheme.colors.textPrimary)
-        if (subtitle != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(subtitle, style = SettingsType.pageLead, color = PokyhTheme.colors.textSecondary)
-        }
-    }
-}
-
-/** A group: its name, then its rows, each under a thin rule. */
+/** A group: its name, then its rows on a card. */
 @Composable
 fun SettingsGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        Text(title, style = SettingsType.groupTitle, color = PokyhTheme.colors.textPrimary)
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth(), content = content)
+        PokyhSectionHeader(title)
+        Spacer(Modifier.height(PokyhSpacing.headerContent))
+        SettingsCard(content = content)
     }
 }
 
-/** The rule above every row. */
+/** The card the rows stand on. */
 @Composable
-fun SettingsRule(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(1.dp).background(PokyhTheme.colors.line))
+fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    PokyhCard(modifier, padding = 0.dp) { Column(Modifier.fillMaxWidth().padding(vertical = PokyhSpacing.sm), content = content) }
 }
+
+/** A row's own room: the card's inset at the sides, and enough above and below to stand apart without a line. */
+private val RowPadding = PaddingValues(horizontal = PokyhSpacing.card, vertical = 14.dp)
 
 /**
  * A setting: its title (red for signing out), a hint under it, and its control — below the text
@@ -150,12 +140,11 @@ fun SettingsItem(
         }
     }
     Column(modifier.fillMaxWidth()) {
-        SettingsRule()
         if (control == null) {
-            text(Modifier.fillMaxWidth().padding(vertical = 20.dp))
+            text(Modifier.fillMaxWidth().padding(RowPadding))
         } else if (inline || wide()) {
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                Modifier.fillMaxWidth().padding(RowPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (inline && !wide()) 16.dp else 32.dp),
             ) {
@@ -165,7 +154,7 @@ fun SettingsItem(
                 Box(if (value) Modifier.weight(1f, fill = false).fillMaxWidth().wrapEnd() else Modifier) { control() }
             }
         } else {
-            Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(RowPadding), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 text(Modifier.fillMaxWidth())
                 control()
             }
@@ -180,22 +169,18 @@ private fun Modifier.wrapEnd(): Modifier = this.then(Modifier.layout { measurabl
     layout(w, p.height) { p.place(w - p.width, 0) }
 })
 
-/** Reaches [by] beyond both sides of the column, as the web's `-mx-3`: a fill can go past the text it frames. */
-private fun Modifier.bleed(by: Dp): Modifier = this.then(Modifier.layout { measurable, constraints ->
-    val extra = by.roundToPx() * 2
-    val p = measurable.measure(
-        constraints.copy(
-            minWidth = (constraints.minWidth + extra).coerceAtMost(if (constraints.hasBoundedWidth) constraints.maxWidth + extra else Int.MAX_VALUE),
-            maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
-        ),
-    )
-    val w = (p.width - extra).coerceAtLeast(0)
-    layout(w, p.height) { p.place(-extra / 2, 0) }
-})
+/** What a pressed row fills: rounded, inside the card's edge. */
+@Composable
+private fun Modifier.rowPress(source: MutableInteractionSource, onClick: () -> Unit): Modifier = this
+    .padding(horizontal = PokyhSpacing.sm)
+    .clip(PokyhShapes.lg)
+    .pressHighlight(source, PokyhShapes.lg)
+    .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+    .padding(horizontal = PokyhSpacing.md, vertical = 14.dp)
 
 /**
  * A row that leads somewhere: its title and hint, a caret (or an arrow out, for a page outside
- * the app). Pressed, a soft fill comes up behind it, rounded, wider than the text.
+ * the app). Pressed, a soft fill comes up behind it.
  */
 @Composable
 fun SettingsLinkItem(
@@ -208,19 +193,11 @@ fun SettingsLinkItem(
 ) {
     val colors = PokyhTheme.colors
     val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(14.dp)
     Column(modifier.fillMaxWidth()) {
-        SettingsRule()
         Row(
-            Modifier
-                .padding(vertical = 6.dp)
-                .bleed(12.dp)
-                .clip(shape)
-                .pressHighlight(source, shape)
-                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+            Modifier.rowPress(source, onClick),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = SettingsType.rowTitle, color = colors.textPrimary)
@@ -231,10 +208,10 @@ fun SettingsLinkItem(
             }
             if (trailing != null) trailing()
             Icon(
-                if (external) PokyhIcons.openTile else PokyhIcons.chevronRight,
+                if (external) PokyhIcons.openTile else PokyhIcons.sectionOpen,
                 contentDescription = null,
                 tint = colors.textTertiary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(if (external) 18.dp else 13.dp),
             )
         }
     }
@@ -245,23 +222,11 @@ fun SettingsLinkItem(
 fun SettingsFoldItem(title: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = PokyhTheme.colors
     val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(14.dp)
     val turn = animateFloatAsState(if (open) 90f else 0f, tween(200), label = "foldCaret")
     Column(modifier.fillMaxWidth()) {
-        SettingsRule()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .bleed(12.dp)
-                .clip(shape)
-                .pressHighlight(source, shape)
-                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onToggle)
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(Modifier.fillMaxWidth().rowPress(source, onToggle), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = SettingsType.rowTitle, color = colors.textPrimary, modifier = Modifier.weight(1f))
-            Icon(PokyhIcons.chevronRight, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value })
+            Icon(PokyhIcons.sectionOpen, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = turn.value })
         }
         AnimatedVisibility(open, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) {
             Column(Modifier.fillMaxWidth(), content = content)
@@ -270,36 +235,38 @@ fun SettingsFoldItem(title: String, open: Boolean, onToggle: () -> Unit, modifie
 }
 
 /**
- * An entry of an overview: its icon on one of the soft tones, its name, and under it how it is
- * set right now, on one line. The rule starts where the text does.
+ * A place to go to: its icon, its name, and under it what is there or how it is set right now; with
+ * [count] how much is waiting. Schule and the settings are made of these.
  */
 @Composable
-fun SettingsEntry(icon: ImageVector, tone: DecorativeTone, title: String, state: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PlaceRow(icon: ImageVector, title: String, info: String?, modifier: Modifier = Modifier, count: Int = 0, onClick: () -> Unit) {
     val colors = PokyhTheme.colors
     val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .bleed(10.dp)
-            .clip(shape)
-            .pressHighlight(source, shape)
+            .clip(PokyhShapes.lg)
+            .pressHighlight(source, PokyhShapes.lg)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 13.dp),
+            .padding(PokyhSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(tone.fill), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tone.ink, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
+            Text(title, style = PokyhType.headline.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (info != null) Text(info, style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = SettingsType.rowTitle, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (state != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(state, style = SettingsType.rowHint.copy(lineHeight = 20.sp), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        if (count > 0) {
+            val tone = PokyhDecorative.periwinkle(colors.isDark)
+            Text(
+                if (count > 99) "99+" else count.toString(),
+                style = PokyhType.footnote.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                color = tone.ink,
+                modifier = Modifier.background(tone.fill, PokyhShapes.pill).padding(horizontal = 9.dp, vertical = 2.dp),
+            )
         }
-        Icon(PokyhIcons.chevronRight, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
+        Icon(PokyhIcons.sectionOpen, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(13.dp))
     }
 }
 
@@ -359,19 +326,14 @@ fun SecurityRow(
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = PokyhTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = PokyhShapes.lg
     Column(modifier.fillMaxWidth()) {
-        SettingsRule()
         Row(
-            Modifier
-                .padding(vertical = if (highlight) 12.dp else 20.dp)
-                .then(
-                    if (highlight) {
-                        Modifier.bleed(12.dp).border(2.dp, Brand.accent, shape).padding(horizontal = 12.dp, vertical = 16.dp)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    },
-                ),
+            if (highlight) {
+                Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.sm, vertical = 6.dp).border(2.dp, Brand.accent, shape).padding(horizontal = PokyhSpacing.md, vertical = 14.dp)
+            } else {
+                Modifier.fillMaxWidth().padding(RowPadding)
+            },
             horizontalArrangement = Arrangement.spacedBy(if (wide()) 20.dp else 16.dp),
         ) {
             PixelIcon(icon)
@@ -418,11 +380,10 @@ fun SecurityRow(
 }
 
 /** The web's button recipes (components/ui/Button.tsx). */
-enum class WebButtonVariant { Primary, Tone, Ink, Quiet, Danger }
+enum class WebButtonVariant { Primary, Tone, Quiet, Danger }
 
 /**
- * A button as the web draws one: flat, solid, slightly squared; pressing deepens the colour a
- * little (nothing shrinks or bounces). [small] is the web's `sm` (36dp high), else `md` (44dp).
+ * A button within a page: flat and round like every other one. [small] is the web's `sm` (36dp high), else `md` (44dp).
  */
 @Composable
 fun WebButton(
@@ -441,25 +402,19 @@ fun WebButton(
     val (container, content) = when (variant) {
         WebButtonVariant.Primary -> Brand.accent to Brand.onAccent
         WebButtonVariant.Tone -> PokyhDecorative.periwinkle(dark).let { it.fill to it.ink }
-        WebButtonVariant.Ink -> if (dark) Brand.accent to Brand.onAccent else colors.textPrimary to colors.bg
         WebButtonVariant.Quiet -> colors.cardAlt to colors.textPrimary
         WebButtonVariant.Danger -> Brand.danger.copy(alpha = 0.13f) to colors.dangerText
     }
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val shape = RoundedCornerShape(if (small) 11.dp else 14.dp)
-    // active:brightness-[0.88], in the dark theme 1.25.
-    val press = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.12f)
+    val shape = PokyhShapes.pill
     Row(
         modifier
             .height(if (small) 36.dp else 44.dp)
             .alpha(if (enabled) 1f else 0.45f)
+            .pressable(source)
             .clip(shape)
             .background(container)
-            .drawWithContent {
-                drawContent()
-                if (pressed) drawRect(press)
-            }
+            .pressHighlight(source, shape)
             .clickable(interactionSource = source, indication = null, enabled = enabled && !loading, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (small) 14.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -480,64 +435,42 @@ fun WebButton(
     }
 }
 
-/** The web's switch: 50 × 30, the accent when on, a white knob that slides. */
+/** The switch: 50 × 30, the accent when on. Held, its knob stretches towards the other side; let go, it slides there. */
 @Composable
 fun WebSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = PokyhTheme.colors
     val haptics = rememberHaptics()
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     val track by animateColorAsState(if (checked) Brand.accent else colors.textPrimary.copy(alpha = 0.18f), tween(200), label = "switchTrack")
-    val knob by animateDpAsState(if (checked) 20.dp else 0.dp, tween(200), label = "switchKnob")
+    val at by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = 700f), label = "switchKnob")
+    val held by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 1f, stiffness = 900f), label = "switchHeld")
     Box(
         modifier
             .size(width = 50.dp, height = 30.dp)
             .alpha(if (enabled) 1f else 0.5f)
             .clip(CircleShape)
-            .background(track)
-            .clickable(enabled = enabled, role = Role.Switch, interactionSource = remember { MutableInteractionSource() }, indication = null) { haptics.toggled(!checked); onCheckedChange(!checked) },
-    ) {
-        Box(
-            Modifier
-                .padding(3.dp)
-                .offset(x = knob)
-                .size(24.dp)
-                .shadow(1.5.dp, CircleShape)
-                .background(Color.White, CircleShape),
-        )
-    }
+            .drawBehind { drawRect(track) }
+            .clickable(enabled = enabled, role = Role.Switch, interactionSource = source, indication = null) { haptics.toggled(!checked); onCheckedChange(!checked) }
+            .drawBehind {
+                val inset = 3.dp.toPx()
+                val height = size.height - 2 * inset
+                val width = height + 6.dp.toPx() * held
+                val x = inset + (size.width - 2 * inset - width) * at
+                val corner = CornerRadius(height / 2)
+                drawRoundRect(Color.Black.copy(alpha = 0.10f), Offset(x, inset + 1.dp.toPx()), Size(width, height), corner)
+                drawRoundRect(Color.White, Offset(x, inset), Size(width, height), corner)
+            },
+    )
 }
 
-/** One of a few choices as a row of segments on the inset tone (the web's `Segmented`). */
+/** One of a few choices, small enough for a setting. */
 @Composable
-fun <T> WebSegmented(value: T, options: List<Pair<T, String>>, onChange: (T) -> Unit, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
-    val colors = PokyhTheme.colors
-    Row(
-        modifier.clip(RoundedCornerShape(14.dp)).background(colors.cardAlt).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEach { (option, label) ->
-            val active = option == value
-            val shape = RoundedCornerShape(10.dp)
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .then(if (active) Modifier.shadow(0.5.dp, shape).background(colors.card, shape) else Modifier)
-                    .clip(shape)
-                    .clickable(role = Role.RadioButton) { if (!active) haptics.picked(); onChange(option) }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                PokyhFittedText(
-                    label,
-                    style = PokyhType.body.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
-                    color = if (active) colors.textPrimary else colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-/** Space between the groups of a page, as the web's `gap-14`. */
-val SettingsGroupGap: Dp = 56.dp
+fun <T> WebSegmented(value: T, options: List<Pair<T, String>>, onChange: (T) -> Unit, modifier: Modifier = Modifier) =
+    PokyhSegmentedControl(
+        options = options.map { it.first },
+        selected = value,
+        onSelect = onChange,
+        label = { option -> options.first { it.first == option }.second },
+        modifier = modifier,
+    )

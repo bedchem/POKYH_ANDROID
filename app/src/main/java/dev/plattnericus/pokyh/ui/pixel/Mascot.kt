@@ -277,17 +277,6 @@ fun bubble(text: String, x: Int, y: Int, maxWidth: Int = Int.MAX_VALUE): Sprite 
     return drawBubble(lines, widths, bx = x + 2, x = x, y = y)
 }
 
-/**
- * The same bubble centred over [cx], its tail under the middle pointing down-left to (cx - 2, y):
- * for the mascot standing on its own in the middle, its words above its head (the lock screen).
- */
-fun bubbleAbove(text: String, cx: Int, y: Int, maxWidth: Int = Int.MAX_VALUE): Sprite {
-    val lines = wrapText(text, maxWidth)
-    val widths = lines.map { textPixels(it).width }
-    val bw = widths.max() + 8
-    return drawBubble(lines, widths, bx = cx - bw / 2, x = cx - 3, y = y)
-}
-
 /** The bubble's rows of text in a box at [bx], its bottom over (x, y), the tail's tip at (x + 1, y). */
 private fun drawBubble(lines: List<String>, widths: List<Int>, bx: Int, x: Int, y: Int): Sprite {
     val bw = widths.max() + 8
@@ -362,7 +351,7 @@ private val SWEAT = sweatSprite(31, 3)
  * magnifier's glass. [motionKey] restarts the motion — a new key per keystroke makes it hop again.
  * [marksBeside] puts the signs beside the head (small drawings) instead of above it.
  */
-fun mascotLayers(look: MascotLook, motionKey: Any, marksBeside: Boolean = true): List<PixelLayer> {
+fun mascotLayers(look: MascotLook, motionKey: Any, marksBeside: Boolean = true, wear: Wear.Item? = null): List<PixelLayer> {
     val pose = look.pose
     val base = Mascot.sprite(pose)
     val wave2 = if (look.wave) Mascot.sprite(pose.copy(arms = Mascot.Arms.Wave2)) else null
@@ -388,6 +377,7 @@ fun mascotLayers(look: MascotLook, motionKey: Any, marksBeside: Boolean = true):
         if (wave2 != null) add(L(wave2, listOf(Px.frameB)))
         if (wave3 != null) add(L(wave3, listOf(Px.frameC)))
         if (blink != null) add(L(blink, listOf(Px.msBlink)))
+        if (wear != null) add(L(Wear.sprite(wear)))
         if (pose.arms == Mascot.Arms.Lens) add(L(Mascot.LENS_GLASS))
         if (look.sweat) add(L(SWEAT, listOf(Px.drip)))
         // The signs pop up (each one restarting with the motion, as the web remounts them).

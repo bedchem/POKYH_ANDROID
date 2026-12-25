@@ -1,17 +1,14 @@
 package dev.plattnericus.pokyh.ui.grades
 
 import dev.plattnericus.pokyh.core.util.GradeMath
-import dev.plattnericus.pokyh.core.util.WeightedMark
 import dev.plattnericus.pokyh.core.util.weighted
 import dev.plattnericus.pokyh.data.model.GradeEntry
 import dev.plattnericus.pokyh.data.model.SubjectGrades
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 import dev.plattnericus.pokyh.core.i18n.I18n
 import kotlinx.datetime.LocalDate
 import dev.plattnericus.pokyh.core.util.GradeEntryOrder
@@ -35,6 +32,9 @@ internal data class GradesDashboard(
     val latestGradeDate: Int,
     val overallAvg: Double,
     val bestGrade: Double,
+    /** Every mark that is the best one there is, and every one that is the worst: newest first. */
+    val best: List<RecentGradeItem>,
+    val worst: List<RecentGradeItem>,
     val pos: Int,
     val neg: Int,
     val passRate: Double,
@@ -42,7 +42,6 @@ internal data class GradesDashboard(
     val distribution: List<Int>,
     val mode: Int,
     val median: Double,
-    val sigma: Double,
     /** Change vs. the average excluding the last ~month. Positive = improving. */
     val delta: Double,
     val previousMonthAvg: Double,
@@ -59,7 +58,17 @@ internal data class SparkPath(val points: List<Pair<Float, Float>>)
 
 internal data class SparkPoint(val x: Float, val y: Float, val avg: Double, val label: String)
 
-internal data class RecentGradeItem(val id: Long, val subject: String, val numeric: Double, val date: Int)
+/** One mark with where it comes from. */
+internal data class RecentGradeItem(
+    val id: Long,
+    val subject: String,
+    val numeric: Double,
+    val date: Int,
+    val lessonId: Int,
+    /** What it was for ("Schularbeit"), as the school wrote it. */
+    val what: String = "",
+    val teacher: String = "",
+)
 
 /**
  * One donut arc: best mark first, clockwise from the top, with the web's 0.035rad gap between
@@ -82,10 +91,12 @@ internal object SparkGeometry {
 private fun monthKey(date: Int): String = date.toString().take(6)
 
 internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDate): GradesDashboard {
-    data class Flat(val entry: GradeEntry, val subjectName: String)
+    data class Flat(val entry: GradeEntry, val subjectName: String, val lessonId: Int, val teacher: String) {
+        fun item() = RecentGradeItem(entry.id, subjectName, entry.markDisplayValue, entry.date, lessonId, whatFor(entry), teacher)
+    }
 
     val allGrades = subjects
-        .flatMap { s -> s.grades.map { Flat(it, s.subjectName) } }
+        .flatMap { s -> s.grades.map { Flat(it, s.subjectName, s.lessonId, s.teacherName) } }
         .sortedBy { it.entry.date }
 
     // The school's scale (core/util/GradeScale.kt): in Germany or Austria 1 is the best mark.
@@ -94,6 +105,8 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
     val counted = allGrades.map { it.entry }.weighted()
     val overallAvg = GradeMath.mean(counted)
     val bestGrade = values.reduceOrNull { a, b -> scale.better(a, b) } ?: 0.0
+    val worstGrade = values.reduceOrNull { a, b -> if (scale.better(a, b) == a) b else a } ?: 0.0
+    fun marked(value: Double) = allGrades.filter { it.entry.markDisplayValue > 0 && it.entry.markDisplayValue == value }.reversed().map { it.item() }
     val latestGradeDate = allGrades.lastOrNull()?.entry?.date ?: 0
 
     val pos = values.count { scale.passes(it) }
@@ -114,7 +127,6 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
         else -> (sortedVals[sortedVals.size / 2 - 1] + sortedVals[sortedVals.size / 2]) / 2
     }
 
-    val sigma = sqrt(GradeMath.mean(counted.map { WeightedMark((it.value - overallAvg) * (it.value - overallAvg), it.weight) }))
 
     // Vormonat: the overall average over everything OLDER than roughly a month, so the delta
     // reads "how has my average moved recently".
@@ -180,8 +192,8 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
         .filter { it.entry.markDisplayValue > 0 }
         // The order the grades were entered in, newest first (GradeEntryOrder) — not the exam date.
         .sortedWith(GradeEntryOrder.comparator<Flat> { it.entry })
-        .take(3)
-        .map { RecentGradeItem(it.entry.id, it.subjectName, it.entry.markDisplayValue, it.entry.date) }
+        .take(8)
+        .map { it.item() }
 
     val donutSegments = buildDonutSegments(distribution, values.size, lowest, scale.higherIsBetter)
 
@@ -191,13 +203,14 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
         latestGradeDate = latestGradeDate,
         overallAvg = overallAvg,
         bestGrade = bestGrade,
+        best = marked(bestGrade),
+        worst = if (worstGrade == bestGrade) emptyList() else marked(worstGrade),
         pos = pos,
         neg = neg,
         passRate = passRate,
         distribution = distribution,
         mode = modeIdx + lowest,
         median = median,
-        sigma = sigma,
         delta = delta,
         previousMonthAvg = previousMonthAvg,
         spark = SparkPath(sparkPathPoints),
@@ -206,6 +219,12 @@ internal fun buildGradesDashboard(subjects: List<SubjectGrades>, today: LocalDat
         donutSegments = donutSegments,
     )
 }
+
+/** What a mark was for: its title and its kind, each once ("Integrale · Schularbeit"). */
+private fun whatFor(entry: GradeEntry): String =
+    listOf(gradeDisplay(entry), entry.examType.trim()).filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        .let { parts -> if (parts.size > 1) parts.filter { it != I18n.s.grades.exam } else parts }
+        .joinToString(" · ")
 
 /**
  * The whole grade a value counts as in the distribution. A half rounds *down* — 8,5 ("8/9") is
@@ -248,9 +267,6 @@ fun gradeBand(value: Double, scale: dev.plattnericus.pokyh.core.util.GradeScale 
     scale.isCritical(value) -> GradeBand.Critical
     else -> GradeBand.Negative
 }
-
-/** `fmtUntisDateLong` — "21. Mai 2026" for a `YYYYMMDD` int. */
-internal fun formatUntisDateLong(date: Int): String = dev.plattnericus.pokyh.core.util.Fmt.dateLong(date)
 
 /** Absolute delta, formatted for the trend pill. */
 internal fun absDelta(delta: Double): Double = abs(delta)

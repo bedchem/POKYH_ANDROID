@@ -91,6 +91,19 @@ class UntisClient @Inject constructor(
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
+    /**
+     * Set by AppState: the real session of an account that was opened from its stored copy, once the
+     * sign-in behind it is through; null when there is none to wait for.
+     */
+    @Volatile
+    var signedIn: (suspend (UserSession) -> UserSession?)? = null
+
+    /** The session to ask with: a stored copy has none of its own, so a page opened with it waits here. */
+    private suspend fun live(s: UserSession): UserSession {
+        if (s.sessionId.isNotEmpty()) return s
+        return signedIn?.invoke(s)?.takeIf { it.sessionId.isNotEmpty() } ?: throw AppError.offlineNotSaved
+    }
+
     /** Never sends/accepts cookies automatically — cookies are set by hand on every call. */
     private val noCookieClient: OkHttpClient by lazy {
         BearerRenewal.client(okHttpClient.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()).newBuilder()
@@ -108,8 +121,9 @@ class UntisClient @Inject constructor(
         return this
     }
 
-    private suspend fun get(urlString: String, s: UserSession, timeoutMs: Long? = null): Pair<String, Response> =
+    private suspend fun get(urlString: String, asked: UserSession, timeoutMs: Long? = null): Pair<String, Response> =
         withContext(Dispatchers.IO) {
+            val s = live(asked)
             val client = if (timeoutMs != null) {
                 noCookieClient.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
             } else noCookieClient
@@ -141,8 +155,9 @@ class UntisClient @Inject constructor(
 
     // ── JSON-RPC ─────────────────────────────────────────────────────────────
 
-    private suspend fun rpcFull(method: String, s: UserSession, id: String, params: JSONObject = JSONObject()): JsonDyn =
+    private suspend fun rpcFull(method: String, asked: UserSession, id: String, params: JSONObject = JSONObject()): JsonDyn =
         withContext(Dispatchers.IO) {
+            val s = live(asked)
             val url = "${s.schoolRef.base}${Config.Routes.jsonRpc}?school=${s.schoolRef.query}"
             val bodyJson = JSONObject().apply {
                 put("id", id)
@@ -899,7 +914,7 @@ class UntisClient @Inject constructor(
             if (source != null) throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.registerNotAvailable, httpCode = 403)
             return parseTimetable(register.json(session, "/timetable?date=$weekStartYyyyMMdd"))
         }
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+        if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val start = LocalDate.parse(weekStartYyyyMMdd)
         val end = start.plus(DatePeriod(days = 5)).toString()
         val resource = if (source != null) {
@@ -1049,7 +1064,7 @@ class UntisClient @Inject constructor(
     /** `schoolYear` null = the current school year (resolved via getCurrentSchoolyear). */
     suspend fun grades(session: UserSession, studentId: Int, schoolYear: Int? = null): List<SubjectGrades> {
         if (session.isRegister) return registerGrades(register.json(session, "/grades" + (schoolYear?.let { "?year=$it" } ?: "")))
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+        if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val syId = schoolyearId(schoolYear, session) ?: throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.noSchoolYear)
         if (syId == -1) throw AppError.sessionExpired
 
@@ -1237,7 +1252,7 @@ class UntisClient @Inject constructor(
                 )
             }
         }
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+        if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val url = "${session.schoolRef.base}/api/classreg/absencetimes/student?startDate=$startDateYyyyMMdd&endDate=$endDateYyyyMMdd" +
             "&studentId=$studentId&excuseStatusId=-1&excludeAbsences=false&excludeLateness=false"
         val (body, resp) = get(url, session, timeoutMs = 15_000)
@@ -1261,7 +1276,7 @@ class UntisClient @Inject constructor(
         if (session.isRegister) {
             return register.json(session, "/absences?startDate=$startDateYyyyMMdd&endDate=$endDateYyyyMMdd")["data"]["absences"].array.map(::parseAbsence)
         }
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+        if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val pageSize = 100
         val baseUrl = "${session.schoolRef.base}${Config.Routes.absences}?studentId=$studentId&startDate=$startDateYyyyMMdd" +
             "&endDate=$endDateYyyyMMdd&excuseStatusId=-1&limit=$pageSize&pageSize=$pageSize"
@@ -1342,7 +1357,7 @@ class UntisClient @Inject constructor(
             val name = if (folder == MessageFolder.Sent) "sent" else "inbox"
             return parseMessages(register.json(session, "/messages?folder=$name$q"))
         }
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+        if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val path = when (folder) {
             MessageFolder.Inbox -> Config.Routes.messages
             MessageFolder.Sent -> Config.Routes.messagesSent
@@ -2001,7 +2016,7 @@ class UntisClient @Inject constructor(
     /** `year` null = the current school year. */
     suspend fun classregEvents(session: UserSession, studentId: Int, year: Int? = null): List<ClassregEvent> {
         if (session.isRegister) return emptyList()
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+        if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val y = year ?: currentSchoolYear()
         val url = "${session.schoolRef.base}${Config.Routes.classregEvents}?startDate=${y}0908&endDate=${y + 1}0612&studentId=$studentId"
         val (body, resp) = get(url, session)
@@ -2028,7 +2043,7 @@ class UntisClient @Inject constructor(
     /** The class duties of the current school year and who holds them, each person-duty once. */
     suspend fun classServices(session: UserSession): List<ClassService> {
         if (session.isRegister) return emptyList()
-        if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+        if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
         val y = currentSchoolYear()
         val url = "${session.schoolRef.base}${Config.Routes.classServices}?startDate=${y}0901&endDate=${y + 1}0630"
         val (body, resp) = get(url, session, timeoutMs = 15_000)
@@ -2056,7 +2071,7 @@ class UntisClient @Inject constructor(
      */
     suspend fun exams(session: UserSession, startDate: Int, endDate: Int): List<TimetableEntry> {
         val root = if (session.isRegister) register.json(session, "/exams?startDate=$startDate&endDate=$endDate") else {
-            if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+            if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
             val url = "${session.schoolRef.base}/api/exams?studentId=${session.studentId}&klasseId=-1&startDate=$startDate&endDate=$endDate"
             val (body, resp) = get(url, session, timeoutMs = 12_000)
             if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
@@ -2083,7 +2098,7 @@ class UntisClient @Inject constructor(
 
     suspend fun homeworks(session: UserSession, startDate: Int, endDate: Int): List<HomeworkItem> {
         val root = if (session.isRegister) register.json(session, "/homework?startDate=$startDate&endDate=$endDate") else {
-            if (session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
+            if (!session.isStored && session.bearerToken.isEmpty()) throw AppError.offlineNotSaved
             val url = "${session.schoolRef.base}${Config.Routes.homeworks}?startDate=$startDate&endDate=$endDate"
             val (body, resp) = get(url, session, timeoutMs = 15_000)
             if (resp.code == 401 || body.firstOrNull() == '<') throw turnedAway(resp.code)
@@ -2222,7 +2237,7 @@ class UntisClient @Inject constructor(
     suspend fun canReportAbsence(session: UserSession): Boolean {
         // The register: a parent, or a pupil of age (its canEdit).
         if (session.isRegister) return runCatching { register.json(session, "/permissions")["canReportAbsence"].bool == true }.getOrDefault(false)
-        if (session.bearerToken.isEmpty()) return false
+        if (!session.isStored && session.bearerToken.isEmpty()) return false
         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
         val day = today.year * 10000 + today.month.number * 100 + today.day
         val url = "${session.schoolRef.base}${Config.Routes.absences}?studentId=${session.studentId}" +
@@ -2491,7 +2506,7 @@ class UntisClient @Inject constructor(
      */
     suspend fun sentExcuses(session: UserSession): List<SentExcuse> {
         if (session.isRegister) return emptyList()
-        if (session.bearerToken.isEmpty()) return emptyList()
+        if (!session.isStored && session.bearerToken.isEmpty()) return emptyList()
         val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messagesSent}?pageSize=100&start=0", session, timeoutMs = 12_000)
         if (isHtmlOrAuthError(body, resp)) throw turnedAway(resp.code)
         if (resp.code != 200) return emptyList()

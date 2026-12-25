@@ -1,7 +1,6 @@
 package dev.plattnericus.pokyh.ui.theme
 
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -28,7 +27,7 @@ import androidx.compose.ui.unit.dp
  * [pressHighlight] for rows), selection changes crossfade, and pushes slide. Nothing bounces
  * decoratively and nothing runs long enough to wait on.
  */
-private fun springOf(response: Float, dampingFraction: Float) = spring<Float>(
+internal fun springOf(response: Float, dampingFraction: Float) = spring<Float>(
     dampingRatio = dampingFraction,
     stiffness = ((2 * Math.PI) / response).let { (it * it).toFloat() },
 )
@@ -48,11 +47,6 @@ object PokyhMotion {
     /** Things arriving: fast at first, then settling, never past their place. */
     val easeOut = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
-    /** Quick, without a bounce — press feedback, small state flips. */
-    fun springSnappy() = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
-
-    /** Slower, more settled — nav transitions, larger surfaces. */
-    fun springSmooth() = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessLow)
 }
 
 /**
@@ -69,15 +63,8 @@ fun Modifier.pressHighlight(
     shape: androidx.compose.ui.graphics.Shape?,
 ): Modifier = this then PressHighlightElement(interactionSource, shape)
 
-/** Gives a little under the finger and comes back without a bounce. [to] is nearer 1 for a wide
- * surface ([PressCard]): the same share of a whole card is a much longer way. */
-fun Modifier.pressable(interactionSource: MutableInteractionSource, to: Float = 0.97f): Modifier =
-    this then PressScaleElement(interactionSource, to, PressSpring)
-
-private val PressSpring = springOf(response = 0.26f, dampingFraction = 1f)
-
-/** How far a card or a row across the screen gives way when pressed. */
-const val PressCard = 0.985f
+/** Gives way under the finger and comes back without a bounce, by the same distance whatever its size. */
+fun Modifier.pressable(interactionSource: MutableInteractionSource): Modifier = this then PressScaleElement(interactionSource)
 
 /** The longest a block waits its turn: deep in a long list the stagger would leave a hole. */
 private const val MAX_STAGGER = 120
@@ -161,49 +148,6 @@ fun Modifier.popIn(): Modifier {
         alpha = progress
         scaleX = 0.9f + progress * 0.1f
         scaleY = 0.9f + progress * 0.1f
-    }
-}
-
-/**
- * 16dp in from the right, scale 0.96→1 anchored trailing, without a bounce. Used for the year-picker menu label
- * appearing top-right in Grades/Absences/Classreg.
- */
-@Composable
-fun Modifier.slideInTrailing(): Modifier {
-    var shown by remember { mutableFloatStateOf(0f) }
-    val progress by animateFloatAsState(
-        targetValue = shown,
-        animationSpec = springOf(response = 0.4f, dampingFraction = 1f),
-        label = "slideInTrailing",
-    )
-    LaunchedEffect(Unit) { shown = 1f }
-    return this.graphicsLayer {
-        alpha = progress
-        translationX = (1f - progress) * 16.dp.toPx()
-        scaleX = 0.96f + progress * 0.04f
-        scaleY = 0.96f + progress * 0.04f
-        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) // trailing anchor
-    }
-}
-
-/**
- * `.slideIn(active:)` — externally driven (bound to a boolean), animates once when it flips,
- * not on every data refresh. x 90dp→0, scale 0.65→1, rotation 14°→0 anchored trailing.
- */
-@Composable
-fun Modifier.slideIn(active: Boolean): Modifier {
-    val progress by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
-        animationSpec = springOf(response = 0.6f, dampingFraction = 0.48f),
-        label = "slideIn",
-    )
-    return this.graphicsLayer {
-        alpha = progress
-        translationX = (1f - progress) * 90.dp.toPx()
-        scaleX = 0.65f + progress * 0.35f
-        scaleY = 0.65f + progress * 0.35f
-        rotationZ = (1f - progress) * 14f
-        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
     }
 }
 

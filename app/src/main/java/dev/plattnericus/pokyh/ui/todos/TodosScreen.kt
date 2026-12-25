@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.todos
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
@@ -12,7 +13,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,7 +27,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -44,7 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,7 +53,6 @@ import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
 import dev.plattnericus.pokyh.ui.components.PendingSyncRow
 import dev.plattnericus.pokyh.ui.components.PokyhFab
-import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhLabel
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
@@ -63,7 +60,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.components.PokyhTileRow
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
-import dev.plattnericus.pokyh.ui.components.StatusLabel
 import dev.plattnericus.pokyh.ui.components.SwipeToDeleteBackground
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
@@ -73,7 +69,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import java.time.Instant
 import java.time.LocalDate
@@ -81,7 +76,6 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.launch
 import dev.plattnericus.pokyh.core.i18n.strings
 import androidx.compose.foundation.background
@@ -101,9 +95,7 @@ fun TodosScreen(onNavigateBack: () -> Unit = {}, openNew: Boolean = false, viewM
     var editingTodo by remember { mutableStateOf<ApiTodo?>(null) }
     val openCount = ui.todos.count { !it.done }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = {
             PokyhTopBar(
                 title = strings().tasks.todos,
@@ -330,8 +322,8 @@ private fun AddTodoSheet(
         onDismissRequest = ::dismiss,
         modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.card,
-        shape = PokyhShapes.topXxl,
+        containerColor = PokyhTheme.colors.surface,
+        shape = PokyhShapes.sheet,
         dragHandle = { SheetHandle() },
     ) {
         Column(
@@ -424,8 +416,8 @@ private fun AddTodoSheet(
         val timeState = androidx.compose.material3.rememberTimePickerState(initialHour = dueMinute / 60, initialMinute = dueMinute % 60, is24Hour = true)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showTimePicker = false },
-            shape = PokyhShapes.xl,
-            containerColor = PokyhTheme.colors.card,
+            shape = PokyhShapes.xxl,
+            containerColor = PokyhTheme.colors.surface,
             title = { Text(strings().tasks.dueTime, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             text = { androidx.compose.material3.TimePicker(state = timeState) },
             confirmButton = {

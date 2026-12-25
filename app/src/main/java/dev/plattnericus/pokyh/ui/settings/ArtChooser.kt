@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import dev.plattnericus.pokyh.ui.theme.pressable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -15,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,15 +62,17 @@ internal fun ArtChooser(shown: ArtStyle, default: ArtStyle, onSelect: (ArtStyle)
         artOrder(default).forEach { style ->
             val active = shown == style
             val ring by animateColorAsState(if (active) Brand.accent else Color.Transparent, tween(300), label = "ring")
+            val source = remember { MutableInteractionSource() }
             Column(
                 Modifier
                     .weight(1f)
-                    .clickable(interactionSource = null, indication = null, role = Role.RadioButton) { if (!active) onSelect(style) }
+                    .pressable(source)
+                    .clickable(interactionSource = source, indication = null, role = Role.RadioButton) { if (!active) onSelect(style) }
                     .semantics { selected = active },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.fillMaxWidth().border(2.5.dp, ring, RoundedCornerShape(18.dp)).padding(4.dp)) {
-                    ArtPreview(style, Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(RoundedCornerShape(14.dp)))
+                Box(Modifier.fillMaxWidth().border(2.5.dp, ring, PokyhShapes.lg).padding(4.dp)) {
+                    ArtPreview(style, Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(PokyhShapes.md))
                 }
                 Column(Modifier.padding(horizontal = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

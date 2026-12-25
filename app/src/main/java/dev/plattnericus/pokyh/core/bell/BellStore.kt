@@ -66,7 +66,7 @@ class BellStore @Inject constructor(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    /** Open to-dos and the reminders still to come, as the School tab counts them. */
+    /** Open to-dos and the reminders still to come, as the School tab counts them, and what is next of each. */
     data class Waiting(val todos: Int = 0, val reminders: Int = 0)
 
     private val _waiting = MutableStateFlow(Waiting())
@@ -94,6 +94,10 @@ class BellStore @Inject constructor(
         scope.launch {
             appState.session.map { it?.username to (it?.apiToken != null) }.distinctUntilChanged().drop(1)
                 .collect { (_, hasToken) -> if (hasToken && owner.isNotEmpty()) start() }
+        }
+        // It did not come: what this phone knows is all there is.
+        scope.launch {
+            appState.isOffline.collect { offline -> if (offline) appState.session.value?.takeIf { owner.isNotEmpty() }?.let(::pull) }
         }
         // The inbox changes when messages are read in the app (web: "pokyh-messages-updated").
         scope.launch {
@@ -299,6 +303,8 @@ class BellStore @Inject constructor(
     private fun pull(session: UserSession) {
         val token = session.apiToken
         if (token == null) {
+            // On its way: the token brings the marks, and nothing flashes up as new before.
+            if (appState.catchingUp.value) return
             synced = true
             publish()
             return

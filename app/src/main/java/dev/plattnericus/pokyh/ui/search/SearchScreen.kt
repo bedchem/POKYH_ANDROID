@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.search
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +60,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -264,7 +263,7 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
             viewModel.appState.setThemeMode(if (dark) PokyhThemeMode.Light else PokyhThemeMode.Dark)
         })
         if (untis) add(PageItem("password", t.actionPassword, PokyhIcons.password, null, "passwort password reset vergessen") { go(PokyhDestinations.settingsPage(SettingsPage.Account)) })
-        add(PageItem("lang", t.actionLanguage, PokyhIcons.language, null, "sprache lingua deutsch italiano english") { go(PokyhDestinations.settingsPage(SettingsPage.Appearance)) })
+        add(PageItem("lang", t.actionLanguage, PokyhIcons.language, null, "sprache lingua deutsch italiano english") { go(PokyhDestinations.settingsPage(SettingsPage.Language)) })
     }
     val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
     val pageRows = if (words.isEmpty()) pages else pages.map { it to score(it.title, it.keywords, words) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(6).map { it.first }
@@ -274,7 +273,7 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
         .map { it to score(it.title, "${it.subtitle} ${it.keywords} ${sourceLabel(it.source)}", words) }
         .filter { it.second > 0 }.sortedByDescending { it.second }.take(40).map { it.first }
 
-    Scaffold(modifier = Modifier.appBackground(), containerColor = PokyhTheme.colors.bg) { padding ->
+    PokyhPage { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH, vertical = PokyhSpacing.sm),

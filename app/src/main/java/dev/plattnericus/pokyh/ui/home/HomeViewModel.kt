@@ -25,8 +25,6 @@ import dev.plattnericus.pokyh.data.storage.OfflineStore
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import dev.plattnericus.pokyh.data.sync.Outbox
 import dev.plattnericus.pokyh.data.sync.OutboxItem
-import dev.plattnericus.pokyh.data.untis.MergedSlot
-import dev.plattnericus.pokyh.data.untis.TimetableSlots
 import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.data.untis.updateGradeScale
 import dev.plattnericus.pokyh.state.AppState
@@ -48,7 +46,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
@@ -86,13 +83,6 @@ class HomeViewModel @Inject constructor(
 
     data class UiState(
         val session: UserSession? = null,
-        val loadingToday: Boolean = true,
-        val todaySlots: List<MergedSlot> = emptyList(),
-        /** When today's lessons were produced, and whether they came off the disk. */
-        val todaySavedAt: Long = 0L,
-        val todayStale: Boolean = false,
-        /** Today's lessons could not be loaded at all — "kein Unterricht" would be a guess. */
-        val todayUnavailable: Boolean = false,
         val loadingGrades: Boolean = true,
         val recentGrades: List<RecentGrade> = emptyList(),
         /** The grades could not be loaded at all — "noch keine Noten" would be a guess. */
@@ -118,14 +108,7 @@ class HomeViewModel @Inject constructor(
         val loadingDishRatings: Boolean = true,
         /** Ratings could not be fetched — a dish without one is unknown, not unrated. */
         val dishRatingsUnavailable: Boolean = false,
-        /** Today's raw entries, for "Jetzt & gleich" (which needs start/end, not merged slots). */
-        val todayEntries: List<TimetableEntry> = emptyList(),
-        /** Cancellations, substitutions and room/teacher changes for today and the next school day. */
-        val changes: List<TimetableEntry> = emptyList(),
-        val changesLoaded: Boolean = false,
-        val changesUnknown: Boolean = false,
         val gradeAverage: Double? = null,
-        val gradeCount: Int = 0,
         val subjectCount: Int = 0,
         /** The inbox's newest messages, for "Nachrichten". */
         val recentMessages: List<dev.plattnericus.pokyh.data.model.MessagePreview> = emptyList(),
@@ -135,8 +118,6 @@ class HomeViewModel @Inject constructor(
         val canReport: Boolean = false,
         /** The absences tile's small print: the rate and the hours missed (see loadAbsenceNote). */
         val absenceNote: String? = null,
-        val weakestSubject: Pair<String, Double>? = null,
-        val averageLoaded: Boolean = false,
         val openTodos: List<ApiTodo> = emptyList(),
         val todosLoaded: Boolean = false,
         /** Nothing loaded and nothing stored — the widget says so instead of "keine Todos". */
@@ -159,56 +140,6 @@ class HomeViewModel @Inject constructor(
 
     val uiState: StateFlow<UiState> = _state.asStateFlow()
 
-    /**
-     * Which blocks Home shows, and in what order — see [HomeLayout].
-     *
-     * Its own flow rather than a field of [UiState]: the layout is a persisted preference that
-     * changes when the user edits it, while [UiState] is reloaded data. Keeping them apart means
-     * a refresh can't clobber an edit, and an edit doesn't make the screen look like it reloaded.
-     */
-    val layout: StateFlow<HomeLayout> = preferencesStore.homeLayout
-        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeLayout())
-
-    /**
-     * True while the Home editor is open.
-     *
-     * Deliberately *not* persisted: edit mode is something you are doing, not something you have
-     * set, and an app that reopened into edit mode would be answering a question nobody asked.
-     */
-    private val _editing = MutableStateFlow(false)
-    val editing: StateFlow<Boolean> = _editing.asStateFlow()
-
-    fun setEditing(value: Boolean) { _editing.value = value }
-
-    /**
-     * Persist an arrangement, once.
-     *
-     * **Called when the card is set down, not while it moves.** Every swap used to write
-     * straight to DataStore and wait for the flow to come back around, which put a disk
-     * round-trip inside the drag loop: the neighbour only stepped aside once the write had
-     * landed, so the reorder visibly lagged the finger. The screen now owns the live order
-     * and hands it over at the end — one write per drag instead of one per swap.
-     */
-    fun setOrder(sections: List<HomeSection>) {
-        val next = layout.value.withOrder(sections)
-        if (next.order == layout.value.visible.map { it.name }) return
-        viewModelScope.launch { preferencesStore.setHomeLayout(next) }
-    }
-
-    /** Arrange mode's remove badge — the widget moves to "Widgets hinzufügen". */
-    fun removeSection(section: HomeSection) {
-        viewModelScope.launch { preferencesStore.setHomeLayout(layout.value.removed(section)) }
-    }
-
-    /** "Widgets hinzufügen" — the widget goes back on Home, at the bottom. */
-    fun addSection(section: HomeSection) {
-        viewModelScope.launch { preferencesStore.setHomeLayout(layout.value.added(section)) }
-    }
-
-    fun resetLayout() {
-        viewModelScope.launch { preferencesStore.setHomeLayout(HomeLayout()) }
-    }
-
     init {
         viewModelScope.launch { appState.session.collect { s -> _state.update { it.copy(session = s) } } }
         viewModelScope.launch { loadAll() }
@@ -221,7 +152,7 @@ class HomeViewModel @Inject constructor(
             }
         }
         // Silently re-check on every background→foreground return (AppState.resumeSignal) — a
-        // WebUntis session that expired while backgrounded surfaces via loadToday's
+        // WebUntis session that expired while backgrounded surfaces via loadThisWeek's
         // AppError.isSessionExpired catch instead of leaving stale data on screen.
         viewModelScope.launch {
             var seen = appState.resumeSignal.value
@@ -256,7 +187,7 @@ class HomeViewModel @Inject constructor(
             }
         }
         // An offline session (no WebUntis token: the unlock lost the race to WebUntis) that the
-        // background sign-in just upgraded: everything from WebUntis — today, grades, exams, the
+        // background sign-in just upgraded: everything from WebUntis — grades, exams, the
         // absence note and whether "Abwesenheit melden" shows — loads for real now. Before, it
         // stayed on the offline result until the app was restarted.
         viewModelScope.launch {
@@ -286,46 +217,48 @@ class HomeViewModel @Inject constructor(
      * otherwise from the copy the Todos/Erinnerungen screens stored (same disk keys).
      */
     private suspend fun loadBackendWidgets() {
-        val session = appState.session.value ?: return
-        val user = session.username.lowercase()
-        val token = session.apiToken
+        val stored = appState.session.value ?: return
+        val user = stored.username.lowercase()
         val todoKey = "todos-$user"
         val reminderKey = "reminders-$user"
         val todoSerializer = ListSerializer(ApiTodo.serializer())
         val reminderSerializer = ListSerializer(ApiReminder.serializer())
 
-        val todos: List<ApiTodo>? = if (token != null) {
-            runCatching { offlineStore.load(todoKey, todoSerializer) { backendClient.todos(session.username, token) }.value }.getOrNull()
-        } else {
-            offlineStore.peek(todoKey, todoSerializer)?.value
-        }
-        _state.update {
-            it.copy(
-                openTodos = todos.orEmpty().filter { t -> !t.done },
-                todosLoaded = true,
-                todosUnavailable = todos == null,
-            )
-        }
+        // What this phone kept, at once.
+        offlineStore.peek(todoKey, todoSerializer)?.let { showTodos(it.value) }
+        offlineStore.peek(reminderKey, reminderSerializer)?.let { showReminders(it.value) }
+        // The sign-in is still on its way: its token starts this again (see above).
+        if (stored.apiToken == null && appState.catchingUp.value && appState.awaitApiToken() != null) return
 
+        val session = appState.session.value ?: return
+        val token = session.apiToken
         val classId = session.classId
-        val reminders: List<ApiReminder>? = if (token != null && classId != null) {
-            runCatching {
-                offlineStore.load(reminderKey, reminderSerializer) { backendClient.reminders(classId, token) }.value
-            }.getOrNull()
-        } else {
-            offlineStore.peek(reminderKey, reminderSerializer)?.value
+        coroutineScope {
+            launch {
+                showTodos(
+                    if (token == null) offlineStore.peek(todoKey, todoSerializer)?.value
+                    else runCatching { offlineStore.load(todoKey, todoSerializer) { backendClient.todos(session.username, token) }.value }.getOrNull(),
+                )
+            }
+            launch {
+                showReminders(
+                    if (token == null || classId == null) offlineStore.peek(reminderKey, reminderSerializer)?.value
+                    else runCatching { offlineStore.load(reminderKey, reminderSerializer) { backendClient.reminders(classId, token) }.value }.getOrNull(),
+                )
+            }
         }
-        _state.update {
-            it.copy(
-                // Only what is still to come, as on the web's tile.
-                upcomingReminders = reminders?.let { list ->
-                    val now = java.time.Instant.now()
-                    visibleReminders(list).filter { r -> dev.plattnericus.pokyh.ui.reminders.parseRemindAt(r.remindAt)?.let { !it.isBefore(now) } ?: true }
-                }.orEmpty(),
-                remindersLoaded = true,
-                remindersUnavailable = reminders == null,
-            )
-        }
+    }
+
+    private fun showTodos(todos: List<ApiTodo>?) = _state.update {
+        it.copy(openTodos = todos.orEmpty().filter { t -> !t.done }, todosLoaded = true, todosUnavailable = todos == null)
+    }
+
+    /** Only what is still to come, as on the web's tile. */
+    private fun showReminders(reminders: List<ApiReminder>?) {
+        val now = java.time.Instant.now()
+        val ahead = visibleReminders(reminders.orEmpty())
+            .filter { r -> dev.plattnericus.pokyh.ui.reminders.parseRemindAt(r.remindAt)?.let { !it.isBefore(now) } ?: true }
+        _state.update { it.copy(upcomingReminders = ahead, remindersLoaded = true, remindersUnavailable = reminders == null) }
     }
 
     /** Bound to [dev.plattnericus.pokyh.ui.components.ErrorStateView]'s retry action. */
@@ -359,9 +292,6 @@ class HomeViewModel @Inject constructor(
     val mensaMissing: StateFlow<Boolean> = combine(backendClient.mensaAvailable, appState.session) { available, s -> available == false && s?.apiToken != null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    /** "Jetzt & gleich" / "Vertretungen" taps — straight to the Stundenplan tab. */
-    fun selectTimetableTab() = appState.selectTab(AppTab.Timetable)
-
     private suspend fun loadAll(force: Boolean = false) {
         _state.update { it.copy(error = null) }
         val session = appState.session.value
@@ -372,7 +302,7 @@ class HomeViewModel @Inject constructor(
                 val mensaJob = async { loadMensa(force) }
                 val backendJob = async { loadBackendWidgets() }
                 if (session?.hasUntis == true) {
-                    val todayJob = async { loadToday(session) }
+                    val weekJob = async { loadThisWeek(session) }
                     // The Stundenplan's school week and the one after, stored ahead so the tab
                     // opens on a drawn week instead of a spinner.
                     launch { preloadTimetable(session) }
@@ -381,13 +311,13 @@ class HomeViewModel @Inject constructor(
                     val absencesJob = async { loadAbsenceNote(session) }
                     val messagesJob = async { loadMessages(session) }
                     launch { _state.update { it.copy(canReport = runCatching { untisClient.canReportAbsence(session) }.getOrDefault(false)) } }
-                    todayJob.await()
+                    weekJob.await()
                     gradesJob.await()
                     examsJob.await()
                     absencesJob.await()
                     messagesJob.await()
                 } else {
-                    _state.update { it.copy(loadingToday = false, loadingGrades = false, examsLoaded = true, loadingMessages = false) }
+                    _state.update { it.copy(loadingGrades = false, examsLoaded = true, loadingMessages = false) }
                 }
                 mensaJob.await()
                 backendJob.await()
@@ -429,10 +359,7 @@ class HomeViewModel @Inject constructor(
             offlineStore.peek("abstimes-${session.studentId}-$year", ListSerializer(dev.plattnericus.pokyh.ui.absences.AbsenceCalc.OfficialMinute.serializer()))?.value
         }.getOrNull()
         fun note(list: List<AbsenceEntry>) {
-            val f = calc.figures(list, calc.readCalendar(context, session.studentId, year), official, year)
-            val t = I18n.s.home
-            val hours = Fmt.num(Math.round(f.minutes / 6.0) / 10.0, 1)
-            _state.update { it.copy(absenceNote = f.rate?.let { r -> t.absencesNote(Fmt.fixed(r, 1), hours) } ?: t.absencesHours(hours)) }
+            _state.update { it.copy(absenceNote = calc.note(context, session.studentId, year, list, official)) }
         }
         runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { note(it.value) }
         runCatching {
@@ -470,33 +397,18 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadToday(session: UserSession) {
-        _state.update { it.copy(loadingToday = true) }
+    /** This week's lessons, kept for the Stundenplan. A WebUntis session that has ended shows itself here. */
+    private suspend fun loadThisWeek(session: UserSession) {
+        val monday = SchoolDates.mondayIso()
         try {
-            val monday = SchoolDates.mondayIso()
-            val result = offlineStore.load(
+            offlineStore.load(
                 key = "tt-${session.studentId}-$monday",
                 serializer = ListSerializer(TimetableEntry.serializer()),
             ) { untisClient.timetable(session, session.studentId, monday) }
-            val all = result.value
-            val today = SchoolDates.todayNum()
-            val slots = TimetableSlots.buildSlots(all.filter { it.date == today })
-            _state.update {
-                it.copy(
-                    todayEntries = all.filter { e -> e.date == today },
-                    todaySlots = slots,
-                    loadingToday = false,
-                    todaySavedAt = result.savedAt,
-                    todayStale = result.stale,
-                    // A restored week with nothing in it proves nothing about today.
-                    todayUnavailable = result.stale && all.isEmpty(),
-                )
-            }
         } catch (e: AppError) {
             if (e.isSessionExpired) appState.handleSessionExpired()
-            _state.update { it.copy(loadingToday = false, todaySlots = emptyList(), todayUnavailable = true) }
-        } catch (e: Exception) {
-            _state.update { it.copy(loadingToday = false, todaySlots = emptyList(), todayUnavailable = true) }
+        } catch (_: Exception) {
+            // Offline: the Stundenplan says so where it matters.
         }
     }
 
@@ -525,24 +437,15 @@ class HomeViewModel @Inject constructor(
                     RecentGrade(id = g.id, subject = subj.subjectName, value = g.markDisplayValue, date = g.date, examType = g.examType, lessonId = subj.lessonId)
                 }
             val counted = subjects.flatMap { s -> s.grades }.weighted()
-            val weakest = subjects
-                .mapNotNull { s ->
-                    val own = s.grades.weighted()
-                    if (own.isEmpty()) null else s.subjectName to GradeMath.mean(own)
-                }
-                .let { averages -> if (dev.plattnericus.pokyh.core.util.GradeScales.current.higherIsBetter) averages.minByOrNull { it.second } else averages.maxByOrNull { it.second } }
             _state.update {
                 it.copy(
                     gradeAverage = if (counted.isEmpty()) null else GradeMath.mean(counted),
-                    gradeCount = counted.size,
                     subjectCount = subjects.size,
-                    weakestSubject = weakest,
-                    averageLoaded = true,
                 )
             }
             _state.update { it.copy(recentGrades = items, loadingGrades = false, gradesUnavailable = false) }
         } catch (e: Exception) {
-            _state.update { it.copy(loadingGrades = false, gradesUnavailable = it.recentGrades.isEmpty(), averageLoaded = true) }
+            _state.update { it.copy(loadingGrades = false, gradesUnavailable = it.recentGrades.isEmpty()) }
         }
     }
 
@@ -592,24 +495,15 @@ class HomeViewModel @Inject constructor(
                 .distinctBy { "${it.date}-${it.startTime}-${it.subjectName}" }
             val next = nextUpcomingExam(examCandidates)
             val unknown = weeks.any { it == null || (it.stale && it.value.isEmpty()) }
-            val all = weeks.filterNotNull().flatMap { it.value }
-            val nextDay = all.map { it.date }.filter { it > today }.minOrNull()
-            val changeDays = listOfNotNull(today, nextDay)
-            val changes = all
-                .filter { it.date in changeDays && it.isChange() }
-                .sortedWith(compareBy({ it.date }, { it.startTime }))
             _state.update {
                 it.copy(
                     nextExam = next,
                     examsLoaded = true,
                     examsUnknown = unknown,
-                    changes = changes,
-                    changesLoaded = true,
-                    changesUnknown = weeks.firstOrNull() == null,
                 )
             }
         } catch (e: Exception) {
-            _state.update { it.copy(examsLoaded = true, examsUnknown = true, changesLoaded = true, changesUnknown = true) }
+            _state.update { it.copy(examsLoaded = true, examsUnknown = true) }
         }
     }
 
@@ -636,7 +530,7 @@ class HomeViewModel @Inject constructor(
             // one and the next dish's, so each screen finds its own address in the cache.
             val photos = week.flatMap { day -> day.dishes }.mapNotNull { it.imageUrl }
             imagePrefetcher.prefetch(photos.mapNotNull { dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.PLATE) })
-            imagePrefetcher.prefetch(week.take(1).flatMap { day -> day.dishes }.mapNotNull { it.imageUrl }.flatMap { listOfNotNull(dev.plattnericus.pokyh.core.images.DishImages.url(it, 384), dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.TABLE)) })
+            imagePrefetcher.prefetch(week.take(1).flatMap { day -> day.dishes }.mapNotNull { it.imageUrl }.flatMap { listOfNotNull(dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.CARD), dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.TABLE)) })
         } catch (e: Exception) {
             _state.update { it.copy(loadingMensa = false) }
         }
@@ -724,8 +618,3 @@ class HomeViewModel @Inject constructor(
     }
 
 }
-
-/** Is this lesson not happening as timetabled — cancelled, substituted, added, or moved? */
-internal fun TimetableEntry.isChange(): Boolean =
-    isCancelled || isSubstitution || isAdditional ||
-        addedTeachers.isNotEmpty() || addedRooms.isNotEmpty() || addedSubjects.isNotEmpty()

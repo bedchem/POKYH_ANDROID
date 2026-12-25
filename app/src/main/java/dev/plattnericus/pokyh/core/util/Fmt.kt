@@ -35,6 +35,26 @@ object Fmt {
         return "${s.substring(6, 8)}$sep${s.substring(4, 6)}$sep${s.substring(2, 4)}"
     }
 
+    /**
+     * A day as one says it: "Heute", "Gestern", "Morgen"; within a week with its weekday
+     * ("Do, 26. Nov"); further away "20. Nov", with the year when it isn't this one.
+     */
+    fun day(day: java.time.LocalDate, today: java.time.LocalDate = java.time.LocalDate.now()): String {
+        val c = I18n.s.common
+        val date = c.dayMonthShort(day.dayOfMonth, day.monthValue)
+        return when (val away = java.time.temporal.ChronoUnit.DAYS.between(today, day)) {
+            0L -> c.today
+            1L -> c.tomorrow
+            -1L -> c.yesterday
+            in -6L..6L -> "${c.weekdaysShort[day.dayOfWeek.value - 1]}, $date"
+            else -> if (day.year == today.year || away in -120L..120L) date else "$date ${day.year}"
+        }
+    }
+
+    /** The same for a yyyyMMdd-Int. */
+    fun day(date: Int): String =
+        runCatching { java.time.LocalDate.of(date / 10000, date / 100 % 100, date % 100) }.getOrNull()?.let { day(it) } ?: dateShort(date)
+
     /** yyyyMMdd-Int -> "dd.MM.yyyy". */
     fun dateFull(date: Int): String {
         val s = date.toString()

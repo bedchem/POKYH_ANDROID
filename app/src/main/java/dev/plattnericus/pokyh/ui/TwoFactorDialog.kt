@@ -49,8 +49,8 @@ fun TwoFactorDialog(appState: AppState) {
 
     AlertDialog(
         onDismissRequest = { appState.cancelTwoFactor() },
-        shape = PokyhShapes.xl,
-        containerColor = PokyhTheme.colors.card,
+        shape = PokyhShapes.xxl,
+        containerColor = PokyhTheme.colors.surface,
         title = { Text(s.codeTitle, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {

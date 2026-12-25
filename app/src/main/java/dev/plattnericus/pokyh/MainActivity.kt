@@ -1,4 +1,12 @@
 package dev.plattnericus.pokyh
+import dev.plattnericus.pokyh.core.art.LocalSeason
+import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
+import android.app.UiModeManager
+import dev.plattnericus.pokyh.ui.theme.PokyhTheme
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
@@ -11,7 +19,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
@@ -80,7 +87,11 @@ class MainActivity : FragmentActivity() {
         // super.onCreate() (not before, despite most installSplashScreen() samples) because
         // Hilt's field injection into `appState` happens inside that super call.
         val splashScreen = installSplashScreen()
-        splashScreen.setKeepOnScreenCondition { !appState.isReady.value }
+        // Until the app's own first picture is there, and then gone at once: that picture has the
+        // mascot where the logo was (Seat.Logo), so there is no cut between the two.
+        var begun = false
+        splashScreen.setKeepOnScreenCondition { !begun }
+        splashScreen.setOnExitAnimationListener { it.remove() }
 
         enableEdgeToEdge()
 
@@ -92,6 +103,7 @@ class MainActivity : FragmentActivity() {
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_STOP -> {
+                        tellSystemTheme()
                         usageReporter.onBackground()
                         appState.onAppBackgrounded()
                     }
@@ -106,6 +118,8 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val themeMode by appState.themeMode.collectAsStateWithLifecycle()
+            // Back to the phone's own theme: it has to be heard again before it can be followed.
+            LaunchedEffect(themeMode) { if (themeMode == PokyhThemeMode.System) tellSystemTheme() }
             val isReady by appState.isReady.collectAsStateWithLifecycle()
 
             // One system prompt, on the home screen after the app's own question (AppState.askForNotifPermission).
@@ -125,17 +139,33 @@ class MainActivity : FragmentActivity() {
             // Every screen reads its texts from here, so choosing a language redraws them all.
             val lang by I18n.lang.collectAsStateWithLifecycle()
             val art by appState.art.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalStrings provides stringsFor(lang), LocalArtStyle provides art.shown) {
+            CompositionLocalProvider(LocalStrings provides stringsFor(lang), LocalArtStyle provides art.shown, LocalSeason provides art.season) {
                 PokyhAppTheme(themeMode) {
+                    // The ground of everything, painted once: by the window itself.
+                    val ground = remember { ColorDrawable().also(window::setBackgroundDrawable) }
+                    val color = PokyhTheme.colors.bg.toArgb()
+                    SideEffect { ground.color = color }
                     if (isReady) {
                         ThemeReveal { PokyhApp(appState) }
-                    } else {
-                        // Belt-and-suspenders only — the real splash (kept via
-                        // setKeepOnScreenCondition above) already covers this gap visually.
-                        Box(androidx.compose.ui.Modifier.fillMaxSize().background(dev.plattnericus.pokyh.ui.theme.PokyhTheme.colors.bg))
+                        SideEffect { begun = true }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * The theme chosen in the app, for what the system draws of it by itself: the picture while it
+     * starts. Told on the way out, since every change goes through the whole app once more.
+     */
+    private fun tellSystemTheme() {
+        if (Build.VERSION.SDK_INT < 31) return
+        getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+            when (appState.themeMode.value) {
+                PokyhThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
+                PokyhThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
+                PokyhThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
+            },
+        )
     }
 }

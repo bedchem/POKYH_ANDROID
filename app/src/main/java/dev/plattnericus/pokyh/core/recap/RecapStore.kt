@@ -39,9 +39,9 @@ import org.json.JSONObject
  * recaps the account may open now (pokyh-backend `/recaps`), which one is on screen, and the
  * WebUntis figures of a recap's period, worked out on this device and sent nowhere.
  *
- * A recap no device of the account has shown yet opens by itself after signing in, once the app
- * has been quiet for a moment. Whether it was shown — and watched to the end — is kept on the
- * POKYH server (`POST /recaps/:id/view`), so a recap opened on the web is the header button here.
+ * A recap no device of the account has shown yet is announced after signing in, once: to be watched
+ * now, or later from the profile. Whether it was shown — and watched to the end — is kept on the
+ * POKYH server (`POST /recaps/:id/view`), so one opened on the web is not announced here.
  */
 @Singleton
 class RecapStore @Inject constructor(
@@ -55,6 +55,8 @@ class RecapStore @Inject constructor(
         val recaps: List<BackendClient.Recap>? = null,
         /** The recap on screen. */
         val open: String? = null,
+        /** The recap waiting to be announced: once, on the phone's next quiet moment (RecapInvite). */
+        val invite: String? = null,
     )
 
     data class Progress(val done: Int, val total: Int)
@@ -65,7 +67,6 @@ class RecapStore @Inject constructor(
     val state: StateFlow<State> = _state.asStateFlow()
     private var started = false
     private var refresher: Job? = null
-    private val autoTried = HashSet<String>()
     private val running = HashMap<String, Deferred<RecapFigures.Untis>>()
     private val _progress = MutableStateFlow<Map<String, Progress>>(emptyMap())
     val progress: StateFlow<Map<String, Progress>> = _progress.asStateFlow()
@@ -95,7 +96,7 @@ class RecapStore @Inject constructor(
                 refresher = scope.launch {
                     while (true) {
                         refresh()
-                        maybeAutoOpen()
+                        maybeInvite()
                         delay(15 * 60_000L)
                     }
                 }
@@ -110,28 +111,34 @@ class RecapStore @Inject constructor(
         return _state.value.recaps.orEmpty()
     }
 
-    // Opens by itself once nothing else is on screen for a moment (the web's SETTLE_MS, then quiet).
-    // Once per recap on this phone, noted on disk before it opens: the server only learns that it
-    // was shown a moment later, and a phone that crashes while drawing the story would otherwise
-    // open it again at every start and never get past it. The header button still opens it.
-    private suspend fun maybeAutoOpen() {
-        val due = _state.value.recaps?.firstOrNull { it.openedAt == null } ?: return
-        if (due.id in autoTried || _state.value.open != null) return
+    /** Watched on no device, and not announced to the account on this phone. */
+    private fun unannounced() = _state.value.recaps.orEmpty().filter { it.openedAt == null && !invitedPrefs.getBoolean(inviteKey(it.id), false) }
+
+    // Announced once nothing has moved for a moment (the web's SETTLE_MS, then quiet).
+    private suspend fun maybeInvite() {
+        val due = unannounced().firstOrNull() ?: return
+        if (_state.value.open != null || _state.value.invite != null) return
         // Not over a crash report: tried again at the next refresh.
         if (dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.value) return
-        val noted = "${appState.session.value?.username.orEmpty().lowercase()}:${due.id}"
-        if (autoPrefs.getBoolean(noted, false)) return
         delay(2200)
         if (appState.phase.value != AppState.Phase.Authed || appState.busy.value) return
         if (dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.value) return
-        autoTried.add(due.id)
-        autoPrefs.edit().putBoolean(noted, true).commit()
-        open(due.id)
+        _state.update { it.copy(invite = due.id) }
     }
 
-    private val autoPrefs get() = context.getSharedPreferences("pokyh_recap_auto", Context.MODE_PRIVATE)
+    private fun inviteKey(id: String) = "${appState.session.value?.username.orEmpty().lowercase()}:$id"
 
-    fun open(id: String) = _state.update { it.copy(open = id) }
+    /** The announcement is on screen: with it all there are by now, one popup is enough for them. */
+    fun announced() {
+        val ids = unannounced().map { it.id }
+        invitedPrefs.edit().apply { ids.forEach { putBoolean(inviteKey(it), true) } }.apply()
+    }
+
+    fun later() = _state.update { it.copy(invite = null) }
+
+    private val invitedPrefs get() = context.getSharedPreferences("pokyh_recap_auto", Context.MODE_PRIVATE)
+
+    fun open(id: String) = _state.update { it.copy(open = id, invite = null) }
 
     fun close() = _state.update { it.copy(open = null) }
 

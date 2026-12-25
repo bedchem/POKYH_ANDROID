@@ -9,10 +9,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 
 /**
- * The one card recipe: a [PokyhColors.card] fill on a [SmoothCornerShape] squircle, lifted just
- * enough off the warm canvas to read as its own layer, and with **no border in either theme**.
+ * The one card recipe: a [PokyhColors.card] fill on a [PokyhShapes] corner, lifted just
+ * enough off the canvas to read as its own layer, and with **no border in either theme**.
  *
- * The separation is done by tone ([PokyhColors.bg] -> [PokyhColors.card]) plus a whisper of warm
+ * The separation is done by tone ([PokyhColors.bg] -> [PokyhColors.card]) plus a whisper of
  * shadow — adding an outline on top of that is what made the old screens look boxy. The
  * timetable week grid is the single exception in the app: there a cell's border carries real
  * meaning (cancelled / exam / replacement), so it draws its own.
@@ -55,7 +55,7 @@ fun Modifier.insetSurface(shape: Shape = PokyhShapes.md, color: Color? = null): 
  *
  * Use this rather than [insetSurface] whenever the fill covers a large *area* instead of tracing
  * a control. [PokyhColors.cardAlt] carries the theme's cast, which is correct behind an input or
- * a segmented track but reads as a blue (dark) or tan (light) patch once it fills half a card —
+ * a segmented track but reads as a blue patch once it fills half a card —
  * [PokyhColors.nested] is hue-free for exactly that reason.
  */
 @Composable
@@ -90,5 +90,5 @@ fun Modifier.floatingSurface(
             spotColor = shadowSpotColor(colors.isDark),
             clip = false,
         )
-        .background(color ?: colors.card, shape)
+        .background(color ?: colors.menu, shape)
 }

@@ -50,7 +50,7 @@ fun CurrentUserAvatar(
     // Login only captures `imageUrl` when it happened to need app-data for something else, so
     // ask for it here the first time an avatar is actually shown. AppState de-duplicates, so the
     // five tab roots that all render this don't each trigger a fetch.
-    LaunchedEffect(s?.username) { viewModel.appState.ensureProfileImageUrl() }
+    LaunchedEffect(s?.username, s?.isStored) { viewModel.appState.ensureProfileImageUrl() }
 
     if (s == null) {
         Box(

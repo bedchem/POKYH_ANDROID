@@ -98,5 +98,5 @@ val SearchEn = SearchStrings(
     srcGrade = "Grade",
     srcLesson = "Timetable",
     srcMessage = "Message",
-    srcDish = "Cafeteria",
+    srcDish = "Canteen",
 )

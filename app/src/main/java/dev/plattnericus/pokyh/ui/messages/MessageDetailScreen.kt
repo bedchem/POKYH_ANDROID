@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +51,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.accentSurface
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
@@ -87,9 +86,7 @@ fun MessageDetailScreen(
     val context = LocalContext.current
     var noViewerFor by remember { mutableStateOf<String?>(null) }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = {
             PokyhTopBar(
                 title = detail?.subject ?: strings().messages.message,
@@ -342,8 +339,8 @@ fun MessageDetailScreen(
         val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { linkWarning = null },
-            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xl,
-            containerColor = PokyhTheme.colors.card,
+            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xxl,
+            containerColor = PokyhTheme.colors.surface,
             icon = { Icon(PokyhIcons.warningSign, contentDescription = null, tint = Brand.warning) },
             title = { Text(strings().messages.externalLink, style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             text = {
@@ -378,8 +375,8 @@ fun MessageDetailScreen(
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xl,
-            containerColor = PokyhTheme.colors.card,
+            shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.xxl,
+            containerColor = PokyhTheme.colors.surface,
             title = { Text(strings().messages.deleteConfirm(1), style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             confirmButton = {
                 PokyhTextButton(text = strings().messages.delete, color = Brand.danger, onClick = {
@@ -489,8 +486,8 @@ private fun ReadStatusSheet(list: List<dev.plattnericus.pokyh.data.model.ReadSta
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.sheetBelowStatusBar(),
-        containerColor = PokyhTheme.colors.card,
-        shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.topXxl,
+        containerColor = PokyhTheme.colors.surface,
+        shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.sheet,
         dragHandle = { SheetHandle() },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {

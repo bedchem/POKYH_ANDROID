@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.components.fieldSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +51,7 @@ import java.time.format.DateTimeFormatter
 private fun DeclarationField(chosen: AbsenceReason?, required: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = PokyhTheme.colors
     val r = strings().register
-    Box(Modifier.fillMaxWidth().insetSurface(PokyhShapes.lg)) {
+    Box(Modifier.fillMaxWidth().fieldSurface()) {
         PokyhRow(
             title = r.exDeclaration,
             enabled = enabled,

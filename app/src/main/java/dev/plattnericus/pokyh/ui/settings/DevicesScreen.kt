@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,7 +46,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,9 +117,7 @@ fun DevicesScreen(onNavigateBack: () -> Unit, viewModel: DevicesViewModel = hilt
     val current = ui.devices?.filter { it.current }.orEmpty()
     val others = ui.devices?.filterNot { it.current }.orEmpty()
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = { PokyhTopBar(title = t.devicesTitle, nav = TopBarNav.Back(onNavigateBack)) },
     ) { padding ->
         LazyColumn(

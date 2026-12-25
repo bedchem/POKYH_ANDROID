@@ -32,9 +32,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.Month
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlin.time.Instant
@@ -111,32 +109,6 @@ object MensaSchedule {
         }
     }
 
-    private fun weekdayName(day: DayOfWeek): String = when (day) {
-        DayOfWeek.MONDAY -> "Montag"
-        DayOfWeek.TUESDAY -> "Dienstag"
-        DayOfWeek.WEDNESDAY -> "Mittwoch"
-        DayOfWeek.THURSDAY -> "Donnerstag"
-        DayOfWeek.FRIDAY -> "Freitag"
-        DayOfWeek.SATURDAY -> "Samstag"
-        DayOfWeek.SUNDAY -> "Sonntag"
-        else -> ""
-    }
-
-    private fun monthName(month: Month): String = when (month) {
-        Month.JANUARY -> "Januar"
-        Month.FEBRUARY -> "Februar"
-        Month.MARCH -> "März"
-        Month.APRIL -> "April"
-        Month.MAY -> "Mai"
-        Month.JUNE -> "Juni"
-        Month.JULY -> "Juli"
-        Month.AUGUST -> "August"
-        Month.SEPTEMBER -> "September"
-        Month.OCTOBER -> "Oktober"
-        Month.NOVEMBER -> "November"
-        Month.DECEMBER -> "Dezember"
-        else -> ""
-    }
 }
 
 /** MensaView.swift, ported — the list of upcoming days + dishes, plus a shared ratings map
@@ -148,7 +120,6 @@ class MensaViewModel @Inject constructor(
     private val backendClient: BackendClient,
     private val dishRatingsLive: DishRatingsLive,
     private val imagePrefetcher: dev.plattnericus.pokyh.core.images.ImagePrefetcher,
-    private val widgets: dev.plattnericus.pokyh.core.widgets.WidgetDataBridge,
 ) : ViewModel() {
 
     /** The days with every dish's comments as many as they are now. */
@@ -272,7 +243,6 @@ class MensaViewModel @Inject constructor(
             runCatching { backendClient.dishes(force) }
                 .onSuccess { dishes ->
                     _ui.update { it.copy(loading = false, error = null, groups = counted(MensaSchedule.days(dishes))) }
-                    appState.session.value?.let { widgets.publishMenu(dishes, it.username) }
                     preload(_ui.value.groups)
                     loadRatings(dishes.map { it.id })
                 }
@@ -321,7 +291,7 @@ class MensaViewModel @Inject constructor(
             // No backend token: stop the placeholder rather than shimmering forever. Offline,
             // show the stars stored last time and mark the rest unknown rather than unrated.
             val offline = appState.isOffline.value
-            val stored = if (offline) backendClient.storedRatings(ids) else emptyMap()
+            val stored = if (appState.onStoredCopy) backendClient.storedRatings(ids) else emptyMap()
             _ui.update {
                 it.copy(ratings = stored + it.ratings, ratingsLoading = false, ratingsUnavailable = offline)
             }
@@ -392,7 +362,7 @@ class DishDetailViewModel @Inject constructor(
                     // No server to ask: stored stars if this dish was ever rated-loaded here,
                     // otherwise "unknown" — never a confident 0,0 (0).
                     val offline = s != null && appState.isOffline.value
-                    val stored = if (offline) backendClient.storedRatings(listOf(dishId))[dishId] else null
+                    val stored = if (s != null && appState.onStoredCopy) backendClient.storedRatings(listOf(dishId))[dishId] else null
                     _ui.update {
                         it.copy(
                             ratings = stored ?: it.ratings,

@@ -2,18 +2,37 @@
 
 package dev.plattnericus.pokyh.ui.timetable
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.draw.drawWithContent
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import dev.plattnericus.pokyh.ui.theme.pressable
+import dev.plattnericus.pokyh.ui.theme.pressHighlight
+import dev.plattnericus.pokyh.ui.theme.floatingSurface
+import dev.plattnericus.pokyh.ui.components.PokyhFittedText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.draw.clip
+import dev.plattnericus.pokyh.ui.components.YearMenu
+import dev.plattnericus.pokyh.ui.components.PageControls
+import dev.plattnericus.pokyh.ui.theme.rememberHaptics
+import dev.plattnericus.pokyh.ui.components.PokyhTabHeader
+import dev.plattnericus.pokyh.ui.components.HeaderMenu
+import dev.plattnericus.pokyh.ui.components.HeaderIcon
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,27 +41,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 
 import androidx.compose.material3.Icon
 
-import androidx.compose.material3.Scaffold
 
 import androidx.compose.material3.Text
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,58 +61,27 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.data.model.AbsenceEntry
-import dev.plattnericus.pokyh.data.untis.AbsenceMark
-import dev.plattnericus.pokyh.data.untis.AbsenceMarks
-import dev.plattnericus.pokyh.data.untis.DayKind
 import dev.plattnericus.pokyh.data.untis.MergedSlot
-import dev.plattnericus.pokyh.data.untis.SlotKind
-import dev.plattnericus.pokyh.data.untis.TimetableSlots
-import dev.plattnericus.pokyh.data.untis.changes
 import dev.plattnericus.pokyh.ui.components.AsOfLabel
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.OfflineStateView
-import dev.plattnericus.pokyh.ui.components.PokyhDayPills
-import dev.plattnericus.pokyh.ui.components.PokyhIconButton
-import dev.plattnericus.pokyh.ui.components.PokyhInlineNotice
-import dev.plattnericus.pokyh.ui.components.PokyhMenuButton
-import dev.plattnericus.pokyh.ui.components.PokyhSegmentedControl
-import dev.plattnericus.pokyh.ui.components.PokyhTextButton
-import dev.plattnericus.pokyh.ui.components.PokyhTileRow
-import dev.plattnericus.pokyh.ui.components.PokyhTopBar
-import dev.plattnericus.pokyh.ui.components.SpecialDayCard
-import dev.plattnericus.pokyh.ui.components.TabRootActions
-import dev.plattnericus.pokyh.ui.components.TagChip
-import dev.plattnericus.pokyh.ui.components.TileRowSkeleton
-import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.WeekGridSkeleton
-import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
-import dev.plattnericus.pokyh.ui.profile.CurrentUserAvatar
-import dev.plattnericus.pokyh.ui.profile.rememberUnreadMessageCount
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 
-import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
 
-import dev.plattnericus.pokyh.ui.theme.appBackground
 
-import dev.plattnericus.pokyh.ui.theme.fadeIn
 
-import dev.plattnericus.pokyh.ui.theme.SubjectHues
-import dev.plattnericus.pokyh.ui.theme.statusTone
-import dev.plattnericus.pokyh.ui.theme.subjectTone
 import kotlin.math.abs
 import kotlinx.coroutines.flow.drop
 import kotlinx.datetime.LocalDate
@@ -109,14 +89,13 @@ import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.ui.pixel.holidaySprite
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
 import androidx.compose.foundation.layout.BoxWithConstraints
-import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import dev.plattnericus.pokyh.ui.theme.wideContent
 import kotlinx.datetime.number
 
 /**
- * `TimetableView` (TimetableView.swift), ported. Week/day segmented control, a `HorizontalPager`
- * over the [TIMETABLE_PAGE_SPAN] window (mirroring iOS's `LazyHStack` paging ScrollView), a
- * day-mode list with a horizontal drag-to-change-day gesture, and the `.ics` export menu.
+ * The timetable. Under the header one line with everything the week can be set to: which one it is,
+ * between the arrows to the ones beside it (a swipe does the same), the school year, the other
+ * timetables and the export. Away from today a button over the week leads back ([TodayPill]).
  */
 @Composable
 fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel = hiltViewModel()) {
@@ -125,8 +104,7 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     val absences by viewModel.absences.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var menuExpanded by remember { mutableStateOf(false) }
-    var yearMenuExpanded by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
 
     // Opens on the ViewModel's week, which is not always this week — "Im Stundenplan ansehen"
     // from the Abwesenheiten screen sets it before the screen is shown.
@@ -145,6 +123,10 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
             viewModel.onWeekPageVisible(page - TIMETABLE_PAGE_SPAN)
         }
     }
+    // A tick under the finger as the next week takes over, as a wheel gives it.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.drop(1).collect { if (pagerState.isScrollInProgress) haptics.picked() }
+    }
     // Header chevrons / "Heute" change `ui.weekOffset` directly -> drive the pager to match.
     // Guarded to week-mode only: the pager isn't part of the tree while in day mode.
     LaunchedEffect(ui.weekOffset, ui.mode) {
@@ -159,9 +141,7 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
         }
     }
 
-    // The web's timetable: on a phone only the app's header, the week switch and the week —
-    // the title, the menus and the export stay on wider screens. One view, the week.
-    // A phone on its side too, with the week switch in the header's own row: the week gets the height.
+    // A wide window has the week's figures above it too.
     val short = dev.plattnericus.pokyh.ui.theme.isShortWindow()
     val phone = short || dev.plattnericus.pokyh.ui.theme.widthClass() == dev.plattnericus.pokyh.ui.theme.WidthClass.Compact
     val source by viewModel.source.collectAsStateWithLifecycle()
@@ -171,102 +151,45 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
     LaunchedEffect(ui.mode) { if (ui.mode != TimetableMode.WEEK) viewModel.setMode(TimetableMode.WEEK) }
 
     val shownPage = pages[ui.weekOffset] as? WeekPageState.Data
-    val weekHeader: @Composable (Modifier) -> Unit = { place ->
-        WeekHeader(
-            modifier = place,
-            low = short,
-            offset = ui.weekOffset,
-            rangeText = viewModel.rangeText(ui.weekOffset),
-            weekNumber = viewModel.weekNumber(ui.weekOffset),
-            savedAt = shownPage?.savedAt ?: 0L,
-            stale = shownPage?.stale == true,
-            onPrev = { viewModel.setWeekOffset((ui.weekOffset - 1).coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN)) },
-            onNext = { viewModel.setWeekOffset((ui.weekOffset + 1).coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN)) },
-            onToday = { viewModel.goToday() },
-            // On a phone this week's place holds the school year (and the other timetables).
-            yearMenu = if (phone) {
-                {
-                    YearMenu(
-                        shownYear = shownYear,
-                        years = years,
-                        short = true,
-                        onPick = viewModel::selectSchoolYear,
-                        onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,
-                    )
-                }
-            } else null,
-            otherYear = shownYear.takeIf { phone && it != dev.plattnericus.pokyh.core.util.SchoolDates.currentSchoolYear }
-                ?.let { "%02d/%02d".format(it % 100, (it + 1) % 100) },
-        )
+    val t = strings().timetable
+    val currentYear = dev.plattnericus.pokyh.core.util.SchoolDates.currentSchoolYear
+    // From Saturday on the first week shown is already the next one.
+    val rolled = dev.plattnericus.pokyh.core.util.weekRolledOver()
+    val note = when {
+        shownYear != currentYear -> null
+        ui.weekOffset == (if (rolled) -1 else 0) -> t.thisWeek
+        ui.weekOffset == (if (rolled) 0 else 1) -> t.nextWeek
+        else -> null
     }
 
-    Scaffold(
+    PokyhPage(
         modifier = Modifier.wideContent(),
-        containerColor = PokyhTheme.colors.bg,
         topBar = {
-            PokyhTopBar(
-                fillActions = true,
-                title = if (phone) null else strings().nav.timetable,
-                nav = TopBarNav.None,
-                actions = {
-                    if (!phone) {
-                        if (viewModel.otherTimetables) SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) })
-                        YearMenu(
-                            shownYear = shownYear,
-                            years = years,
-                            short = false,
-                            onPick = viewModel::selectSchoolYear,
-                            onOther = if (viewModel.otherTimetables) ({ pickingSource = true }) else null,
-                        )
-                        Box {
-                            PokyhIconButton(
-                                icon = PokyhIcons.share,
-                                contentDescription = strings().timetable.export,
-                                onClick = { menuExpanded = true },
-                                enabled = !ui.exporting,
-                                tinted = true,
-                            )
-                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(strings().timetable.exportWeek, style = PokyhType.body) },
-                                    leadingIcon = { Icon(PokyhIcons.timetable, contentDescription = null) },
-                                    onClick = { menuExpanded = false; viewModel.exportWeek(context) },
-                                )
-                                if (source == null) {
-                                    DropdownMenuItem(
-                                        text = { Text(strings().timetable.exportExams, style = PokyhType.body) },
-                                        leadingIcon = { Icon(PokyhIcons.school, contentDescription = null) },
-                                        onClick = { menuExpanded = false; viewModel.exportExams(context) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (short) weekHeader(Modifier.weight(1f))
-                    TabRootActions(
-                        search = !short,
-                        avatarContent = { CurrentUserAvatar() },
-                        unreadMessages = rememberUnreadMessageCount(),
-                        onMessages = { onNavigate(PokyhDestinations.MESSAGES) },
-                        onProfile = { onNavigate(PokyhDestinations.PROFILE) },
-                        onNavigate = onNavigate,
-                    )
-                },
-            )
+            PokyhTabHeader(title = strings().nav.timetable, onNavigate = onNavigate)
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            // On a phone, another timetable says so above the week switch.
-            if (phone && source != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.sm)) {
-                    SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) })
-                }
-            }
-            if (!short) weekHeader(Modifier)
+            WeekControls(
+                week = viewModel.rangeTitle(ui.weekOffset),
+                detail = listOfNotNull(t.cw(viewModel.weekNumber(ui.weekOffset)), note).joinToString(" · "),
+                year = shownYear,
+                years = years,
+                onYear = viewModel::selectSchoolYear,
+                onPrev = { viewModel.setWeekOffset((ui.weekOffset - 1).coerceAtLeast(-TIMETABLE_PAGE_SPAN)) },
+                onNext = { viewModel.setWeekOffset((ui.weekOffset + 1).coerceAtMost(TIMETABLE_PAGE_SPAN)) },
+                // Not for the Digitales Register: it shows pupils their own timetable only.
+                source = if (viewModel.otherTimetables) ({ m -> SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) }, m) }) else null,
+                exporting = ui.exporting,
+                onExportWeek = { viewModel.exportWeek(context) },
+                onExportExams = if (source == null) ({ viewModel.exportExams(context) }) else null,
+            )
+            // Only over a week restored from the disk.
+            AsOfLabel(savedAt = shownPage?.savedAt ?: 0L, stale = shownPage?.stale == true, modifier = Modifier.padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.sm))
             if (!phone) {
                 shownPage?.let { WeekFigures(it.entries, viewModel.todayDateNum()) }
             }
             // The weeks beside the shown one are laid out ahead, so a swipe lands on a drawn week.
+            Box(Modifier.fillMaxSize()) {
             HorizontalPager(state = pagerState, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { page ->
                 val offset = page - TIMETABLE_PAGE_SPAN
                 WeekPageContent(
@@ -275,12 +198,13 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                     dates = (0 until 6).map { viewModel.dateOf(offset, it) },
                     dayNums = (0 until 6).map { viewModel.dateNumOf(offset, it) },
                     todayNum = viewModel.todayDateNum(),
-                    weekNumber = viewModel.weekNumber(offset),
                     onTap = viewModel::showDetail,
                     onRetry = { viewModel.retryWeek(offset) },
                     // Another timetable shows nobody's absences.
                     absences = if (source != null) emptyList() else absences[viewModel.schoolYearOf(offset)].orEmpty(),
                 )
+            }
+            TodayPill(ui.weekOffset, onToday = viewModel::goToday, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = PokyhSpacing.lg))
             }
         }
     }
@@ -309,13 +233,84 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
     }
 }
 
-// ── Week header (chevrons / range / "Heute" · KW n) ─────────────────────────
+/** Everything the week can be set to, under the header. */
+@Composable
+private fun WeekControls(
+    week: String,
+    detail: String,
+    year: Int,
+    years: List<Int>,
+    onYear: (Int) -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    source: (@Composable (Modifier) -> Unit)?,
+    exporting: Boolean,
+    onExportWeek: () -> Unit,
+    onExportExams: (() -> Unit)?,
+) {
+    val t = strings().timetable
+    var exportOpen by remember { mutableStateOf(false) }
+    // First what is shown, whose timetable and of which year, then when. The arrows stand at the edges, so
+    // they stay under the finger however long the week's name is.
+    Column(Modifier.padding(bottom = PokyhSpacing.sm)) {
+        PageControls(Modifier.padding(horizontal = PokyhSpacing.screenH)) {
+            Row(Modifier.weight(1f)) { source?.invoke(Modifier) }
+            Box {
+                HeaderIcon(PokyhIcons.share, t.export, enabled = !exporting) { exportOpen = true }
+                HeaderMenu(exportOpen, onDismiss = { exportOpen = false }) {
+                    Choice(t.exportWeek, icon = PokyhIcons.timetable, onClick = onExportWeek)
+                    if (onExportExams != null) Choice(t.exportExams, icon = PokyhIcons.exam, onClick = onExportExams)
+                }
+            }
+            YearMenu(year, years, onYear, short = source != null)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            HeaderIcon(PokyhIcons.chevronLeft, t.prevWeek, onClick = onPrev)
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+                PokyhFittedText(week, style = PokyhType.headline.copy(fontWeight = FontWeight.ExtraBold), color = PokyhTheme.colors.textPrimary, maxLines = 1, minScale = 0.8f)
+                PokyhFittedText(detail, style = PokyhType.caption, color = PokyhTheme.colors.textSecondary, maxLines = 1, minScale = 0.8f)
+            }
+            HeaderIcon(PokyhIcons.chevronRight, t.nextWeek, onClick = onNext)
+        }
+    }
+}
 
-/**
- * The week stepper. Its own quiet row under the screen title rather than part of it: the title
- * says where you are in the app, this says where you are in time, and the two change on
- * different schedules.
- */
+/** The way back to this week: only while another one is shown, over its lower edge, pointing to where today lies. */
+@Composable
+private fun TodayPill(offset: Int, onToday: () -> Unit, modifier: Modifier = Modifier) {
+    // Which way it points stays while it goes.
+    var ahead by remember { mutableStateOf(true) }
+    if (offset != 0) ahead = offset > 0
+    val source = remember { MutableInteractionSource() }
+    AnimatedVisibility(
+        visible = offset != 0,
+        modifier = modifier,
+        enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.9f),
+        exit = fadeOut(tween(120)) + scaleOut(tween(160), targetScale = 0.9f),
+    ) {
+        Row(
+            Modifier
+                // Room for the shadow, which the scaling layer would cut off.
+                .padding(12.dp)
+                .pressable(source)
+                .floatingSurface(shape = PokyhShapes.pill)
+                .clip(PokyhShapes.pill)
+                .pressHighlight(source, PokyhShapes.pill)
+                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onToday)
+                .height(44.dp)
+                .padding(start = if (ahead) 14.dp else 20.dp, end = if (ahead) 20.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val ink = PokyhTheme.colors.accentText
+            if (ahead) Icon(PokyhIcons.chevronLeft, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+            Text(strings().timetable.toToday, style = PokyhType.callout.copy(fontWeight = FontWeight.Bold), color = ink)
+            if (!ahead) Icon(PokyhIcons.chevronRight, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** On a wide window: the day's lessons, and what of the week is out of the ordinary. */
 @Composable
 private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.TimetableEntry>, todayNum: Int) {
     val t = strings().timetable
@@ -341,96 +336,11 @@ private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.Timetabl
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val color = if (count == 0) PokyhTheme.colors.textTertiary else ink
-                Text("$count", style = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = color)
+                Text("$count", style = PokyhType.callout.copy(fontWeight = FontWeight.ExtraBold), color = color)
                 Text(label, style = PokyhType.footnote, color = color)
             }
         }
     }
-}
-
-@Composable
-private fun WeekHeader(
-    modifier: Modifier = Modifier,
-    /** In the header's own row (a phone on its side): no margins, and one line less. */
-    low: Boolean = false,
-    offset: Int,
-    rangeText: String,
-    weekNumber: Int,
-    savedAt: Long,
-    stale: Boolean,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onToday: () -> Unit,
-    /** On a phone: the school year beside this week (where "Zu heute" goes for another week). */
-    yearMenu: (@Composable () -> Unit)? = null,
-    /** "25/26" for a week of another school year, where the year menu gives way to "Zu heute". */
-    otherYear: String? = null,
-) {
-    val t = strings().timetable
-    // "Diese Woche" only under this week, as on the web.
-    val note = when {
-        offset != 0 -> otherYear
-        dev.plattnericus.pokyh.core.util.weekRolledOver() -> t.nextWeek
-        else -> t.thisWeek
-    }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = if (low) 0.dp else PokyhSpacing.screenH)
-            .padding(bottom = if (low) 0.dp else PokyhSpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PokyhIconButton(
-            icon = PokyhIcons.chevronLeft,
-            contentDescription = strings().timetable.prevWeek,
-            onClick = onPrev,
-            tinted = true,
-            iconSize = 18.dp,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs),
-        ) {
-            Text(rangeText, style = PokyhType.headline, color = PokyhTheme.colors.textPrimary, maxLines = 1)
-            if (offset != 0 && yearMenu == null) {
-                PokyhTextButton(text = strings().timetable.toToday, onClick = onToday)
-            } else {
-                Text(
-                    text = listOfNotNull(t.cw(weekNumber), note).joinToString(" · "),
-                    style = PokyhType.caption,
-                    color = PokyhTheme.colors.textSecondary,
-                )
-            }
-            // Only shows over a week restored from the disk — see [AsOfLabel].
-            if (!low) AsOfLabel(savedAt = savedAt, stale = stale)
-        }
-        if (yearMenu != null) {
-            if (offset != 0) PokyhTextButton(text = strings().timetable.toToday, onClick = onToday) else yearMenu()
-        }
-        PokyhIconButton(
-            icon = PokyhIcons.chevronRight,
-            contentDescription = strings().timetable.nextWeek,
-            onClick = onNext,
-            tinted = true,
-            iconSize = 18.dp,
-        )
-    }
-}
-
-@Composable
-private fun ModeSegmentedControl(mode: TimetableMode, onModeChange: (TimetableMode) -> Unit) {
-    val t = strings().timetable
-    PokyhSegmentedControl(
-        options = TimetableMode.entries,
-        selected = mode,
-        onSelect = onModeChange,
-        label = { if (it == TimetableMode.WEEK) t.modeWeek else t.modeDay },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PokyhSpacing.screenH)
-            .padding(bottom = PokyhSpacing.lg),
-    )
 }
 
 // ── Week mode (one pager page) ───────────────────────────────────────────────
@@ -442,7 +352,6 @@ private fun WeekPageContent(
     dates: List<LocalDate>,
     dayNums: List<Int>,
     todayNum: Int,
-    weekNumber: Int,
     onTap: (MergedSlot) -> Unit,
     onRetry: () -> Unit,
     absences: List<AbsenceEntry>,
@@ -454,331 +363,41 @@ private fun WeekPageContent(
             if (state.entries.isEmpty() && state.stale) {
                 // An empty week off the disk is not proof of holidays — only a live answer is.
                 OfflineStateView(title = strings().timetable.unknownTitle, message = strings().timetable.offlineUnknown, onRetry = onRetry)
-            } else if (state.entries.isEmpty()) {
-                // A week without school: the holidays look like the time of year of the week shown.
-                HolidayWeek(month = dates.firstOrNull()?.month?.number ?: 0, name = dev.plattnericus.pokyh.core.util.holidayNameOn(dayNums.firstOrNull() ?: 0))
             } else {
                 val dayEntries = (0 until 6).map { d -> state.entries.filter { it.date == dayNums[d] } }
-                val anyDayHasEntries = dayEntries.any { it.isNotEmpty() }
                 WeekGrid(
                     dayEntries = dayEntries,
                     dayLabels = dayLabels,
                     dates = dates,
                     todayNum = todayNum,
                     dayNums = dayNums,
-                    anyDayHasEntries = anyDayHasEntries,
+                    anyDayHasEntries = state.entries.isNotEmpty(),
                     onTap = onTap,
                     modifier = Modifier.fillMaxSize(),
-                    weekNumber = weekNumber,
                     absences = absences,
+                    empty = if (state.entries.isNotEmpty()) null else ({ HolidayWeek(month = dates.first().month.number, name = dev.plattnericus.pokyh.core.util.holidayNameOn(dayNums.first())) }),
                 )
             }
         }
     }
 }
-
-// ── Day mode ─────────────────────────────────────────────────────────────────
-
-@Composable
-private fun DayModeContent(
-    viewModel: TimetableViewModel,
-    ui: TimetableUiState,
-    pages: Map<Int, WeekPageState>,
-    absences: List<AbsenceEntry>,
-) {
-    Column(Modifier.fillMaxSize()) {
-        DayChipsRow(
-            dayLabels = viewModel.dayLabels,
-            selectedDay = ui.selectedDay,
-            dates = (0 until 6).map { viewModel.dateOf(ui.weekOffset, it) },
-            todayNum = viewModel.todayDateNum(),
-            dayNums = (0 until 6).map { viewModel.dateNumOf(ui.weekOffset, it) },
-            onSelect = viewModel::selectDay,
-        )
-
-        val pageState = pages[ui.weekOffset] ?: WeekPageState.Loading
-        var dragAccumX by remember { mutableFloatStateOf(0f) }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragAccumX = 0f },
-                        onHorizontalDrag = { _, dragAmount -> dragAccumX += dragAmount },
-                        onDragEnd = {
-                            // iOS threshold: drag further than 48pt before switching day.
-                            if (abs(dragAccumX) > 48f) {
-                                if (dragAccumX < 0) viewModel.goNextDay() else viewModel.goPrevDay()
-                            }
-                        },
-                    )
-                },
-        ) {
-            when (pageState) {
-                is WeekPageState.Loading -> TileRowSkeleton(
-                    rows = 5,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = PokyhSpacing.screenH),
-                )
-                is WeekPageState.Error -> ErrorStateView(message = pageState.message, onRetry = { viewModel.retryWeek(ui.weekOffset) })
-                is WeekPageState.Data if pageState.entries.isEmpty() && pageState.stale ->
-                    OfflineStateView(title = strings().timetable.unknownTitle, message = strings().timetable.offlineUnknown, onRetry = { viewModel.retryWeek(ui.weekOffset) })
-                is WeekPageState.Data -> {
-                    val dayNum = viewModel.dateNumOf(ui.weekOffset, ui.selectedDay)
-                    val dayEntries = pageState.entries.filter { it.date == dayNum }
-                    val anyDayHasEntries = (0 until 6).any { d -> pageState.entries.any { it.date == viewModel.dateNumOf(ui.weekOffset, d) } }
-                    val kind = TimetableSlots.dayKind(dayEntries, anyDayHasEntries, ui.selectedDay)
-                    if (kind == DayKind.WEEKEND) {
-                        // Not "Wochenende · Frei" on a card. A Saturday with no lessons is the
-                        // absence of a timetable, not an entry in it, and dressing it up as one
-                        // made an empty day the loudest thing on the screen.
-                        PokyhInlineNotice(
-                            icon = PokyhIcons.noExam,
-                            text = strings().timetable.noLessons,
-                            tint = Brand.success,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = PokyhSpacing.screenH),
-                        )
-                    } else if (kind != DayKind.NORMAL) {
-                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            val first = remember(dayEntries) { TimetableSlots.buildSlots(dayEntries).firstOrNull() }
-                            SpecialDayCard(
-                                spec = specialDaySpecFor(kind, month = dayNum / 100 % 100, holidayName = dev.plattnericus.pokyh.core.util.holidayNameOn(dayNum)),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH),
-                                plate = true,
-                                onClick = if (kind != DayKind.ALL_CANCELLED && kind != DayKind.HOLIDAY) first?.let { s -> { viewModel.showDetail(s) } } else null,
-                            )
-                        }
-                    } else {
-                        // Colours for the day's subjects, handed out once per set of entries.
-                        remember(pageState.entries) { SubjectHues.register(pageState.entries.map { it.subjectName }); pageState.entries }
-                        val slots = TimetableSlots.buildSlots(dayEntries)
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = PokyhSpacing.screenH,
-                                end = PokyhSpacing.screenH,
-                                bottom = PokyhSpacing.xxxl,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(PokyhSpacing.rowGap),
-                        ) {
-                            itemsIndexed(slots, key = { _, s -> s.id }) { idx, slot ->
-                                val shown = slot.replacement ?: slot.display
-                                val absenceMark = if (shown.isCancelled) {
-                                    null
-                                } else {
-                                    AbsenceMarks.markFor(
-                                        absences = absences,
-                                        dateNum = dayNum,
-                                        startMinute = Fmt.minutes(shown.startTime),
-                                        endMinute = Fmt.minutes(shown.endTime),
-                                        nowDateNum = viewModel.todayDateNum(),
-                                        nowMinute = schoolMinuteNow(),
-                                    )
-                                }
-                                SlotRow(
-                                    slot = slot,
-                                    absenceMark = absenceMark,
-                                    onClick = { viewModel.showDetail(slot) },
-                                    modifier = Modifier.fadeIn(delayMillis = idx * 30),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DayChipsRow(
-    dayLabels: List<String>,
-    selectedDay: Int,
-    dates: List<LocalDate>,
-    todayNum: Int,
-    dayNums: List<Int>,
-    onSelect: (Int) -> Unit,
-) {
-    PokyhDayPills(
-        count = 6,
-        selectedIndex = selectedDay,
-        onSelect = onSelect,
-        weekdayLabel = { dayLabels.getOrElse(it) { "" } },
-        dayNumberLabel = { "${dates.getOrNull(it)?.day ?: ""}" },
-        isToday = { dayNums.getOrNull(it) == todayNum },
-        modifier = Modifier
-            .padding(horizontal = PokyhSpacing.screenH)
-            .padding(bottom = PokyhSpacing.lg),
-    )
-}
-
-// ── Day-mode row ────────────────────────────────────────────────────────────
 
 /**
- * A lesson in day mode. Same shape as Home's lesson row, so a lesson looks the same wherever it
- * appears — and the same *semantics* as the week grid: the leading stripe is the subject's
- * pastel bar, a changed field is a chip rather than prose, and a substitution shows both
- * lessons.
- *
- * Where the grid puts the cancelled original *beside* the replacement (it has no vertical room
- * to spend), the list puts it underneath: the row is already full-width, and reading "statt X"
- * as a second line is more direct than a second column two thumbs wide.
+ * A week without school: the holiday scene of the time of year (the beach in summer, snow in winter…)
+ * as large as its panel allows, with the holidays' name and "Kein Unterricht" under it.
  */
 @Composable
-private fun SlotRow(slot: MergedSlot, onClick: () -> Unit, modifier: Modifier = Modifier, absenceMark: AbsenceMark? = null) {
-    val colors = PokyhTheme.colors
-    val isDark = colors.isDark
-    // For a substitution the lesson that actually happens leads the row; `display` is then the
-    // cancelled original, which becomes the "statt …" line under it.
-    val shown = slot.replacement ?: slot.display
-    val original = if (slot.replacement != null) slot.display else null
-    val cancelled = shown.isCancelled
-    val changes = shown.changes()
-    val tone = when {
-        cancelled -> statusTone(Brand.danger, isDark)
-        shown.isExam -> statusTone(Brand.warning, isDark)
-        slot.kind == SlotKind.EVENT -> statusTone(Brand.accentSoft, isDark)
-        shown.subjectName.isEmpty() -> statusTone(Brand.accent, isDark)
-        else -> subjectTone(shown.subjectName, isDark)
-    }
-
-    // The same wash the week grid lays over an absence, with the label as a chip in the title.
-    val absenceWash = when (absenceMark) {
-        null -> Color.Transparent
-        AbsenceMark.ABSENT -> Brand.danger.copy(alpha = if (isDark) 0.16f else 0.08f)
-        else -> colors.textSecondary.copy(alpha = if (isDark) 0.18f else 0.12f)
-    }
-    PokyhTileRow(
-        modifier = modifier.drawWithContent {
-            drawContent()
-            if (absenceMark != null) drawOutline(PokyhShapes.lg.createOutline(size, layoutDirection, this), absenceWash)
-        },
-        onClick = onClick,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.width(4.dp).height(44.dp).background(tone.bar, PokyhShapes.xs))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm),
-            ) {
-                Text(
-                    text = shown.subjectName.ifEmpty { shown.note ?: "—" },
-                    style = PokyhType.headline,
-                    color = if (cancelled) Brand.danger else colors.textPrimary,
-                    textDecoration = if (cancelled) TextDecoration.LineThrough else TextDecoration.None,
-                )
-                slotBadge(slot)
-                if (absenceMark != null) {
-                    TagChip(
-                        absenceMark.label,
-                        if (absenceMark == AbsenceMark.ABSENT) Brand.danger else colors.textSecondary,
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xs),
-            ) {
-                MetaField(shown.teacherName, changes.teacherChanged)
-                if (shown.teacherName.isNotEmpty() && shown.roomName.isNotEmpty()) {
-                    Text("·", style = PokyhType.footnote, color = colors.textTertiary)
-                }
-                MetaField(shown.roomName, changes.roomChanged)
-            }
-            if (original != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xs),
-                ) {
-                    Icon(
-                        imageVector = PokyhIcons.replacement,
-                        contentDescription = null,
-                        tint = colors.textTertiary,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = strings().timetable.insteadOf(original.subjectName.ifEmpty { original.note ?: "—" }),
-                        style = PokyhType.caption,
-                        color = colors.textTertiary,
-                        textDecoration = TextDecoration.LineThrough,
-                    )
-                }
-            }
-        }
-        Text(
-            text = "${Fmt.time(shown.startTime)}\n${Fmt.time(shown.endTime)}",
-            style = PokyhType.caption2.monospacedDigits(),
-            color = colors.textTertiary,
-            textAlign = TextAlign.End,
-        )
-    }
-}
-
-/** A teacher/room value, drawn as a filled accent chip when WebUntis says *this* is the field
- * that changed — the same highlight the week grid's cell uses, for the same reason. */
-@Composable
-private fun MetaField(text: String, changed: Boolean) {
-    if (text.isEmpty()) return
-    if (changed) {
-        Text(
-            text = text,
-            style = PokyhType.caption,
-            color = Brand.onAccent,
-            modifier = Modifier
-                .background(Brand.accent, PokyhShapes.xs)
-                .padding(horizontal = PokyhSpacing.xs, vertical = 1.dp),
-        )
-    } else {
-        Text(text, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary)
-    }
-}
-
-@Composable
-private fun slotBadge(slot: MergedSlot) {
-    val d = slot.display
-    when {
-        d.isCancelled -> TagChip(strings().timetable.cancelled, Brand.danger)
-        d.isExam -> TagChip(strings().timetable.exam, Brand.warning)
-        slot.kind == SlotKind.REPLACEMENT -> TagChip(strings().timetable.substitution, Brand.orange)
-        slot.kind == SlotKind.EVENT -> TagChip(strings().timetable.event, Brand.accent)
-        else -> {}
-    }
-}
-
-/** Shown for a week that is empty on the disk while offline — it could be holidays, or it could
- * be a week that was simply never loaded, and saying "Ferien" would be a guess. */
-/**
- * A week without school, as on the web: the holiday scene of the time of year (the beach in
- * summer, snow in winter…), large, with "Ferien" and "Kein Unterricht" under it.
- */
-@Composable
-private fun HolidayWeek(month: Int, name: String? = null) {
+private fun HolidayWeek(month: Int, name: String?) {
     val t = strings().timetable
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = PokyhSpacing.lg, vertical = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (month in 1..12) {
-            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                PixelSpriteArt(holidaySprite(month), width = minOf(280.dp, maxWidth * 0.6f))
-            }
+    val ink = PokyhDecorative.periwinkle(PokyhTheme.colors.isDark).ink
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val scene = minOf(420.dp, maxWidth * 0.72f, maxHeight * 0.62f)
+        Column(Modifier.padding(horizontal = PokyhSpacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+            PixelSpriteArt(holidaySprite(month), width = scene)
+            Spacer(Modifier.size(PokyhSpacing.lg))
+            Text(name ?: t.holiday, style = PokyhType.title1.copy(fontWeight = FontWeight.ExtraBold), color = ink, textAlign = TextAlign.Center)
+            Text(t.noLessons, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = ink.copy(alpha = 0.75f), textAlign = TextAlign.Center, modifier = Modifier.padding(top = PokyhSpacing.xs))
         }
-        Spacer(Modifier.size(28.dp))
-        Text(name ?: t.holiday, style = PokyhType.largeTitle, color = PokyhTheme.colors.textPrimary, textAlign = TextAlign.Center)
-        Spacer(Modifier.size(4.dp))
-        Text(t.noLessons, style = PokyhType.callout.semibold(), color = PokyhTheme.colors.textSecondary, textAlign = TextAlign.Center)
     }
 }
 
-/** Minutes since midnight on the school's clock — the same zone the lesson times are in. */
-private fun schoolMinuteNow(): Int =
-    java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome"))
-        .let { it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE) }

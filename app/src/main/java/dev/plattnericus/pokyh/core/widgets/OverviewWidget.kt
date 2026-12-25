@@ -1,8 +1,6 @@
 package dev.plattnericus.pokyh.core.widgets
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
@@ -17,17 +15,20 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
-import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import java.time.LocalDate
 
 /** What the overview is put together from. */
 internal data class Everything(val timetable: TimetableSnapshot, val grades: GradesSnapshot, val messages: MessagesSnapshot, val todos: TodosSnapshot, val menu: MenuSnapshot)
 
-/** The day in small tiles, each opening its own page: the lesson that counts, the average, messages, to-dos and the menu. */
+/**
+ * The day as Home shows it: the app's tiles on its page, each opening its own, the lesson that counts
+ * first, then the average, messages, to-dos and the menu.
+ */
 class OverviewWidget : PokyhWidget<Any>() {
     override suspend fun read(bridge: WidgetDataBridge): Any =
         Everything(bridge.readTimetable(), bridge.readGrades(), bridge.readMessages(), bridge.readTodos(), bridge.readMenu())
@@ -40,60 +41,51 @@ class OverviewWidget : PokyhWidget<Any>() {
         val size = LocalSize.current
         val owner = all.timetable.owner
         if (all.timetable.generatedAtEpochMs == 0L && all.menu.generatedAtEpochMs == 0L) return NeverOpened(Tones.periwinkle, PokyhDestinations.HOME)
-        val pad = 7.dp
-        val gap = 6.dp
-        val width = size.width - pad * 2
-        val height = size.height - pad * 2
-        val average = Bit(PokyhIcons.tabGrades, I18n.s.widget.average, if (all.grades.hasData) Fmt.num(all.grades.average) else "–", Tones.butter, PokyhDestinations.GRADES)
-        val messages = Bit(PokyhIcons.topMessages, I18n.s.widget.messages, all.messages.unread.toString(), Tones.blush, PokyhDestinations.MESSAGES)
-        val todos = Bit(PokyhIcons.todos, I18n.s.widget.todos, WidgetRules.openTodos(all.todos).size.toString(), Tones.sage, PokyhDestinations.TODOS)
-        val bits = listOf(average, messages, todos)
-        Box(GlanceModifier.fillMaxSize().outer(Tones.paper.fill).opens(PokyhDestinations.HOME, owner).padding(pad)) {
+        val width = size.width - EDGE * 2
+        val height = size.height - EDGE * 2
+        val t = I18n.s.widget
+        val meal = WidgetRules.meal(all.menu, WidgetRules.timeOf(now))
+        val bits = listOf(
+            Bit(t.grades, if (all.grades.hasData) Fmt.num(all.grades.average) else "–", Tones.periwinkle, PokyhDestinations.GRADES),
+            Bit(t.messages, all.messages.unread.toString(), Tones.blush, PokyhDestinations.MESSAGES),
+            Bit(t.todos, WidgetRules.openTodos(all.todos).size.toString(), Tones.sage, PokyhDestinations.TODOS),
+        )
+        Box(GlanceModifier.fillMaxSize().outer(Tones.page).opens(PokyhDestinations.HOME, owner).padding(EDGE)) {
             when (room()) {
-                Room.Strip -> Row(GlanceModifier.fillMaxSize()) {
-                    val each = 52.dp
-                    val shown = if (width > 230.dp) bits else emptyList()
-                    LessonTile(all.timetable, now, width - (each + gap) * shown.size, height)
-                    shown.forEach {
-                        Across(gap)
-                        SmallBit(it, owner, each, height)
-                    }
-                }
-                Room.Small -> Column(GlanceModifier.fillMaxSize()) {
-                    val low = 50.dp
-                    LessonTile(all.timetable, now, width, height - low - gap)
-                    Gap(gap)
-                    val each = (width - gap * 2) / 3
-                    Row { bits.forEachIndexed { i, it -> if (i > 0) Across(gap); SmallBit(it, owner, each, low) } }
-                }
+                Room.Strip, Room.Small, Room.Tall -> LessonTile(all.timetable, now, DpSize(width, height))
                 Room.Wide -> Row(GlanceModifier.fillMaxSize()) {
-                    val left = width * 0.47f
-                    LessonTile(all.timetable, now, left, height)
-                    Across(gap)
-                    val each = (width - left - gap * 2) / 2
-                    val high = (height - gap) / 2
-                    Column {
-                        Row { BigBit(average, owner, each, high); Across(gap); BigBit(messages, owner, each, high) }
-                        Gap(gap)
-                        Row {
-                            val meal = WidgetRules.meal(all.menu, WidgetRules.timeOf(now))
-                            BigBit(todos, owner, if (meal == null) each * 2 + gap else each, high)
-                            if (meal != null) { Across(gap); MealTile(meal, all.menu.owner, each, high) }
+                    val left = width * 0.46f
+                    val right = width - left - BETWEEN
+                    LessonTile(all.timetable, now, DpSize(left, height))
+                    Across(BETWEEN)
+                    val each = DpSize((right - BETWEEN) / 2, (height - BETWEEN) / 2)
+                    // Four in a square when their names fit into it, otherwise as rows.
+                    if (each.width >= 84.dp && each.height >= 58.dp) {
+                        Column {
+                            Row { BitTile(bits[0], owner, each); Across(BETWEEN); BitTile(bits[1], owner, each) }
+                            Gap(BETWEEN)
+                            Row {
+                                BitTile(bits[2], owner, if (meal == null) DpSize(right, each.height) else each)
+                                if (meal != null) { Across(BETWEEN); MealTile(meal, all.menu.owner, each) }
+                            }
                         }
+                    } else {
+                        val rows = ((height + BETWEEN) / (42.dp + BETWEEN)).toInt().coerceIn(1, 3)
+                        val high = (height - BETWEEN * (rows - 1)) / rows
+                        Column { bits.take(rows).forEachIndexed { i, bit -> if (i > 0) Gap(BETWEEN); BitRow(bit, owner, DpSize(right, high)) } }
                     }
                 }
-                Room.Tall, Room.Large -> Column(GlanceModifier.fillMaxSize()) {
-                    val meal = WidgetRules.meal(all.menu, WidgetRules.timeOf(now))
-                    val high = if (width < 230.dp) 54.dp else 76.dp
-                    val low = if (meal == null) 0.dp else (height * 0.27f).coerceIn(70.dp, 130.dp)
-                    val top = height - high - gap - (if (meal == null) 0.dp else low + gap)
-                    LessonTile(all.timetable, now, width, top)
-                    Gap(gap)
-                    val each = (width - gap * 2) / 3
-                    Row { bits.forEachIndexed { i, it -> if (i > 0) Across(gap); if (width < 230.dp) SmallBit(it, owner, each, high) else BigBit(it, owner, each, high) } }
+                Room.Large -> Column(GlanceModifier.fillMaxSize()) {
+                    val free = height - BETWEEN * if (meal == null) 1 else 2
+                    val middle = (free * 0.30f).coerceIn(62.dp, 96.dp)
+                    val low = if (meal == null) 0.dp else (free * 0.26f).coerceIn(52.dp, 110.dp)
+                    LessonTile(all.timetable, now, DpSize(width, free - middle - low))
+                    Gap(BETWEEN)
+                    val each = DpSize((width - BETWEEN * 2) / 3, middle)
+                    Row { bits.forEachIndexed { i, bit -> if (i > 0) Across(BETWEEN); BitTile(bit, owner, each) } }
                     if (meal != null) {
-                        Gap(gap)
-                        MealTile(meal, all.menu.owner, width, low)
+                        Gap(BETWEEN)
+                        MealTile(meal, all.menu.owner, DpSize(width, low))
                     }
                 }
             }
@@ -105,71 +97,67 @@ class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OverviewWidget()
 }
 
-private class Bit(val icon: ImageVector, val label: String, val value: String, val tone: Tone, val route: String)
-
-private val INNER = 20.dp
+private class Bit(val label: String, val value: String, val tone: Tone, val route: String)
 
 @Composable
-private fun LessonTile(timetable: TimetableSnapshot, now: Long, width: Dp, height: Dp) {
+private fun LessonTile(timetable: TimetableSnapshot, now: Long, size: DpSize) {
     val lesson = WidgetRules.nextUp(timetable, now)
-    val tone = lesson?.let(::toneOf) ?: Tones.periwinkle
-    Box(GlanceModifier.width(width).height(height).filled(tone.fill, INNER).opens(PokyhDestinations.TIMETABLE, timetable.owner)) {
-        when {
-            lesson == null -> {
-                Box(GlanceModifier.fillMaxSize().padding(end = 8.dp), contentAlignment = Alignment.BottomEnd) { Mascot(Poses.happy, minOf(width * 0.36f, height * 0.5f, 84.dp), shades = true) }
-                Box(GlanceModifier.padding(12.dp)) { SayFitting(I18n.s.system.widgetNoMore, listOf(18f, 16f, 14f, 12f), tone.ink, 800, width - 24.dp, lines = 2) }
-            }
-            height < 100.dp -> Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Say(statusOf(lesson, now), 11f, tone.soft, 700, width - 24.dp)
-                Say(nameOf(lesson, 18), if (height < 74.dp) 15f else 18f, tone.ink, 800, width - 24.dp)
-                Say(listOf(clockOf(lesson.startEpochMs), lesson.room).filter { it.isNotEmpty() }.joinToString(" · "), 12f, tone.soft, 600, width - 24.dp)
-            }
-            else -> LessonHero(lesson, now, tone, DpSize(width, height))
-        }
+    Box(GlanceModifier.width(size.width).height(size.height).opens(PokyhDestinations.TIMETABLE, timetable.owner)) {
+        if (lesson != null) LessonCell(lesson, now, size)
+        else Box(GlanceModifier.fillMaxSize().filled(Tones.periwinkle.fill, INNER)) { QuietIn(I18n.s.system.widgetNoMore, Tones.periwinkle, size, Poses.happy, shades = true) }
     }
 }
 
-/** An icon over its number. */
+/** One of Home's tiles, small: its name, and the number that counts on its ground. */
 @Composable
-private fun SmallBit(bit: Bit, owner: String, width: Dp, height: Dp) {
-    Column(
-        GlanceModifier.width(width).height(height).filled(bit.tone.fill, 16.dp).opens(bit.route, owner),
-        verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Glyph(bit.icon, bit.tone.soft, 15.dp, says = bit.label)
-        Gap(1.dp)
-        SayFitting(bit.value, listOf(16f, 14f, 12f), bit.tone.ink, 800, width - 6.dp)
-    }
-}
-
-/** The number large, what it counts under it. */
-@Composable
-private fun BigBit(bit: Bit, owner: String, width: Dp, height: Dp) {
-    val inner = width - 22.dp
-    Column(GlanceModifier.width(width).height(height).filled(bit.tone.fill, INNER).opens(bit.route, owner).padding(horizontal = 11.dp, vertical = 9.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SayFitting(bit.value, if (height > 72.dp) listOf(25f, 21f, 18f, 15f) else listOf(21f, 18f, 15f), bit.tone.ink, 800, inner - 20.dp)
-            Spacer(GlanceModifier.defaultWeight())
-            Glyph(bit.icon, bit.tone.soft, 17.dp)
-        }
+private fun BitTile(bit: Bit, owner: String, size: DpSize) {
+    val pad = if (size.height < 70.dp) 8.dp else 11.dp
+    val side = 11.dp
+    val inner = size.width - side * 2
+    Column(GlanceModifier.width(size.width).height(size.height).filled(bit.tone.fill, INNER).opens(bit.route, owner).padding(horizontal = side, vertical = pad)) {
+        SayFitting(bit.label, listOf(14f, 13f, 12f, 11f, 10f), bit.tone.ink, 700, inner)
         Spacer(GlanceModifier.defaultWeight())
-        SayFitting(bit.label, listOf(12f, 11f, 10f), bit.tone.soft, 700, inner)
+        SayFitting(bit.value, listOf(26f, 24f, 22f, 20f, 18f, 16f), bit.tone.ink, 800, inner, high = size.height - pad * 2 - highOf(14f))
+    }
+}
+
+/** The same in one line: the name, and the number at its end. */
+@Composable
+private fun BitRow(bit: Bit, owner: String, size: DpSize) {
+    val value = widthOf(bit.value, 16f, 800)
+    val name = size.width - 28.dp - value - 6.dp
+    Row(GlanceModifier.width(size.width).height(size.height).filled(bit.tone.fill, if (size.height < 46.dp) 16.dp else INNER).opens(bit.route, owner).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(GlanceModifier.width(name + 6.dp)) { SayFitting(bit.label, listOf(14f, 13f, 12f, 11f), bit.tone.ink, 700, name) }
+        Say(bit.value, 16f, bit.tone.ink, 800, value + 2.dp)
     }
 }
 
 @Composable
-private fun MealTile(meal: MenuDaySnapshot, owner: String, width: Dp, height: Dp) {
-    val day = dayLabel(LocalDate.parse(meal.date))
+private fun MealTile(meal: MenuDaySnapshot, owner: String, size: DpSize) {
     val lead = WidgetRules.lead(meal)
-    val photo = dishPhoto(meal.photo)
-    Box(GlanceModifier.width(width).height(height).filled(Tones.butter.fill, INNER).opens(PokyhDestinations.MENSA, owner)) {
-        if (photo != null) Photo(photo, width, height, Corners.All, shaded = true, radius = INNER)
-        val ink = if (photo != null) same(androidx.compose.ui.graphics.Color.White) else Tones.butter.ink
-        Column(GlanceModifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 9.dp)) {
-            if (photo == null) Glyph(PokyhIcons.mensa, Tones.butter.soft, 17.dp)
-            Spacer(GlanceModifier.defaultWeight())
-            if (height > 84.dp) Say(day, 11.5f, ink.alpha(0.84f), 700, width - 22.dp)
-            SayFitting(lead, if (width > 230.dp) listOf(17f, 15f, 13f) else listOf(12.5f, 11f), ink, 800, width - 22.dp, lines = if (height > 58.dp && width < 230.dp) 2 else 1)
+    val dish = lead.name
+    val day = dayLabel(LocalDate.parse(meal.date))
+    val tone = Tones.butter
+    Box(GlanceModifier.width(size.width).height(size.height).filled(tone.fill, INNER).opens(PokyhDestinations.MENSA, owner)) {
+        if (size.width < 230.dp) {
+            // As the tiles beside it: what it is, and the dish if it can be read there.
+            Column(GlanceModifier.fillMaxSize().padding(horizontal = 11.dp, vertical = if (size.height < 70.dp) 8.dp else 11.dp)) {
+                val inner = size.width - 22.dp
+                val free = size.height - 24.dp - highOf(14f)
+                SayFitting(I18n.s.widget.mensa, listOf(14f, 13f, 12f, 11f, 10f), tone.ink, 700, inner)
+                Spacer(GlanceModifier.defaultWeight())
+                val sizes = listOf(13f, 12f, 11f, 10.5f)
+                if (fitting(dish, sizes, 600, inner, 2, free) != null) SayFitting(dish, sizes, tone.soft, 600, inner, lines = 2, high = free) else SayFitting(day, sizes, tone.soft, 600, inner)
+            }
+        } else {
+            val side = if (lead.photo == null) 0.dp else size.height - 16.dp
+            Row(GlanceModifier.fillMaxSize().padding(start = if (side > 0.dp) 8.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (side > 0.dp) {
+                    Plate(lead, side)
+                    Across(12.dp)
+                }
+                Two(dish, day, tone.ink, tone.soft, size.width - 28.dp - if (side > 0.dp) side + 6.dp else 0.dp, size.height - 16.dp, size = 16f, weight = 800)
+            }
         }
     }
 }

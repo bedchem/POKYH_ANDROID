@@ -154,6 +154,7 @@ internal enum class CardPose(val key: String, val pose: Mascot.Pose, val head: W
         Wear.Item.GradCap -> Worn.GradCap
         Wear.Item.Crown -> Worn.Crown
         Wear.Item.Shades -> Worn.Shades
+        Wear.Item.SantaHat -> Worn.SantaHat
         null -> null
     }
 

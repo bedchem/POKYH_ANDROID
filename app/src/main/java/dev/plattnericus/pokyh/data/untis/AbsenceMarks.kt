@@ -53,19 +53,6 @@ object AbsenceMarks {
      */
     private const val MIN_COVERED_MINUTES = 15
 
-    /**
-     * The mark for a lesson on [dateNum] from [startMinute] to [endMinute], or null when no
-     * absence touches it. [nowDateNum]/[nowMinute] are the school's clock.
-     */
-    fun markFor(
-        absences: List<AbsenceEntry>,
-        dateNum: Int,
-        startMinute: Int,
-        endMinute: Int,
-        nowDateNum: Int,
-        nowMinute: Int,
-    ): AbsenceMark? = coverage(absences, dateNum, startMinute, endMinute, nowDateNum, nowMinute)?.first?.mark
-
     /** The absence status of one lesson and the absences behind it, or null when none covers it. */
     fun lessonAbsence(
         absences: List<AbsenceEntry>,

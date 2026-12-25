@@ -1,9 +1,9 @@
 package dev.plattnericus.pokyh.ui.classroom
 
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.plattnericus.pokyh.core.util.SchoolDates
-import dev.plattnericus.pokyh.core.util.mondayOfWeek
 import dev.plattnericus.pokyh.core.util.toYyyyMMdd
 import dev.plattnericus.pokyh.core.util.todayLocalDate
 import dev.plattnericus.pokyh.data.backend.BackendClient
@@ -81,13 +81,15 @@ class ClassViewModel @Inject constructor(
 
     private fun classKey(username: String) = "class-${username.lowercase()}"
 
-    /** Offline session, no token: the class list as it was last loaded on this device. */
+    /** The stored copy of the account, no token: the class list as it was last loaded on this device. */
     private fun loadStoredClass() {
         val session = appState.session.value ?: return
-        if (!appState.isOffline.value) return
+        if (!appState.onStoredCopy) return
         viewModelScope.launch {
             _klass.value = offlineStore.peek(classKey(session.username), ApiClass.serializer())?.value
-            _loading.value = false
+            // Nothing kept and the sign-in still on its way: the page goes on loading.
+            if (_klass.value == null) appState.catchingUp.first { !it }
+            if (!hasBackend) _loading.value = false
         }
     }
 

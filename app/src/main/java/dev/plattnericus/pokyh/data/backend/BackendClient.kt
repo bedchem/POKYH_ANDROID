@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.data.backend
 
+import dev.plattnericus.pokyh.core.consent.BackgroundAnswer
+import okhttp3.ResponseBody.Companion.toResponseBody
 import dev.plattnericus.pokyh.BuildConfig
 import dev.plattnericus.pokyh.core.art.ArtStyle
 import dev.plattnericus.pokyh.core.util.TtlCache
@@ -604,7 +606,10 @@ class BackendClient @Inject constructor(
     @Volatile private var menuSchool: String = ""
 
     fun setMenuAccount(token: String?, school: String) {
-        if (school != menuSchool) dishCache.removeAll()
+        if (school != menuSchool) {
+            dishCache.removeAll()
+            _menu.value = null
+        }
         menuToken = token
         menuSchool = school
     }
@@ -702,7 +707,7 @@ class BackendClient @Inject constructor(
                 val message = runCatching { json.decodeFromString<ApiErrorBody>(text).error }.getOrNull()
                 throw AppError(message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.mensa(resp.code))
             }
-            val dishes = parseDishes(text)
+            val dishes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { parseDishes(text) }
                 ?: run {
                     dishesFallback()?.let { return@use it }
                     throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.mensaInvalid)
@@ -724,6 +729,12 @@ class BackendClient @Inject constructor(
             // The school days first, as the web's `planFrom`.
             ?.let { menu -> (menu.dishes + menu.offDishes).sortedBy { it.noSchool != null } }
             ?.map { it.toDomain(Config.backendURL) }
+            ?.also { _menu.value = it }
+
+    private val _menu = MutableStateFlow<List<Dish>?>(null)
+
+    /** The menu as it was last read, from the server or from this phone: what the widgets follow. Null until then. */
+    val menu: StateFlow<List<Dish>?> = _menu.asStateFlow()
 
     private val _mensaBreaks = MutableStateFlow<List<dev.plattnericus.pokyh.data.model.MenuBreak>>(emptyList())
 
@@ -907,15 +918,28 @@ class BackendClient @Inject constructor(
     suspend fun social(token: String): List<ApiSocialItem> =
         decode<ApiSocialFeed>(request(Config.Routes.social, token = token)).items
 
-    /** The style of the drawings for everybody who never chose one, as the admins set it. */
-    suspend fun siteArtStyle(): ArtStyle? = ArtStyle.of(decode<ApiSiteLook>(request(Config.Routes.site)).artStyle)
+    /** POKYH's look as the admins set it: the style for everybody who never chose one, and the season's theme. */
+    suspend fun siteLook(): ApiSiteLook = decode(request(Config.Routes.site))
 
-    /** The account's own choice; null when it never made one. */
-    suspend fun ownArtStyle(token: String): ArtStyle? = ArtStyle.of(decode<ApiSiteLook>(request(Config.Routes.mySite, token = token)).artStyle)
+    /** The account's own choices about it. */
+    suspend fun ownLook(token: String): ApiSiteLook = decode(request(Config.Routes.mySite, token = token))
 
     suspend fun setArtStyle(style: ArtStyle, token: String) {
         request(Config.Routes.mySite, method = "PUT", token = token, jsonBody = buildJsonObject { put("artStyle", style.key) }.toString())
     }
+
+    suspend fun setSeasonOff(off: Boolean, token: String) {
+        request(Config.Routes.mySite, method = "PUT", token = token, jsonBody = buildJsonObject { put("seasonOff", off) }.toString())
+    }
+
+    /** What the account answered about the checks in the background, on any device; null if it wasn't asked yet. */
+    suspend fun backgroundAnswer(token: String): BackgroundAnswer? =
+        decode<ApiNotifyChoices>(request(Config.Routes.notifyChoices, token = token)).background
+
+    /** Keeps the answer with the account; null from a server that can't yet. */
+    suspend fun setBackgroundAnswer(answer: BackgroundAnswer, token: String): BackgroundAnswer? = decode<ApiNotifyChoices>(
+        request(Config.Routes.notifyChoices, method = "PUT", jsonBody = json.encodeToString(ApiNotifyChoices(background = answer)), token = token),
+    ).background
 
     /** Which kinds of notifications the account wants, on all its devices. */
     suspend fun notifyChoices(token: String): Map<String, Boolean> =
@@ -1302,8 +1326,16 @@ class BackendClient @Inject constructor(
                 if (!cont.isCancelled) cont.resumeWithException(e)
             }
 
+            // The body is read here, on the network thread: whoever asked waits on the main thread,
+            // and reading there would hold up the screen for as long as the answer takes to arrive.
             override fun onResponse(call: Call, response: Response) {
-                cont.resume(response)
+                val whole = try {
+                    response.use { it.newBuilder().body(it.body.bytes().toResponseBody(it.body.contentType())).build() }
+                } catch (e: IOException) {
+                    if (!cont.isCancelled) cont.resumeWithException(e)
+                    return
+                }
+                cont.resume(whole)
             }
         })
     }

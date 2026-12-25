@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
+import dev.plattnericus.pokyh.ui.theme.readableContent
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -25,7 +27,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,7 +62,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.ui.theme.insetSurface
 
@@ -90,13 +90,12 @@ fun ConnectionStatusScreen(
 
     LaunchedEffect(Unit) { viewModel.loadDiagnosticsIfNeeded() }
 
-    Scaffold(
+    PokyhPage(
         modifier = Modifier.fillMaxSize(),
-        containerColor = PokyhTheme.colors.bg,
         topBar = { PokyhTopBar(title = I18n.s.profile.connectionTitle, nav = TopBarNav.Back(onNavigateUp)) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().appBackground().padding(padding),
+            modifier = Modifier.fillMaxSize().readableContent().padding(padding),
             contentPadding = PaddingValues(
                 start = PokyhSpacing.screenH,
                 end = PokyhSpacing.screenH,

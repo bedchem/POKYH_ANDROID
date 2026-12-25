@@ -1,18 +1,20 @@
 package dev.plattnericus.pokyh.ui.recap
 
+import dev.plattnericus.pokyh.ui.theme.activity
+import dev.plattnericus.pokyh.ui.theme.pressHighlight
+import dev.plattnericus.pokyh.ui.theme.cardSurface
+import dev.plattnericus.pokyh.ui.theme.pressable
+import dev.plattnericus.pokyh.ui.theme.PokyhType
+import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
+import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import android.app.Activity
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,11 +68,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -231,52 +230,60 @@ fun RecapHost(viewModel: RecapViewModel = hiltViewModel()) {
     key(current.id) { RecapStoryView(current, store, viewModel.appState) }
 }
 
-/** The recap in a tab's header (the web's `RecapBanner` on phones): a round button, its ring turning while it is new. */
+/** The recap in the profile, there for as long as there is one: to watch, or to watch again. */
 @Composable
-fun RecapHeaderButton(viewModel: RecapViewModel = hiltViewModel()) {
+fun RecapRow(modifier: Modifier = Modifier, viewModel: RecapViewModel = hiltViewModel()) {
     val state by viewModel.store.state.collectAsStateWithLifecycle()
     val recap = state.recaps?.firstOrNull() ?: return
-    val isNew = recap.finishedAt == null
     val lang by I18n.lang.collectAsStateWithLifecycle()
-    val label = "${recapText(lang, if (isNew) "bannerNew" else "bannerSeen")}: ${recap.titleIn(lang.code)}"
     val colors = PokyhTheme.colors
-    val accent = dev.plattnericus.pokyh.ui.theme.Brand.accent
-    val spin = rememberInfiniteTransition(label = "recapRing")
-    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart), label = "recapRingAngle")
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(colors.cardAlt)
-            .clickable(onClickLabel = label) { viewModel.store.open(recap.id) },
-        contentAlignment = Alignment.Center,
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .pressable(interaction)
+            .cardSurface()
+            .pressHighlight(interaction, PokyhShapes.xl)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) { viewModel.store.open(recap.id) }
+            .padding(horizontal = PokyhSpacing.lg, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val stroke = 3.dp.toPx()
-            rotate(if (isNew) angle else 0f) {
-                drawCircle(
-                    color = accent,
-                    radius = size.minDimension / 2 - stroke / 2,
-                    style = Stroke(
-                        width = stroke,
-                        pathEffect = if (isNew) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null,
-                    ),
-                )
-            }
+        RecapFace(48.dp)
+        Column(Modifier.weight(1f)) {
+            Text(recapText(lang, if (recap.finishedAt == null) "bannerNew" else "bannerSeen"), style = PokyhType.headline, color = colors.textPrimary)
+            Text(
+                recapText(lang, if (recap.finishedAt == null) "bannerOpen" else "bannerAgain") + " · " + recap.titleIn(lang.code),
+                style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
-        ArtSwitch(
-            Modifier.width(26.dp),
-            pixel = { PixelArt(PixelScene(Mascot.W + 4, Mascot.H + 6, mascotLayers(BANNER, "banner", marksBeside = true), x0 = -2, y0 = -6), Modifier.width(26.dp), clip = false) },
-            clean = {
-                val figure = rememberCleanMascot(BANNER, "banner")
-                CleanArt(remember(figure) { Drawing(Mascot.W + 4f, Mascot.H + 6f, figure, x0 = -2f, y0 = -6f) }, Modifier.width(26.dp), clip = false)
-            },
-        )
+        Icon(PokyhIcons.chevronRight, null, tint = colors.textTertiary, modifier = Modifier.size(16.dp))
     }
 }
 
-/** The small mascot on the header's button, waving. */
-private val BANNER = lookOf(Mood.Wave).copy(motion = MascotMotion.Bob)
+/** The waving mascot on its round ground, standing still. */
+@Composable
+private fun RecapFace(size: Dp) {
+    Box(Modifier.size(size).background(PokyhDecorative.periwinkle(PokyhTheme.colors.isDark).fill, CircleShape), contentAlignment = Alignment.Center) {
+        RecapWave(Modifier, size * 0.74f, moves = false)
+    }
+}
+
+/** The mascot that waves with a recap in its hands' reach, [width] wide. */
+@Composable
+internal fun RecapWave(modifier: Modifier, width: Dp, moves: Boolean = true) {
+    val sized = modifier.width(width)
+    ArtSwitch(
+        sized,
+        pixel = { PixelArt(PixelScene(Mascot.W + 4, Mascot.H + 6, mascotLayers(BANNER, "banner", marksBeside = true), x0 = -2, y0 = -6), sized, clip = false) },
+        clean = {
+            val figure = rememberCleanMascot(BANNER, "banner")
+            CleanArt(remember(figure) { Drawing(Mascot.W + 4f, Mascot.H + 6f, figure, x0 = -2f, y0 = -6f) }, sized, clip = false, animate = moves)
+        },
+    )
+}
+
+private val BANNER = lookOf(Mood.Wave).copy(motion = MascotMotion.Bob, wave = false)
 
 // ── The story ───────────────────────────────────────────────────────────────
 
@@ -299,6 +306,15 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     androidx.compose.runtime.DisposableEffect(Unit) {
         dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, "recap")
         onDispose { dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(context, appState.phase.value.toString().lowercase()) }
+    }
+    // Every page is dark: the clock and the battery over it are light.
+    val view = LocalView.current
+    val dark = PokyhTheme.colors.isDark
+    androidx.compose.runtime.DisposableEffect(view, dark) {
+        val bars = context.activity()?.window?.let { WindowCompat.getInsetsController(it, view) }
+        fun light(on: Boolean) = bars?.run { isAppearanceLightStatusBars = on; isAppearanceLightNavigationBars = on }
+        light(false)
+        onDispose { light(!dark) }
     }
     val reduced = rememberReducedMotion()
     val scope = rememberCoroutineScope()

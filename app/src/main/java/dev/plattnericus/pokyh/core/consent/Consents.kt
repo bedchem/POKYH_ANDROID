@@ -10,14 +10,14 @@ enum class ConsentPurpose {
 
     /**
      * News while the app is closed: the server looks with the WebUntis session and pushes, and the
-     * app signs in by itself with the saved password. This phone keeps the answer.
+     * app signs in by itself with the saved password. The account keeps the answer, this phone a copy.
      */
     Background,
 }
 
 /** The answer about one account's checks in the background: to which text it was given, and when. */
 @Serializable
-data class BackgroundAnswer(val agreed: Boolean, val version: Int, val at: Long)
+data class BackgroundAnswer(val agreed: Boolean, val version: Int, val at: Long = 0)
 
 /** The question for one account: what is still unanswered. */
 data class ConsentQuestion(val username: String, val purposes: List<ConsentPurpose>)
@@ -37,6 +37,9 @@ object Consents {
     /** Whether the server may look with [account]'s session: only a yes to the text that says so. */
     fun coversPush(answers: Map<String, BackgroundAnswer>, account: String): Boolean =
         answer(answers, account)?.let { it.agreed && it.version >= BACKGROUND_VERSION } == true
+
+    /** Which of the account's answer ([kept] by the server) and this phone's counts: the later one. */
+    fun latest(kept: BackgroundAnswer?, onPhone: BackgroundAnswer?): BackgroundAnswer? = listOfNotNull(kept, onPhone).maxByOrNull { it.at }
 
     /**
      * What to ask [account] about. A no counts as an answer and isn't asked about again; one given

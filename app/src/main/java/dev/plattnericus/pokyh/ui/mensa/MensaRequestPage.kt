@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -125,7 +125,7 @@ private fun Intro(state: MensaRequestState, showsForm: Boolean) {
         if (showsForm && state.others > 0) {
             Text(
                 t.reqOthers(state.others), style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = colors.accentText, textAlign = TextAlign.Center,
-                modifier = Modifier.background(colors.accentTint, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.background(colors.accentTint, PokyhShapes.md).padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }
@@ -181,7 +181,7 @@ private fun Problem(problem: MensaRequests.SendProblem?) {
         MensaRequests.SendProblem.Failed -> t.reqFailed
     }
     Row(
-        Modifier.fillMaxWidth().background(Brand.danger.copy(alpha = 0.11f), RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(Brand.danger.copy(alpha = 0.11f), PokyhShapes.md).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PokyhIcons.warningBadge, contentDescription = null, tint = PokyhTheme.colors.dangerText, modifier = Modifier.size(18.dp))
@@ -204,7 +204,7 @@ private fun Sent(request: MensaRequest, form: MensaRequestViewModel.Form, viewMo
             day(request.updatedAt.ifEmpty { request.createdAt }, s.lang.locale)?.let { Text(t.reqSentOn(it), style = PokyhType.footnote, color = colors.textTertiary) }
         }
         if (request.answer.isNotBlank()) {
-            Column(Modifier.fillMaxWidth().background(colors.accentTint, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().background(colors.accentTint, PokyhShapes.md).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(t.reqAnswer, style = PokyhType.footnote.copy(fontWeight = FontWeight.Bold), color = colors.accentText)
                 Text(request.answer, style = PokyhType.callout, color = colors.accentText)
             }
@@ -297,7 +297,7 @@ private fun ChatRow(summary: MensaChatSummary, onOpen: () -> Unit) {
     val colors = PokyhTheme.colors
     PokyhCard(onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(46.dp).background(colors.accentTint, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(46.dp).background(colors.accentTint, PokyhShapes.md), contentAlignment = Alignment.Center) {
                 Icon(PokyhIcons.comment, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(22.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -335,11 +335,11 @@ fun MissingMensaCard(onOpen: () -> Unit, modifier: Modifier = Modifier, viewMode
     val t = strings().mensaRequest
     val tone = PokyhDecorative.butter(PokyhTheme.colors.isDark)
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(tone.fill).clickable(role = Role.Button, onClick = onOpen).padding(20.dp),
+        modifier.fillMaxWidth().clip(PokyhShapes.xl).background(tone.fill).clickable(role = Role.Button, onClick = onOpen).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(48.dp).background(tone.ink.copy(alpha = 0.12f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).background(tone.ink.copy(alpha = 0.12f), PokyhShapes.md), contentAlignment = Alignment.Center) {
                 Icon(PokyhIcons.mensa, contentDescription = null, tint = tone.ink, modifier = Modifier.size(24.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -350,7 +350,7 @@ fun MissingMensaCard(onOpen: () -> Unit, modifier: Modifier = Modifier, viewMode
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text(
                 t.missingAction, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.bg,
-                modifier = Modifier.background(PokyhTheme.colors.textPrimary, RoundedCornerShape(14.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.background(PokyhTheme.colors.textPrimary, PokyhShapes.md).padding(horizontal = 20.dp, vertical = 12.dp),
             )
             ui.state?.request?.let { RequestStatusChip(it.status) }
             ui.state?.chat?.unread?.takeIf { it > 0 }?.let { UnreadBadge(t.chatNew(it)) }

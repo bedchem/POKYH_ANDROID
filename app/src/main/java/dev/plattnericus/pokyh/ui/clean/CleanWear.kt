@@ -5,7 +5,7 @@ import dev.plattnericus.pokyh.core.util.Ease
 // What the clean mascot can wear — the website's components/stylized/wear.tsx: hats and sunglasses in
 // the mascot's own units, in the same flat tones and with the same light top edge.
 
-internal enum class Worn { PartyHat, GradCap, Crown, Headphones, Shades }
+internal enum class Worn { PartyHat, GradCap, Crown, Headphones, Shades, SantaHat }
 
 private const val EDGE_LINE = 1.3f
 private const val EDGE = 0.55f
@@ -71,6 +71,11 @@ private val PARTY_HAT by lazy { sketch { on(112f, 11.4f, 19f, 7f) { partyHat() }
 private val GRAD_CAP by lazy { sketch { on(104f, 10f, 26f, -4f) { gradCap() } } }
 private val CROWN_HAT by lazy { sketch { on(108f, 10.7f, 18.5f) { crown() } } }
 
+/** Tilted onto the logo's top right corner: the trim's middle at 78 % and 7 % of it (the website's SeasonalLogo). */
+internal val SANTA_HAT by lazy { sketch { group(HAT_X, HAT_Y, 18f, sx = 21.08f) { group(-5.5f, -8.5f) { santaHat() } } } }
+internal const val HAT_X = 399f
+internal const val HAT_Y = 36f
+
 /** The band goes behind the head, the cups lie on its sides. */
 private val HEADBAND by lazy {
     sketch {
@@ -107,6 +112,10 @@ internal fun Sketch.hat(item: Worn?) {
             group(-20.4f, sx = 1.08f, sy = 1f) { add(EAR_CUPS) }
             return
         }
+        Worn.SantaHat -> {
+            add(SANTA_HAT)
+            return
+        }
         Worn.Shades, null -> return
     }
     group(1f, -78f) { add(hat) }
@@ -116,6 +125,6 @@ internal fun Sketch.hat(item: Worn?) {
 internal fun hatTop(item: Worn?): Float = when (item) {
     Worn.Crown -> -7f
     Worn.PartyHat, Worn.GradCap -> -11f
-    Worn.Headphones -> -4f
+    Worn.Headphones, Worn.SantaHat -> -4f
     Worn.Shades, null -> 0f
 }

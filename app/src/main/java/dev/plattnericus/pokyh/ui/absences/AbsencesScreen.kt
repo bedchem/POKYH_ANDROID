@@ -2,6 +2,10 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import dev.plattnericus.pokyh.ui.components.PokyhToggleChip
+import dev.plattnericus.pokyh.ui.components.YearMenu
+import dev.plattnericus.pokyh.ui.components.PageControls
 import dev.plattnericus.pokyh.ui.components.LoadingFade
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,11 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,11 +60,9 @@ import dev.plattnericus.pokyh.ui.components.ListSkeleton
 import dev.plattnericus.pokyh.ui.components.PixelState
 import dev.plattnericus.pokyh.ui.components.PokyhCard
 import dev.plattnericus.pokyh.ui.components.PokyhLabel
-import dev.plattnericus.pokyh.ui.components.PokyhMenuButton
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhSectionHeader
-import dev.plattnericus.pokyh.ui.components.PokyhToggleChip
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.openOrShareFile
@@ -78,9 +77,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
 import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
-import dev.plattnericus.pokyh.ui.theme.slideInTrailing
 import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -121,7 +118,7 @@ fun AbsencesScreen(
     val letter by viewModel.letter.collectAsStateWithLifecycle()
     val excuses by viewModel.excuses.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
-    var yearMenuExpanded by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     var reporting by remember { mutableStateOf(false) }
     var reportOpened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(canReport) {
@@ -140,47 +137,23 @@ fun AbsencesScreen(
     val unexcusedMinutes = totalMinutes - excusedMinutes
     val whole = wholeYear && viewModel.canWhole()
     val groups = remember(absences, minutesMap, t) { groupAbsencesByMonth(absences, minutesMap) }
+    val openCalculator = {
+        val current = year == SchoolDates.currentSchoolYear
+        onNavigate(
+            PokyhDestinations.absenceCalculator(
+                absentHours = if (current) totalMinutes / 60.0 else null,
+                // Both: the year so far and the whole year, to switch between there.
+                totalHours = if (current) viewModel.soFarMinutes()?.let { it / 60.0 } else null,
+                yearHours = if (current) viewModel.wholeYearMinutes()?.let { it / 60.0 } else null,
+            ),
+        )
+    }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = {
             PokyhTopBar(
                 title = t.title,
-                eyebrow = strings().common.schoolYear(year),
                 nav = TopBarNav.Back(onNavigateBack),
-                actions = {
-                    // A two-state reading of the same numbers, so a toggle chip rather than a menu.
-                    PokyhToggleChip(
-                        label = if (exact) t.exact else t.rounded,
-                        checked = exact,
-                        onToggle = viewModel::toggleExact,
-                        icon = if (exact) PokyhIcons.clockExact else PokyhIcons.clock,
-                    )
-                    Box(modifier = Modifier.slideInTrailing()) {
-                        PokyhMenuButton(
-                            label = "$year/${(year + 1) % 100}",
-                            expanded = yearMenuExpanded,
-                            onClick = { yearMenuExpanded = true },
-                        )
-                        DropdownMenu(expanded = yearMenuExpanded, onDismissRequest = { yearMenuExpanded = false }) {
-                            years.forEach { y ->
-                                DropdownMenuItem(
-                                    text = { Text("$y/${(y + 1) % 100}", style = PokyhType.body) },
-                                    trailingIcon = {
-                                        if (y == year) {
-                                            Icon(PokyhIcons.check, contentDescription = null, tint = PokyhTheme.colors.accentText, modifier = Modifier.size(16.dp))
-                                        }
-                                    },
-                                    onClick = {
-                                        yearMenuExpanded = false
-                                        viewModel.selectYear(y)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
             )
         },
     ) { innerPadding ->
@@ -190,16 +163,28 @@ fun AbsencesScreen(
                 loading -> Unit
                 error != null && absences.isEmpty() -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
                 else -> {
-                    val listState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
-                    // The list items before the months: the overview, the bars, the actions.
-                    val headItems = 3
+                    // The list items before the months: the year, the overview, the bars, the actions.
+                    val headItems = 4
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = PokyhSpacing.xxxl),
                         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
                     ) {
+                        item(key = "controls") {
+                            PageControls(Modifier.fadeIn()) {
+                                // Two ways to read the same numbers, so a switch rather than a menu.
+                                PokyhToggleChip(
+                                    label = if (exact) t.exact else t.rounded,
+                                    checked = exact,
+                                    onToggle = viewModel::toggleExact,
+                                    icon = if (exact) PokyhIcons.clockExact else PokyhIcons.clock,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                YearMenu(year, years, viewModel::selectYear)
+                            }
+                        }
                         item(key = "rate") {
                             RateCard(
                                 rate = figures.rate,
@@ -242,19 +227,10 @@ fun AbsencesScreen(
                                 letterLoading = letter.loading,
                                 letterError = letter.error ?: if (noViewer) noPdf else null,
                                 onReport = { reporting = true },
+                                onCalculator = openCalculator,
                                 onLetter = {
                                     noViewer = false
                                     viewModel.excuseLetter { file -> noViewer = !openOrShareFile(context, file.name, file.mimeType, file.bytes) }
-                                },
-                                onCalculator = {
-                                    onNavigate(
-                                        PokyhDestinations.absenceCalculator(
-                                            absentHours = if (year == SchoolDates.currentSchoolYear) totalMinutes / 60.0 else null,
-                                            // Both: the year so far and the whole year, to switch between there.
-                                            totalHours = if (year == SchoolDates.currentSchoolYear) viewModel.soFarMinutes()?.let { it / 60.0 } else null,
-                                            yearHours = if (year == SchoolDates.currentSchoolYear) viewModel.wholeYearMinutes()?.let { it / 60.0 } else null,
-                                        ),
-                                    )
                                 },
                                 modifier = Modifier.fadeIn(50),
                             )
@@ -275,10 +251,8 @@ fun AbsencesScreen(
                                     )
                                     Spacer(Modifier.size(PokyhSpacing.headerContent))
                                     PokyhCard(padding = 0.dp) {
-                                        group.entries.sortedByDescending { it.startDate }.forEachIndexed { i, a ->
-                                            if (i > 0) {
-                                                Box(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.card).height(1.dp).background(PokyhTheme.colors.separator))
-                                            }
+                                        Spacer(Modifier.size(PokyhSpacing.sm))
+                                        group.entries.sortedByDescending { it.startDate }.forEach { a ->
                                             val sent = if (a.isExcused) null else sentExcuseFor(a, excuses)
                                             val title = titleText(a)
                                             AbsenceRow(
@@ -297,6 +271,7 @@ fun AbsencesScreen(
                                                 onOpenInTimetable = { viewModel.openInTimetable(a.startDate) },
                                             )
                                         }
+                                        Spacer(Modifier.size(PokyhSpacing.sm))
                                     }
                                 }
                             }
@@ -403,12 +378,12 @@ private fun RateCard(
 
 @Composable
 private fun Figure(label: String, value: String, dot: Color?, valueColor: Color, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs)) {
+    Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (dot != null) Box(Modifier.size(8.dp).clip(PokyhShapes.pill).background(dot))
-            Text(label, style = PokyhType.caption, color = PokyhTheme.colors.textSecondary, maxLines = 2)
+            Text(value, style = PokyhType.title3.monospacedDigits(), color = valueColor, maxLines = 1)
         }
-        Text(value, style = PokyhType.title3.monospacedDigits(), color = valueColor, maxLines = 1)
+        Text(label, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary, maxLines = 2)
     }
 }
 
@@ -506,8 +481,8 @@ private fun AbsenceActions(
     letterLoading: Boolean,
     letterError: String?,
     onReport: () -> Unit,
-    onLetter: () -> Unit,
     onCalculator: () -> Unit,
+    onLetter: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val t = strings().absences
@@ -541,13 +516,7 @@ private fun AbsenceActions(
             }
         }
         letterError?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
-        PokyhSecondaryButton(
-            text = t.calc,
-            icon = PokyhIcons.absenceCalculator,
-            onClick = onCalculator,
-            compact = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        PokyhSecondaryButton(text = t.calc, icon = PokyhIcons.absenceCalculator, onClick = onCalculator, modifier = Modifier.fillMaxWidth())
     }
 }
 

@@ -21,11 +21,7 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
@@ -85,62 +81,39 @@ internal fun Mascot(pose: Mascot.Pose, width: Dp, modifier: GlanceModifier = Gla
 internal object Poses {
     val calm = Mascot.Pose(Mascot.Eyes.Open, -1 to -1, Mascot.Mouth.Smile, Mascot.Arms.Down)
     val wave = Mascot.Pose(Mascot.Eyes.Open, -1 to 0, Mascot.Mouth.Grin, Mascot.Arms.Wave)
-    val nervous = Mascot.Pose(Mascot.Eyes.Wide, -1 to -1, Mascot.Mouth.Wobble, Mascot.Arms.Fists)
     val cheer = Mascot.Pose(Mascot.Eyes.Happy, 0 to 0, Mascot.Mouth.Grin, Mascot.Arms.Cheer)
     val happy = Mascot.Pose(Mascot.Eyes.Happy, 0 to 0, Mascot.Mouth.Smile, Mascot.Arms.Down)
-    val thumb = Mascot.Pose(Mascot.Eyes.Open, -1 to 0, Mascot.Mouth.Smile, Mascot.Arms.Thumb)
 }
 
-/** A tile with nothing in it but a sentence and the mascot. */
+/** Nothing in it but a sentence and the mascot. */
 @Composable
-internal fun Quiet(text: String, tone: Tone, route: String, owner: String, pose: Mascot.Pose, shades: Boolean = false) {
-    val size = LocalSize.current
-    if (room() == Room.Strip) {
-        Tile(tone, route, owner, padding = 0.dp) {
-            Row(GlanceModifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mascot(pose, 46.dp, shades = shades)
-                Spacer(GlanceModifier.width(10.dp))
-                Say(text, 14f, tone.ink, 700, size.width - 28.dp - 56.dp, lines = 2)
+internal fun Quiet(text: String, tone: Tone, route: String, owner: String, pose: Mascot.Pose, shades: Boolean = false) =
+    Surface(tone, route, owner) { QuietIn(text, tone, LocalSize.current, pose, shades) }
+
+@Composable
+internal fun QuietIn(text: String, tone: Tone, size: DpSize, pose: Mascot.Pose, shades: Boolean = false) {
+    if (size.height < 132.dp) {
+        val figure = if (size.width >= 150.dp) minOf(50.dp, size.height * 0.8f) else 0.dp
+        Strip(size, start = if (figure > 0.dp) figure + 10.dp else 0.dp) { words ->
+            if (figure > 0.dp) {
+                Mascot(pose, figure, shades = shades)
+                Across(10.dp)
             }
+            SayFitting(text, listOf(17f, 16f, 15f, 14f, 13f, 12f), tone.ink, 700, words, lines = 3, high = size.height - 10.dp)
         }
         return
     }
-    val figure = minOf(size.width * 0.42f, size.height * 0.46f, 132.dp)
-    Tile(
-        tone, route, owner,
-        behind = { Box(GlanceModifier.fillMaxSize().padding(end = 12.dp), contentAlignment = Alignment.BottomEnd) { Mascot(pose, figure, shades = shades) } },
-    ) {
-        SayFitting(text, if (room() == Room.Small) listOf(20f, 18f, 16f, 14f) else listOf(25f, 22f, 19f), tone.ink, 800, size.width - PAD * 2, lines = if (room() == Room.Small) 3 else 2)
+    val pad = padOf(size)
+    val figure = minOf(size.width * 0.46f, size.height * 0.46f, 140.dp)
+    Box(GlanceModifier.fillMaxSize()) {
+        Box(GlanceModifier.fillMaxSize().padding(end = pad - 4.dp), contentAlignment = Alignment.BottomEnd) { Mascot(pose, figure, shades = shades) }
+        Box(GlanceModifier.padding(pad)) {
+            val sizes = if (size.width < 230.dp) listOf(20f, 18f, 17f, 16f, 15f, 14f) else listOf(24f, 22f, 20f, 18f, 16f)
+            SayFitting(text, sizes, tone.ink, 800, size.width - pad * 2, lines = 3, high = size.height - pad * 2 - figure * 0.88f)
+        }
     }
 }
 
 /** Nothing was ever stored for the widget. */
 @Composable
 internal fun NeverOpened(tone: Tone, route: String) = Quiet(I18n.s.widget.openApp, tone, route, "", Poses.wave)
-
-/** A widget's name, with something at the end of its line. */
-@Composable
-internal fun Head(title: String, tone: Tone, width: Dp, size: Float = 19f, endWidth: Dp = 0.dp, end: @Composable () -> Unit = {}) {
-    Row(GlanceModifier.width(width), verticalAlignment = Alignment.CenterVertically) {
-        Box(GlanceModifier.defaultWeight(), contentAlignment = Alignment.CenterStart) { Say(title, size, tone.ink, 800, width - endWidth - 6.dp) }
-        end()
-    }
-}
-
-/** A field on a tile, for a list. */
-@Composable
-internal fun Panel(fill: Hue = Tones.veil, modifier: GlanceModifier = GlanceModifier, content: @Composable () -> Unit) {
-    Box(modifier.filled(fill, 18.dp).padding(horizontal = 10.dp, vertical = 6.dp)) { content() }
-}
-
-@Composable
-internal fun Gap(height: Dp) = Spacer(GlanceModifier.height(height))
-
-@Composable
-internal fun Across(width: Dp) = Spacer(GlanceModifier.width(width))
-
-/** Up to ten things under each other; the launcher takes no more in one column. */
-@Composable
-internal fun <T> Stack(items: List<T>, most: Int, gap: Dp, line: @Composable (T) -> Unit) {
-    Column(GlanceModifier.fillMaxWidth()) { items.take(most.coerceIn(0, 10)).forEachIndexed { i, item -> Box(GlanceModifier.fillMaxWidth().padding(top = if (i > 0) gap else 0.dp)) { line(item) } } }
-}

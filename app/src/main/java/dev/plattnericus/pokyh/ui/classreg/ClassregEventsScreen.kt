@@ -2,6 +2,11 @@
 
 package dev.plattnericus.pokyh.ui.classreg
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import dev.plattnericus.pokyh.ui.components.YearMenu
+import dev.plattnericus.pokyh.ui.components.PageControls
+import dev.plattnericus.pokyh.ui.components.QuietMenu
+import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,13 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,28 +26,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.data.model.ClassregEvent
 import dev.plattnericus.pokyh.ui.components.EmptyStateView
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
-import dev.plattnericus.pokyh.ui.components.PokyhListCard
-import dev.plattnericus.pokyh.ui.components.PokyhMenuButton
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
-import dev.plattnericus.pokyh.ui.components.TagChip
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
-import dev.plattnericus.pokyh.ui.theme.slideInTrailing
 import dev.plattnericus.pokyh.core.i18n.strings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
@@ -54,7 +47,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
-import dev.plattnericus.pokyh.ui.components.WebPickMenu
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
 
@@ -68,33 +60,25 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    var yearMenuExpanded by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
-        topBar = { PokyhTopBar(title = null, nav = TopBarNav.Back(onNavigateBack)) },
+    PokyhPage(
+        topBar = {
+            PokyhTopBar(
+                title = strings().tasks.classreg,
+                eyebrow = if (!loading && error == null && events.isNotEmpty()) classregSummary(events) else null,
+                nav = TopBarNav.Back(onNavigateBack),
+            )
+        },
     ) { innerPadding ->
         PokyhPullRefresh(refreshing, viewModel::refresh, Modifier.padding(innerPadding)) { Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = PokyhSpacing.screenH)
-                .padding(bottom = 80.dp),
+                .padding(bottom = PokyhSpacing.xxxl),
         ) {
-            // The web's page header: "Klassenbuch", the year's summary, the year picker.
-            WebPageHeader(
-                title = strings().tasks.classreg,
-                subtitle = if (!loading && error == null) classregSummary(events) else strings().common.schoolYear(year),
-                modifier = Modifier.fadeIn(),
-                actions = {
-                    WebPickMenu(
-                        value = year,
-                        options = years.map { y -> y to "$y/${(y + 1) % 100}" },
-                        onChange = viewModel::selectYear,
-                    )
-                },
-            )
+            PageControls(Modifier.padding(bottom = PokyhSpacing.md).fadeIn()) { YearMenu(year, years, viewModel::selectYear) }
             when {
                 loading -> ListSkeleton()
                 error != null -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
@@ -103,7 +87,7 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
                     title = strings().tasks.classregEmpty,
                     subtitle = strings().tasks.classregEmptyText,
                 )
-                else -> Column(verticalArrangement = Arrangement.spacedBy(36.dp)) {
+                else -> Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section)) {
                     ClassregStats(events, Modifier.fadeIn())
                     ClassregList(events)
                 }
@@ -168,7 +152,7 @@ private fun ClassregStats(events: List<ClassregEvent>, modifier: Modifier = Modi
         if (top.isNotEmpty()) add(t.topCategory to top)
     }
     Column(
-        modifier.fillMaxWidth().background(colors.card, dev.plattnericus.pokyh.ui.theme.SmoothCornerShape(24.dp)).padding(20.dp),
+        modifier.fillMaxWidth().background(colors.card, PokyhShapes.xl).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         figures.chunked(2).forEach { row ->
@@ -215,7 +199,6 @@ private fun ClassregList(events: List<ClassregEvent>) {
     val t = strings().tasks
     var range by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ClassregRange.All) }
     var sort by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ClassregSort.DateDesc) }
-    var sortOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     val noCategory = t.noCategory
     val groups = remember(events, range, sort, noCategory) {
         val cutoff = when (range) {
@@ -238,18 +221,19 @@ private fun ClassregList(events: List<ClassregEvent>) {
             Triple(key, title, items)
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(36.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section)) {
         androidx.compose.foundation.layout.FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             dev.plattnericus.pokyh.ui.components.WebSegmented(
                 value = range,
                 options = listOf(ClassregRange.All to t.filterAll, ClassregRange.Month to t.filter1m, ClassregRange.Months3 to t.filter3m),
                 onChange = { range = it },
             )
-            WebPickMenu(
+            QuietMenu(
                 value = sort,
                 options = listOf(ClassregSort.DateDesc to t.sortDateDesc, ClassregSort.DateAsc to t.sortDateAsc, ClassregSort.Subject to t.sortSubject, ClassregSort.Category to t.sortCategory),
                 onChange = { sort = it },
@@ -261,10 +245,10 @@ private fun ClassregList(events: List<ClassregEvent>) {
         }
         groups.forEach { (key, title, items) ->
             androidx.compose.runtime.key(sort, key) {
-                WebSection(
+                PokyhSection(
                     title = title,
                     modifier = Modifier.fadeIn(),
-                    action = { Text("${items.size}", style = PokyhType.callout.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = PokyhTheme.colors.textSecondary) },
+                    trailing = { Text("${items.size}", style = PokyhType.callout.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = PokyhTheme.colors.textSecondary) },
                 ) {
                     ClassregEntryList(items)
                 }

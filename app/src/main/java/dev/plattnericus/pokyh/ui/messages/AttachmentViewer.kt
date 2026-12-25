@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
@@ -183,7 +184,7 @@ private fun FileActionsMenu(pdf: Boolean, onOpenExternally: () -> Unit, onShare:
 @Composable
 private fun FileActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
     val colors = PokyhTheme.colors
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val shape = PokyhShapes.sm
     Row(
         modifier = Modifier
             .fillMaxWidth()

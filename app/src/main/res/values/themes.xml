@@ -16,13 +16,9 @@
 
     <!-- The actual launch-activity theme (see AndroidManifest.xml) so core-splashscreen draws
          the real system splash before setContent{} takes over; MainActivity's
-         installSplashScreen() keeps it on screen via setKeepOnScreenCondition until
-         AppState.isReady. Theme-invariant (the mark and its indigo never change with day/night),
-         so it needs no values-night override, and — unlike a per-mode background pair — can
-         never show a mismatched flash against the in-app dark-mode override on the first frame.
-
-         The icon is the logo's tile on the logo's dark ink: the tile is inset into the inner half
-         of its canvas, so the splash's circular mask (the inner 2/3) leaves its corners whole. -->
+         installSplashScreen() keeps it on screen until the app's own first picture is drawn. That
+         one goes on from here: the ground is the stage's colour, and the mascot and the name stand in
+         the same place, until it comes alive (Seat.Logo in ui/stage/Stage.kt). -->
     <style name="Theme.Pokyh.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/pokyh_splash</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/pokyh_splash</item>

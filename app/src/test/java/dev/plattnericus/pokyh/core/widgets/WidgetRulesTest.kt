@@ -2,6 +2,7 @@ package dev.plattnericus.pokyh.core.widgets
 
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -31,10 +32,17 @@ class WidgetRulesTest {
 
     @Test
     fun `after lunch the next menu counts, days without dishes are skipped`() {
-        val menu = MenuSnapshot(1, "anna", listOf(MenuDaySnapshot("2026-12-24", listOf("Knödel")), MenuDaySnapshot("2026-12-23", emptyList()), MenuDaySnapshot("2026-12-22", listOf("Lasagne"))))
+        val menu = MenuSnapshot(1, "anna", listOf(MenuDaySnapshot("2026-12-24", listOf(MenuDishSnapshot("Knödel"))), MenuDaySnapshot("2026-12-23", emptyList()), MenuDaySnapshot("2026-12-22", listOf(MenuDishSnapshot("Lasagne")))))
         assertEquals("2026-12-22", WidgetRules.meal(menu, LocalDateTime.of(2026, 12, 22, 13, 59))?.date)
         assertEquals("2026-12-24", WidgetRules.meal(menu, LocalDateTime.of(2026, 12, 22, 14, 0))?.date)
         assertNull(WidgetRules.meal(menu, LocalDateTime.of(2026, 12, 24, 15, 0)))
+    }
+
+    @Test
+    fun `a menu kept by an older version is still read`() {
+        val old = """{"generatedAtEpochMs":1,"owner":"anna","days":[{"date":"2026-12-22","dishes":["Lasagne","Salat"],"lead":"Lasagne","photo":null}]}"""
+        val menu = Json { ignoreUnknownKeys = true }.decodeFromString(MenuSnapshot.serializer(), old)
+        assertEquals(listOf("Lasagne", "Salat"), menu.days.single().dishes.map { it.name })
     }
 
     private val todos = listOf(TodoSnapshot("a", "Later", at(24, 8)), TodoSnapshot("b", "Undated"), TodoSnapshot("c", "Soon", at(22, 8)))

@@ -2,8 +2,13 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Animatable
 import dev.plattnericus.pokyh.ui.components.SheetHandle
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -51,8 +55,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhInlineNotice
 import dev.plattnericus.pokyh.ui.components.PokyhLabel
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
-import dev.plattnericus.pokyh.ui.components.PokyhRow
-import dev.plattnericus.pokyh.ui.components.PokyhRowSeparator
 import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
@@ -68,7 +70,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
 import dev.plattnericus.pokyh.ui.theme.accentSurface
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
 import java.time.LocalDate
 import androidx.compose.foundation.shape.CircleShape
@@ -81,14 +82,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -98,9 +97,6 @@ import dev.plattnericus.pokyh.ui.components.SettingsType
 import dev.plattnericus.pokyh.ui.components.WebButton
 import dev.plattnericus.pokyh.ui.components.WebButtonVariant
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
-import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 // The profile's activity and the statistics behind it, as on the web app (profile and
@@ -112,10 +108,9 @@ import kotlinx.coroutines.launch
 // ── Aktivität im Profil ─────────────────────────────────────────────────────
 
 /**
- * "Aktivität", as the web's profile block: its name and lead, then — once loaded — a note when
- * the personal statistics are off, four figures in two rows, the grid of days on a card with
- * what is kept under it and the legend, and the way to the statistics. When it can't be read, a
- * pixel scene with the reason and a way to try again.
+ * "Aktivität": the grid of days with four figures under it on one card, behind its title the
+ * statistics, and below it what the server keeps. A note stands above it while the personal
+ * statistics are off. When it can't be read, a scene with the reason and a way to try again.
  */
 @Composable
 fun ActivitySection(viewModel: ProfileViewModel, onOpenStats: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
@@ -123,82 +118,50 @@ fun ActivitySection(viewModel: ProfileViewModel, onOpenStats: () -> Unit, onOpen
     LaunchedEffect(Unit) { viewModel.loadActivity() }
     if (state is ProfileViewModel.ActivityState.Unavailable) return
     val t = I18n.s.profile
-    val ta = I18n.s.account
-    val colors = PokyhTheme.colors
 
-    Column(modifier.fillMaxWidth()) {
-        Text(t.activity, style = SettingsType.groupTitle, color = colors.textPrimary)
-        Spacer(Modifier.height(6.dp))
-        Text(t.activityLead, style = PokyhType.body.copy(fontSize = 15.sp, lineHeight = 24.sp), color = colors.textSecondary)
-        Spacer(Modifier.height(16.dp))
+    PokyhSection(title = t.activity, modifier = modifier, onOpen = if (state is ProfileViewModel.ActivityState.Loaded) onOpenStats else null, openLabel = t.moreStats) {
         when (val s = state) {
-            is ProfileViewModel.ActivityState.Failed -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(colors.card)) {
+            is ProfileViewModel.ActivityState.Failed -> PokyhCard(padding = 0.dp) {
                 PixelState(
                     title = t.activityFailed,
                     detail = s.reason,
                     action = { WebButton(I18n.s.common.retry, onClick = { viewModel.loadActivity(force = true) }, variant = WebButtonVariant.Quiet, icon = PokyhIcons.refresh) },
                 )
             }
-            else -> {
+            else -> Column {
                 val activity = (s as? ProfileViewModel.ActivityState.Loaded)?.activity
                 if (activity != null && !activity.usageConsent) {
                     StatsOffNotice(onOpenSettings)
                     Spacer(Modifier.height(12.dp))
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PokyhCard {
+                    ActivityGrid(activity?.days)
+                    Spacer(Modifier.height(16.dp))
+                    GridLegend()
+                    Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Figure(t.daysOnline, activity?.totals?.activeDays?.toString(), Modifier.weight(1f))
                         Figure(t.logins, activity?.totals?.logins?.toString(), Modifier.weight(1f))
                     }
+                    Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Figure(t.currentStreak, activity?.let { daysText(it.totals.currentStreak) }, Modifier.weight(1f))
                         Figure(t.longestStreak, activity?.let { daysText(it.totals.longestStreak) }, Modifier.weight(1f))
                     }
-                }
-                Spacer(Modifier.height(12.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(colors.card).padding(20.dp)) {
-                    if (activity != null) ActivityGrid(activity.days) else ActivityGridSkeleton()
-                    Spacer(Modifier.height(20.dp))
-                    val r = activity?.retention
-                    val kept = buildString {
-                        append(if (r?.schoolYear == true) ta.activityKeptYear else ta.activityKept(r?.activeDays ?: 30))
-                        if (activity?.usageConsent == true) {
-                            append(' ')
-                            append(if (r?.schoolYear == true) ta.activityKeptYearConsent else ta.activityKeptConsent(r?.usage ?: 30))
-                        }
-                    }
-                    Text(kept, style = PokyhType.body.copy(fontSize = 13.sp, lineHeight = 21.sp), color = colors.textTertiary)
-                    Spacer(Modifier.height(12.dp))
-                    GridLegend()
-                }
-                if (activity != null) {
-                    Spacer(Modifier.height(24.dp))
-                    WebButton(t.moreStats, onClick = onOpenStats, variant = WebButtonVariant.Tone, trailingIcon = PokyhIcons.forward)
                 }
             }
         }
     }
 }
 
-/** One figure on its own tile: what it counts, the number large under it. */
+/** A figure and what it counts. */
 @Composable
 private fun Figure(label: String, value: String?, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
-    Column(
-        modifier.clip(RoundedCornerShape(22.dp)).background(colors.card).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(label, style = PokyhType.body.copy(fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (value == null) {
-            SkeletonBlock(height = 26.dp, width = 56.dp)
-        } else {
-            Text(
-                value,
-                style = PokyhType.body.copy(fontSize = 28.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.05).em).monospacedDigits(),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-        }
+    Column(modifier) {
+        if (value == null) SkeletonBlock(height = 24.dp, width = 56.dp)
+        else Text(value, style = PokyhType.title2.copy(fontWeight = FontWeight.ExtraBold).monospacedDigits(), color = colors.textPrimary, maxLines = 1)
+        Text(label, style = PokyhType.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -207,7 +170,7 @@ private fun Figure(label: String, value: String?, modifier: Modifier = Modifier)
 private fun StatsOffNotice(onOpenSettings: () -> Unit) {
     val tone = PokyhDecorative.butter(PokyhTheme.colors.isDark)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(tone.fill).padding(20.dp),
+        Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(tone.fill).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(tone.ink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
@@ -218,7 +181,7 @@ private fun StatsOffNotice(onOpenSettings: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(I18n.s.profile.statsOffText, style = PokyhType.body.copy(fontSize = 14.5.sp, lineHeight = 23.sp), color = tone.ink.copy(alpha = 0.85f))
         }
-        WebButton(I18n.s.account.consentLink, onClick = onOpenSettings, variant = WebButtonVariant.Ink, small = true)
+        WebButton(I18n.s.account.consentLink, onClick = onOpenSettings, variant = WebButtonVariant.Tone, small = true)
     }
 }
 
@@ -253,16 +216,10 @@ private fun GridLegend() {
     }
 }
 
-/** The grid as it loads: 14 weeks of blank squares. */
-@Composable
-private fun ActivityGridSkeleton(weeks: Int = 14) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        repeat(weeks) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(7) { SkeletonBlock(height = 20.dp, width = 20.dp, shape = RoundedCornerShape(6.dp)) }
-            }
-        }
-    }
+/** The days before anything is known about them: the grid stands there blank, in its final size. */
+private fun blankDays(): List<ApiActivityDay> {
+    val today = LocalDate.now()
+    return List(91) { ApiActivityDay(date = today.minusDays(90L - it).toString()) }
 }
 
 /** The tooltip over a square: centred above it, kept inside the window. */
@@ -277,21 +234,33 @@ private class AbovePosition(private val gap: Int) : PopupPositionProvider {
 /**
  * The profile's activity, drawn the way GitHub draws contributions (the web's `ActivityGrid`):
  * one column per week (Monday on top), one square per day, the stronger the indigo the more was
- * going on, today ringed. Tap a day for its figures in a tooltip above it. The squares come in
- * column by column. A whole school year draws smaller squares; it opens at today and scrolls back.
+ * going on, today ringed. Tap a day for its figures in a tooltip above it. A few weeks fill the width
+ * there is; a whole school year draws smaller squares, opens at today and scrolls back.
+ *
+ * Without [days] it stands there blank. When they arrive nothing moves: the colour comes into the
+ * squares, all of them together.
  */
 @Composable
-fun ActivityGrid(days: List<ApiActivityDay>) {
+fun ActivityGrid(days: List<ApiActivityDay>?) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val room = maxWidth
+    val known = days != null
+    // Already known as the page opens: coloured from the first frame.
+    val tint = remember { Animatable(if (known) 1f else 0f) }
+    val still = rememberReducedMotion()
+    LaunchedEffect(known) { if (known) if (still) tint.snapTo(1f) else tint.animateTo(1f, tween(420)) }
+    @Suppress("NAME_SHADOWING") val days = days ?: remember { blankDays() }
     val colors = PokyhTheme.colors
     val parsed = remember(days) { days.mapNotNull { d -> runCatching { LocalDate.parse(d.date) }.getOrNull()?.let { it to d } } }
-    if (parsed.isEmpty()) return
+    if (parsed.isEmpty()) return@BoxWithConstraints
     val lead = parsed.first().first.dayOfWeek.value - 1 // Monday = 0
     val cells: List<Pair<LocalDate, ApiActivityDay>?> = List(lead) { null } + parsed
     val weeks = cells.chunked(7)
     val dense = weeks.size > 20
-    val cell = if (dense) 13.dp else 20.dp
-    val gap = if (dense) 3.dp else 5.dp
-    val radius = if (dense) 4.dp else 6.dp
+    val names = 30.dp
+    val gap = if (dense) 3.dp else 4.dp
+    // Today's ring reaches a little past the last square.
+    val cell = if (dense) 13.dp else ((room - names - 10.dp - gap * (weeks.size - 1)) / weeks.size).coerceIn(10.dp, 24.dp)
+    val radius = if (dense) 4.dp else cell * 0.3f
     var selected by remember(days) { mutableStateOf<LocalDate?>(null) }
     LaunchedEffect(selected) {
         if (selected != null) {
@@ -303,7 +272,6 @@ fun ActivityGrid(days: List<ApiActivityDay>) {
     LaunchedEffect(weeks.size) { scroll.scrollTo(scroll.maxValue) }
     val levels = levelColors()
     val labelStyle = PokyhType.body.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
-    val stagger = minOf(28, 900 / maxOf(1, weeks.size))
     val ring = colors.textPrimary.copy(alpha = 0.35f)
     val canvas = colors.card
     val density = LocalDensity.current
@@ -315,12 +283,12 @@ fun ActivityGrid(days: List<ApiActivityDay>) {
         weeks.mapIndexedNotNull { col, week ->
             val first = week.firstNotNullOfOrNull { it?.first } ?: return@mapIndexedNotNull null
             if (first.monthValue == last) null else { last = first.monthValue; col to first.monthValue }
-        }
+        }.let { all -> if (all.size > 1 && all[1].first - all[0].first < 2) all.drop(1) else all } // No room for two names.
     }
 
-    Row(Modifier.horizontalScroll(scroll).padding(bottom = 4.dp)) {
-        // Mon, Wed, Fri beside the rows.
-        Box(Modifier.width(36.dp).padding(top = 24.dp)) {
+    Row(Modifier.padding(bottom = 4.dp)) {
+        // Mon, Wed, Fri beside the rows; they stay while the weeks scroll.
+        Box(Modifier.width(names).padding(top = 24.dp)) {
             listOf(0, 2, 4).forEach { row ->
                 Text(
                     I18n.s.common.weekdaysShort[row].removeSuffix("."),
@@ -330,8 +298,8 @@ fun ActivityGrid(days: List<ApiActivityDay>) {
                 )
             }
         }
-        Column {
-            Box(Modifier.width(pitch * weeks.size).height(16.dp)) {
+        Column(Modifier.horizontalScroll(scroll).padding(end = 3.dp, bottom = 3.dp)) {
+            Box(Modifier.width(pitch * weeks.size - gap).height(16.dp)) {
                 months.forEach { (col, month) ->
                     Text(
                         I18n.s.common.monthsShort[month - 1],
@@ -345,17 +313,8 @@ fun ActivityGrid(days: List<ApiActivityDay>) {
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                weeks.forEachIndexed { col, week ->
-                    var shown by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) {
-                        kotlinx.coroutines.delay((col * stagger).toLong())
-                        shown = true
-                    }
-                    val grow by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "cellIn")
-                    Column(
-                        Modifier.graphicsLayer { alpha = grow; scaleX = 0.6f + 0.4f * grow; scaleY = 0.6f + 0.4f * grow },
-                        verticalArrangement = Arrangement.spacedBy(gap),
-                    ) {
+                weeks.forEach { week ->
+                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                         week.forEach { entry ->
                             if (entry == null) {
                                 Spacer(Modifier.size(cell))
@@ -386,8 +345,11 @@ fun ActivityGrid(days: List<ApiActivityDay>) {
                                             }
                                         }
                                         .clip(shape)
-                                        .background(levels[levelOf(day)])
-                                        .clickable { selected = if (selected == date) null else date },
+                                        .drawBehind {
+                                            val level = levelOf(day)
+                                            drawRect(if (level == 0) levels[0] else lerp(levels[0], levels[level], tint.value))
+                                        }
+                                        .clickable(enabled = known) { selected = if (selected == date) null else date },
                                 ) {
                                     if (selected == date) {
                                         Popup(
@@ -400,8 +362,8 @@ fun ActivityGrid(days: List<ApiActivityDay>) {
                                                 style = PokyhType.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
                                                 color = if (colors.isDark) colors.textPrimary else colors.bg,
                                                 modifier = Modifier
-                                                    .shadow(6.dp, RoundedCornerShape(10.dp))
-                                                    .background(if (colors.isDark) Color(0xFF2E2E34) else colors.textPrimary, RoundedCornerShape(10.dp))
+                                                    .shadow(6.dp, PokyhShapes.xs)
+                                                    .background(if (colors.isDark) Color(0xFF2E2E34) else colors.textPrimary, PokyhShapes.xs)
                                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                             )
                                         }
@@ -442,9 +404,7 @@ fun StatsScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hiltVi
     val state by viewModel.activity.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.loadActivity() }
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
+    PokyhPage(
         topBar = {
             PokyhTopBar(title = I18n.s.profile.statsTitle, eyebrow = I18n.s.profile.statsOnlyYou, nav = TopBarNav.Back(onNavigateBack))
         },
@@ -626,26 +586,38 @@ private fun Figure(label: String, value: String, sub: String?, modifier: Modifie
     }
 }
 
+/** 0 → 1 as the bars of a page rise, once and all together. */
+@Composable
+private fun rememberGrown(): Animatable<Float, AnimationVector1D> {
+    val still = rememberReducedMotion()
+    val grown = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { grown.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
+    return grown
+}
+
 /** Vertical bars with a label under each; the largest is the full height and drawn solid. */
 @Composable
 private fun Columns(values: List<Int>, labels: List<String>, highlight: Int?) {
     val max = (values.maxOrNull() ?: 0).coerceAtLeast(1)
-    var grown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { grown = true }
+    val grown = rememberGrown()
     Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         values.forEachIndexed { i, v ->
-            val target = if (grown) (v.toFloat() / max).coerceAtLeast(if (v > 0) 0.05f else 0.02f) else 0.02f
-            val fraction by animateFloatAsState(target, tween(700, delayMillis = i * 18), label = "bar")
+            val fraction = (v.toFloat() / max).coerceAtLeast(if (v > 0) 0.05f else 0.02f)
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .fillMaxHeight(fraction)
-                            .background(
-                                if (i == highlight) Brand.accent else Brand.accent.copy(alpha = 0.38f),
-                                RoundedCornerShape(5.dp),
-                            ),
+                            .drawBehind {
+                                val high = size.height * grown.value
+                                drawRoundRect(
+                                    if (i == highlight) Brand.accent else Brand.accent.copy(alpha = 0.38f),
+                                    Offset(0f, size.height - high),
+                                    Size(size.width, high),
+                                    CornerRadius(5.dp.toPx()),
+                                )
+                            },
                     )
                 }
                 Spacer(Modifier.size(6.dp))
@@ -659,18 +631,20 @@ private fun Columns(values: List<Int>, labels: List<String>, highlight: Int?) {
 @Composable
 private fun Bars(rows: List<Triple<String, Int, String>>) {
     val max = (rows.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-    var grown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { grown = true }
+    val grown = rememberGrown()
     Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
-        rows.forEachIndexed { i, (label, value, text) ->
-            val fraction by animateFloatAsState(if (grown) value.toFloat() / max else 0f, tween(700, delayMillis = i * 60), label = "bar")
+        rows.forEach { (label, value, text) ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(label, style = PokyhType.subheadline, color = PokyhTheme.colors.textPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(text, style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary)
                 }
                 Box(Modifier.fillMaxWidth().height(10.dp).background(PokyhTheme.colors.textPrimary.copy(alpha = 0.08f), PokyhShapes.pill)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Brand.accent, PokyhShapes.pill))
+                    Box(
+                        Modifier.fillMaxHeight().fillMaxWidth(value.toFloat() / max).drawBehind {
+                            drawRoundRect(Brand.accent, size = Size(size.width * grown.value, size.height), cornerRadius = CornerRadius(size.height / 2))
+                        },
+                    )
                 }
             }
         }
@@ -705,8 +679,8 @@ fun ChangePasswordSheet(viewModel: ProfileViewModel, onDismiss: () -> Unit) {
         onDismissRequest = ::dismiss,
         modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.card,
-        shape = PokyhShapes.topXxl,
+        containerColor = PokyhTheme.colors.surface,
+        shape = PokyhShapes.sheet,
         dragHandle = { SheetHandle() },
     ) {
         Column(

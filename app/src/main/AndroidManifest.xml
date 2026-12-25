@@ -45,7 +45,9 @@
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
-            android:theme="@style/Theme.Pokyh.Splash">
+            android:theme="@style/Theme.Pokyh.Splash"
+            android:windowSoftInputMode="adjustResize">
+            <!-- adjustResize: the pages make room for the keyboard themselves; without it the system also pushes the whole window up for a moment. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

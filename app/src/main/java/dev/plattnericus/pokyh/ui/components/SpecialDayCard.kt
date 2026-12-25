@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -62,14 +63,15 @@ fun SpecialDayCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(if (compact) 14.dp else 28.dp)).clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clip(if (compact) PokyhShapes.xs else PokyhShapes.xxl).clickable(onClick = onClick) else Modifier)
             .let { if (!compact) it.height(340.dp) else it }
             .then(
                 if (plate) {
                     Modifier
-                        .clip(PokyhShapes.sm)
-                        .background(spec.color.copy(alpha = if (isDark) 0.20f else 0.12f), PokyhShapes.sm)
-                        .border(1.5.dp, spec.color.copy(alpha = if (isDark) 0.60f else 0.45f), PokyhShapes.sm)
+                        .clip(PokyhShapes.xs)
+                        // On the page's own colour, so the grid's lines stop at its edge.
+                        .background(spec.color.copy(alpha = if (isDark) 0.20f else 0.12f).compositeOver(PokyhTheme.colors.bg), PokyhShapes.xs)
+                        .border(1.5.dp, spec.color.copy(alpha = if (isDark) 0.60f else 0.45f), PokyhShapes.xs)
                 } else {
                     Modifier
                 },
@@ -102,18 +104,14 @@ fun SpecialDayCard(
                     )
                 }
             }
-            Text(
-                text = spec.title,
-                style = if (compact) PokyhType.caption else PokyhType.title2,
-                color = PokyhTheme.colors.textPrimary,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = spec.subtitle,
-                style = if (compact) PokyhType.caption2 else PokyhType.callout,
-                color = PokyhTheme.colors.textSecondary,
-                textAlign = TextAlign.Center,
-            )
+            if (compact) {
+                // A column of the grid is narrower than some words: smaller there, never broken inside one.
+                PokyhFittedText(spec.title, PokyhType.caption.copy(textAlign = TextAlign.Center), maxLines = 2, minScale = 0.7f)
+                PokyhFittedText(spec.subtitle, PokyhType.caption2.copy(textAlign = TextAlign.Center), color = PokyhTheme.colors.textSecondary, maxLines = 2, minScale = 0.7f)
+            } else {
+                Text(spec.title, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary, textAlign = TextAlign.Center)
+                Text(spec.subtitle, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary, textAlign = TextAlign.Center)
+            }
         }
     }
 }

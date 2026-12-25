@@ -59,7 +59,7 @@ object WidgetRules {
     }
 
     /** The dish to show large: the one with the photo. */
-    fun lead(day: MenuDaySnapshot): String = day.lead ?: day.dishes.first()
+    fun lead(day: MenuDaySnapshot): MenuDishSnapshot = day.dishes.firstOrNull { it.photo != null } ?: day.dishes.first()
 
     /**
      * The list as the server has it, with what was ticked off in the widget meanwhile: a tick

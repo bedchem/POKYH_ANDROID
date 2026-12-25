@@ -53,6 +53,17 @@ class ConsentsTest {
     }
 
     @Test
+    fun `the later answer counts, on whichever device it was given`() {
+        val yes = BackgroundAnswer(true, 2, at = 10)
+        val no = BackgroundAnswer(false, 2, at = 20)
+        assertEquals(no, Consents.latest(yes, no))
+        assertEquals(no, Consents.latest(no, yes))
+        assertEquals(yes, Consents.latest(yes, null))
+        assertEquals(yes, Consents.latest(null, yes))
+        assertEquals(null, Consents.latest(null, null))
+    }
+
+    @Test
     fun `what cannot work is not asked for`() {
         assertEquals(emptyList<ConsentPurpose>(), due(answered = true, canCheck = false))
         assertEquals(emptyList<ConsentPurpose>(), due(answered = true, problem = CheckState.Problem.NeedsCode))

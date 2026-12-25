@@ -1,23 +1,17 @@
 package dev.plattnericus.pokyh.core.widgets
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
-import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -28,9 +22,10 @@ import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.util.GradeScales
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
-import dev.plattnericus.pokyh.ui.theme.PokyhIcons
+import dev.plattnericus.pokyh.ui.theme.Brand
+import kotlinx.datetime.number
 
-/** The average as a ring that fills up, with the latest marks beside or below it. */
+/** The average as the app's tile for the grades, with the latest marks beside or below it. */
 class GradesWidget : PokyhWidget<GradesSnapshot>() {
     override suspend fun read(bridge: WidgetDataBridge) = bridge.readGrades()
     override fun ownerOf(data: GradesSnapshot) = data.owner
@@ -42,35 +37,32 @@ class GradesWidget : PokyhWidget<GradesSnapshot>() {
         val route = PokyhDestinations.GRADES
         if (data.generatedAtEpochMs == 0L) return NeverOpened(tone, route)
         if (!data.hasData) return Quiet(I18n.s.system.widgetNoGrades, tone, route, data.owner, Poses.calm)
-        Tile(tone, route, data.owner, padding = 0.dp) {
-            when (room()) {
-                Room.Strip -> Row(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val ring = minOf(size.height - 18.dp, 62.dp)
-                    AverageRing(data.average, ring, tone, named = false)
-                    Across(12.dp)
-                    MarkStrip(data.recent, tone, size.width - 24.dp - ring - 12.dp)
-                }
-                Room.Small -> Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) { AverageRing(data.average, minOf(size.width, size.height) - 28.dp, tone) }
-                Room.Wide -> Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    val ring = minOf(size.height - 28.dp, size.width * 0.38f, 136.dp)
-                    Across(14.dp)
-                    AverageRing(data.average, ring, tone)
-                    Across(12.dp)
-                    val list = size.width - ring - 34.dp
-                    Box(GlanceModifier.width(list).fillMaxHeight().padding(vertical = 8.dp)) { MarkList(data, tone, list) }
-                }
-                Room.Tall, Room.Large -> Column(GlanceModifier.fillMaxSize()) {
-                    val top = if (size.width < 230.dp) minOf(size.width - 48.dp, size.height * 0.5f) else 118.dp
-                    Row(GlanceModifier.fillMaxWidth().height(top + 28.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (size.width < 230.dp) {
-                            Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AverageRing(data.average, top, tone) }
-                        } else {
-                            AverageRing(data.average, top, tone)
-                            Across(18.dp)
-                            Trend(data, tone, size.width - 32.dp - top - 18.dp)
+        when (room()) {
+            Room.Strip -> Surface(tone, route, data.owner) { AverageStrip(data, tone, size) }
+            Room.Small -> Surface(tone, route, data.owner) { Average(data, tone, size) }
+            else -> Surface(Tones.card, route, data.owner) {
+                val width = size.width - EDGE * 2
+                val height = size.height - EDGE * 2
+                Box(GlanceModifier.fillMaxSize().padding(EDGE)) {
+                    if (room() == Room.Wide) {
+                        val left = (width * 0.46f).coerceIn(100.dp, 176.dp)
+                        Row(GlanceModifier.fillMaxSize()) {
+                            AverageCell(data, tone, DpSize(left, height))
+                            Marks(data, DpSize(width - left, height))
+                        }
+                    } else {
+                        val top = (height * 0.42f).coerceIn(112.dp, 150.dp)
+                        val beside = room() == Room.Large && GradeScales.current.certain && data.positive + data.negative > 0
+                        val left = if (beside) width * 0.5f else width
+                        Column(GlanceModifier.fillMaxSize()) {
+                            Row(GlanceModifier.fillMaxWidth().height(top)) {
+                                AverageCell(data, tone, DpSize(left, top))
+                                if (beside) Passed(data, DpSize(width - left, top))
+                            }
+                            Gap(BETWEEN)
+                            Marks(data, DpSize(width, height - top - BETWEEN))
                         }
                     }
-                    Box(GlanceModifier.fillMaxWidth().defaultWeight().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { MarkList(data, tone, size.width - 16.dp) }
                 }
             }
         }
@@ -81,89 +73,101 @@ class GradesWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = GradesWidget()
 }
 
-/** Green when it passes, red when it doesn't, neither while the school's scale is only a guess. */
-internal fun markHue(value: Double, unsure: Hue): Hue = if (!GradeScales.current.certain) unsure else if (GradeScales.current.passes(value)) Tones.good else Tones.alarm
-
-@Composable
-internal fun AverageRing(average: Double, size: Dp, tone: Tone, named: Boolean = true) {
-    val px = (size.value * LocalLook.current.density).toInt()
-    val line = px * if (named) 0.095f else 0.12f
-    val hue = markHue(average, tone.ink)
-    Box(GlanceModifier.size(size), contentAlignment = Alignment.Center) {
-        Image(ImageProvider(WidgetPaint.ring(px, line, 1f)), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(tone.ink.alpha(0.14f).provider))
-        Image(ImageProvider(WidgetPaint.ring(px, line, GradeScales.current.goodness(average).toFloat())), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(hue.provider))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val inside = size * if (named) 0.74f else 0.72f
-            SayFitting(Fmt.num(average), if (named) listOf(size.value * 0.27f, size.value * 0.23f, size.value * 0.19f) else listOf(17f, 15f, 13f, 11f), tone.ink, 800, inside)
-            if (named) Say(I18n.s.widget.average, (size.value * 0.1f).coerceIn(10.5f, 14f), tone.soft, 600, inside)
-        }
-    }
+/** The app's tones for a mark: sage when it passes, butter when only just not, blush below. */
+private fun toneOf(value: Double): Tone {
+    val scale = GradeScales.current
+    return if (!scale.certain) Tones.periwinkle else if (scale.passes(value)) Tones.sage else if (!scale.isCritical(value)) Tones.butter else Tones.blush
 }
 
+private val NUMBER = listOf(44f, 40f, 36f, 32f, 28f, 25f, 22f, 19f, 16f)
+
+/** The app's tile: what it is on top, the number large on the ground. */
 @Composable
-private fun MarkList(data: GradesSnapshot, tone: Tone, width: Dp) {
-    Panel(modifier = GlanceModifier.fillMaxSize()) {
-        LazyColumn(GlanceModifier.fillMaxSize()) {
-            items(data.recent, itemId = { it.id }) { mark ->
-                Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.5.dp).opens(PokyhDestinations.GRADES, data.owner), verticalAlignment = Alignment.CenterVertically) {
-                    Box(GlanceModifier.defaultWeight()) { Say(mark.subject, 13.5f, tone.ink, 700, width - 20.dp - 52.dp) }
-                    Mark(mark.value, tone)
+private fun Average(data: GradesSnapshot, tone: Tone, size: DpSize) =
+    AppTile(I18n.s.widget.grades, I18n.s.widget.average, tone, size) { room -> SayFitting(Fmt.num(data.average), NUMBER, tone.ink, 800, room.width, high = room.height) }
+
+@Composable
+private fun AverageCell(data: GradesSnapshot, tone: Tone, size: DpSize) =
+    Box(GlanceModifier.width(size.width).height(size.height).filled(tone.fill, INNER)) { Average(data, tone, size) }
+
+/** One row high: the number, then the latest marks as far as the width goes. */
+@Composable
+private fun AverageStrip(data: GradesSnapshot, tone: Tone, size: DpSize) {
+    val number = Fmt.num(data.average)
+    val high = size.height - 6.dp - highOf(12.5f)
+    val left = maxOf(widthOf(number, 28f, 800), widthOf(I18n.s.widget.average, 12.5f, 500)).coerceAtMost(size.width - 32.dp)
+    Strip(size, start = left + 16.dp) { rest ->
+        Column(GlanceModifier.width(left)) {
+            Say(I18n.s.widget.average, 12.5f, tone.soft, 500, left)
+            SayFitting(number, NUMBER.filter { it <= 28f }, tone.ink, 800, left, high = high)
+        }
+        Across(16.dp)
+        val count = (rest.value / 62).toInt().coerceIn(0, minOf(4, data.recent.size))
+        val named = size.height >= CHIP + highOf(11f) + 10.dp
+        data.recent.take(count).forEach { mark ->
+            Column(GlanceModifier.width(rest / count), horizontalAlignment = Alignment.CenterHorizontally) {
+                Chip(mark.value)
+                if (named) {
+                    Gap(2.dp)
+                    Say(mark.subject, 11f, tone.soft, 500, rest / count - 6.dp)
                 }
             }
         }
     }
 }
 
-/** A mark on a soft field in its own colour. */
+/** The latest marks under each other, as many as fit. */
 @Composable
-internal fun Mark(value: Double, tone: Tone, width: Dp = 44.dp, height: Dp = 25.dp) {
-    val hue = markHue(value, tone.ink)
-    Box(GlanceModifier.width(width).height(height).filled(hue.alpha(0.16f), 9.dp), contentAlignment = Alignment.Center) { Say(Fmt.num(value), 13.5f, hue, 800, width - 4.dp) }
-}
-
-@Composable
-private fun MarkStrip(marks: List<GradeItemSnapshot>, tone: Tone, width: Dp) {
-    val count = (width.value / 58).toInt().coerceIn(0, 5)
-    val each = if (count == 0) 0.dp else width / count
-    Row(GlanceModifier.width(width), verticalAlignment = Alignment.CenterVertically) {
-        marks.take(count).forEach { mark ->
-            Column(GlanceModifier.width(each), horizontalAlignment = Alignment.CenterHorizontally) {
-                Mark(mark.value, tone)
-                Gap(3.dp)
-                Say(mark.subject, 10.5f, tone.soft, 600, each - 6.dp)
+private fun Marks(data: GradesSnapshot, size: DpSize) {
+    val width = size.width - 18.dp
+    Box(GlanceModifier.width(size.width).height(size.height).padding(start = 12.dp, end = 6.dp)) {
+        Stack(data.recent, size.height, 34.dp, 46.dp) { mark, _ ->
+            Row(GlanceModifier.width(width), verticalAlignment = Alignment.CenterVertically) {
+                Box(GlanceModifier.width(width - CHIP_WIDE)) { SayFitting(mark.subject, listOf(14f, 13f, 12f), Tones.card.ink, 600, width - CHIP_WIDE - 8.dp) }
+                Chip(mark.value)
             }
         }
     }
 }
 
-/** The latest marks as bars, oldest first, and how many passed and failed. */
+private val CHIP = 27.dp
+private val CHIP_WIDE = 48.dp
+
+/** A mark in its tone, as under "Kürzlich hinzugefügt". */
 @Composable
-private fun Trend(data: GradesSnapshot, tone: Tone, width: Dp) {
-    val look = LocalLook.current
-    val scale = GradeScales.current
-    val bars = data.recent.reversed().map { mark ->
-        val hue = markHue(mark.value, tone.ink)
-        scale.goodness(mark.value).toFloat().coerceAtLeast(0.12f) to (if (look.dark) hue.night else hue.day)
-    }
-    Column(GlanceModifier.width(width)) {
-        val high = 58.dp
-        Image(ImageProvider(WidgetPaint.bars((width.value * look.density).toInt(), (high.value * look.density).toInt(), bars.map { (part, color) -> part to Color(color.value) })), null, GlanceModifier.width(width).height(high))
-        if (scale.certain) {
-            Gap(10.dp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Count(PokyhIcons.recapCheck, data.positive, Tones.good, tone)
-                Across(8.dp)
-                Count(PokyhIcons.sheetClose, data.negative, Tones.alarm, tone)
-            }
-        }
-    }
+private fun Chip(value: Double) {
+    val tone = toneOf(value)
+    Box(GlanceModifier.width(CHIP_WIDE).height(CHIP).filled(tone.fill, 10.dp), contentAlignment = Alignment.Center) { Say(Fmt.num(value), 13.5f, tone.ink, 700, CHIP_WIDE - 4.dp) }
 }
 
+/** How many passed and failed, as on the app's page. */
 @Composable
-private fun Count(icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int, hue: Hue, tone: Tone) {
-    Row(GlanceModifier.filled(Tones.veil, 12.dp).padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(icon, hue, 12.dp)
-        Across(5.dp)
-        Say(count.toString(), 13f, tone.ink, 800, 40.dp)
+private fun Passed(data: GradesSnapshot, size: DpSize) {
+    val pad = 16.dp
+    val width = size.width - pad * 2
+    val part = data.positive / (data.positive + data.negative).toFloat()
+    val names = I18n.s.grades
+    Column(GlanceModifier.width(size.width).height(size.height).padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
+        Row(GlanceModifier.width(width), verticalAlignment = Alignment.Bottom) {
+            Say("${data.positive}", 30f, Tones.good, 800, width * 0.44f)
+            Across(5.dp)
+            Say("/", 20f, Tones.card.soft, 500, 14.dp)
+            Across(5.dp)
+            Say("${data.negative}", 25f, Tones.bad, 800, width * 0.34f)
+        }
+        Gap(6.dp)
+        Row {
+            val bar = width - 3.dp
+            if (part > 0f) Box(GlanceModifier.width(bar * part).height(7.dp).filled(same(Brand.success), 4.dp)) {}
+            if (part > 0f && part < 1f) Across(3.dp)
+            if (part < 1f) Box(GlanceModifier.width(bar * (1f - part)).height(7.dp).filled(same(Brand.danger), 4.dp)) {}
+        }
+        Gap(5.dp)
+        val half = width / 2 - 3.dp
+        Row(GlanceModifier.width(width)) {
+            SayFitting(names.above6, listOf(12.5f, 11.5f, 10.5f), Tones.card.soft, 500, half)
+            Spacer(GlanceModifier.defaultWeight())
+            SayFitting(names.below6, listOf(12.5f, 11.5f, 10.5f), Tones.card.soft, 500, half)
+        }
     }
 }

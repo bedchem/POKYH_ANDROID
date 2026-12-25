@@ -3,7 +3,6 @@ package dev.plattnericus.pokyh.ui.clean
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.plattnericus.pokyh.core.util.Ease
-import dev.plattnericus.pokyh.ui.pixel.Mascot
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Arms
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Eyes
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Pose

@@ -25,9 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,15 +116,14 @@ fun NotificationBell(onNavigate: (String) -> Unit, viewModel: BellViewModel = hi
                 open = true
                 store.refresh()
             },
-            // The web's `.iconBtn`, and `.iconBtnOn` while its panel is open.
-            containerColor = if (open) PokyhTheme.colors.accentTint else PokyhTheme.colors.card,
+            containerColor = if (open) PokyhTheme.colors.accentTint else null,
             tint = if (open) PokyhTheme.colors.accentText else PokyhTheme.colors.textPrimary,
-            size = dev.plattnericus.pokyh.ui.components.TopBarControlSize,
-            iconSize = 20.dp,
+            size = dev.plattnericus.pokyh.ui.components.HeaderControlSize,
+            iconSize = 22.dp,
             modifier = Modifier.rotate(ring.value),
         )
         if (state.newCount > 0) {
-            UnreadBadge(count = state.newCount, modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
+            UnreadBadge(count = state.newCount, modifier = Modifier.align(Alignment.TopEnd).offset(x = (-1).dp, y = 1.dp))
         }
 
         // Drops down from the bell as on the web: as wide as a phone allows.

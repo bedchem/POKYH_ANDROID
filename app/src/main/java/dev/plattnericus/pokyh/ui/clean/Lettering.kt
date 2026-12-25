@@ -76,20 +76,6 @@ private val WORDS = tone(0x2D1C6A)
 /** What the mascot says, and the top of its bubble. */
 internal class Bubble(val nodes: List<Node>, val top: Float)
 
-/** A bubble beside the mascot's head, its tail curving down out of the left corner to (x, y). */
-internal fun bubbleBeside(text: String, x: Float, y: Float, room: Float, letters: Lettering): Bubble {
-    val lines = letters.lines(text, max(12f, room - 6), SIZE)
-    return bubble(lines, widthOf(lines, letters), x + 2, y - 9.6f - heightOf(lines), null, letters)
-}
-
-/** The same bubble over the head, centred over [cx], its tail under the middle; the tip at the height [y]. */
-internal fun bubbleOver(text: String, cx: Float, y: Float, room: Float, letters: Lettering): Bubble {
-    val lines = letters.lines(text, max(12f, room - 6), SIZE)
-    val w = widthOf(lines, letters)
-    val left = cx - w / 2
-    return bubble(lines, w, left, y - 3.8f - heightOf(lines), cx - 1.6f - left, letters)
-}
-
 private fun widthOf(lines: List<String>, letters: Lettering) = max(13f, lines.maxOf { letters.width(it) } * SIZE + 7.6f)
 private fun heightOf(lines: List<String>) = lines.size * PITCH + 4.2f
 
@@ -121,5 +107,3 @@ private fun bubble(lines: List<String>, w: Float, left: Float, top: Float, tail:
     return Bubble(nodes, top)
 }
 
-/** Where a bubble pops up from: the foot of its tail. */
-internal fun popFrom(x: Float, y: Float) = Cl.pop(x, y)

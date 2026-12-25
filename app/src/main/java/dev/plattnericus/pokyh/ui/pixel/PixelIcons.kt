@@ -7,7 +7,7 @@ package dev.plattnericus.pokyh.ui.pixel
  * password, two-factor sign-in and devices; [PixelIconName.Qr] is the app's own, for signing in
  * on a computer with the phone.
  */
-enum class PixelIconName { Mail, Key, ShieldOn, ShieldOff, Fingerprint, Devices, Qr }
+enum class PixelIconName { Mail, Key, ShieldOn, ShieldOff, Fingerprint, Devices, Qr, Timetable, Grades, Meal }
 
 const val PIXEL_ICON_SIZE = 16
 
@@ -107,6 +107,25 @@ private val QR = grid(
 // qr: a code on a white card, its three corner squares (signing in on a computer with the phone).
 private fun qr(): Sprite = Sprite().mass(rounded(1, 1, 14, 14, 1), "pp", deep = true).fill(QR, "ik2")
 
+// timetable: a week's page, a lesson of each colour on it.
+private fun timetable(): Sprite {
+    val s = Sprite().mass(rounded(1, 2, 14, 12, 1), "pp", deep = true).fill(rect(2, 3, 12, 3), "ac3")
+    s.fill(rect(3, 7, 3, 2), "ac3").fill(rect(7, 7, 3, 2), "gd3").fill(rect(11, 7, 2, 2), "gn3")
+    return s.fill(rect(3, 10, 3, 2), "rd3").fill(rect(7, 10, 3, 2), "ac3").fill(rect(11, 10, 2, 2), "gd3")
+}
+
+// grades: a sheet with three bars that rise.
+private fun grades(): Sprite = Sprite().mass(rounded(2, 1, 12, 14, 1), "pp", deep = true)
+    .fill(rect(4, 9, 2, 4), "gd3").fill(rect(7, 6, 2, 7), "ac3").fill(rect(10, 3, 2, 10), "gn3")
+
+// meal: a hamburger.
+private fun meal(): Sprite {
+    val s = Sprite().mass(rounded(2, 11, 12, 3, 1), "or", deep = true)
+    s.mass(rect(2, 9, 12, 2), "wd", outline = false).fill(rect(2, 8, 12, 1), "gn3")
+    s.mass(rounded(2, 2, 12, 6, 3), "or", deep = true)
+    return s.set(5, 4, "pp3").set(8, 3, "pp3").set(10, 5, "pp3")
+}
+
 private val built = HashMap<PixelIconName, PixelScene>()
 
 /** The icon as a 16 × 16 drawing, built once. */
@@ -119,6 +138,9 @@ fun iconScene(name: PixelIconName): PixelScene = built.getOrPut(name) {
         PixelIconName.Fingerprint -> fingerprint()
         PixelIconName.Devices -> devices()
         PixelIconName.Qr -> qr()
+        PixelIconName.Timetable -> timetable()
+        PixelIconName.Grades -> grades()
+        PixelIconName.Meal -> meal()
     }
     PixelScene(PIXEL_ICON_SIZE, PIXEL_ICON_SIZE, listOf(PixelLayer(sprite)))
 }

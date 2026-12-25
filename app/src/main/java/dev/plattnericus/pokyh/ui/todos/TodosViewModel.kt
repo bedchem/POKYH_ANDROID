@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.todos
 
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -67,22 +68,24 @@ class TodosViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            appState.session.collectLatest { s ->
+            combine(appState.session, appState.isOffline) { s, offline -> s to offline }.distinctUntilChanged { a, b ->
+                a.first?.username == b.first?.username && a.first?.apiToken == b.first?.apiToken && (a.second == b.second || b.first?.apiToken != null)
+            }.collectLatest { (s, _) ->
                 streamJob?.cancel()
                 val token = s?.apiToken
                 if (token == null) {
-                    // Offline session: show what this device stored last time, if anything.
-                    val stored = if (s != null && appState.isOffline.value) {
+                    // The stored copy of the account: show what this device kept last time, if anything.
+                    val stored = if (s != null && appState.onStoredCopy) {
                         offlineStore.peek(cacheKey(s.username), ListSerializer(ApiTodo.serializer()))
                     } else {
                         null
                     }
                     _ui.update {
                         UiState(
-                            loading = false,
+                            loading = stored == null && appState.catchingUp.value,
                             todos = stored?.value.orEmpty().arranged(),
                             offlineCopy = stored != null,
-                            offline = s != null && appState.isOffline.value,
+                            offline = s != null && appState.onStoredCopy,
                             pending = it.pending,
                         )
                     }
@@ -208,7 +211,7 @@ class TodosViewModel @Inject constructor(
         val token = s.apiToken
         if (token == null) {
             // No server to send it to (offline session): queue it, it goes out on reconnect.
-            if (!appState.isOffline.value) return
+            if (!appState.onStoredCopy) return
             outbox.enqueue(OutboxItem.Kind.Todo, s.username, title, details, dueAt)
             onDone()
             return

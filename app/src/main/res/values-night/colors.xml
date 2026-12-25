@@ -2,4 +2,6 @@
 <resources>
     <!-- Mirrors DarkPokyhColors.bg (ui/theme/Palette.kt) — neutral dark, not blue-black. -->
     <color name="window_background">#111114</color>
+    <color name="pokyh_splash">#24244C</color>
+    <color name="pokyh_splash_ink">#BAB8F4</color>
 </resources>

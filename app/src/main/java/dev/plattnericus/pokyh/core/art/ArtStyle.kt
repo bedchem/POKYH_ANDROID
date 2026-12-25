@@ -20,6 +20,17 @@ enum class ArtStyle(val key: String) {
     }
 }
 
+/** The look everybody gets for a while, switched by the admins (`GET /site`); an account can do without it. */
+@Serializable
+enum class Season(val key: String) {
+    @SerialName("none") None("none"),
+    @SerialName("christmas") Christmas("christmas");
+
+    companion object {
+        fun of(key: String?): Season? = entries.find { it.key == key }
+    }
+}
+
 /** What a phone shows that has not heard of POKYH's default yet: the one it has now, so nothing changes under the reader. */
 private val UNTIL_KNOWN = ArtStyle.Clean
 
@@ -41,10 +52,21 @@ data class ArtMemory(
     val own: Map<String, ArtStyle> = emptyMap(),
     /** The accounts whose choice their account has not heard of yet. */
     val unsent: Set<String> = emptySet(),
+    /** The season's look, as last heard. */
+    val season: Season = Season.None,
+    /** The accounts that do without it. */
+    val plain: Set<String> = emptySet(),
 ) {
     fun ownOf(account: String?): ArtStyle? = account?.let { own[key(it)] }
 
     fun shown(account: String?): ArtStyle = artShown(ownOf(account), site)
+
+    /** Whether [account] wants the season's look: whoever never said no does. */
+    fun festive(account: String?): Boolean = account == null || key(account) !in plain
+
+    fun seasonFor(account: String?): Season = if (festive(account)) season else Season.None
+
+    fun festive(account: String, on: Boolean) = copy(plain = if (on) plain - key(account) else plain + key(account))
 
     fun waiting(account: String): Boolean = key(account) in unsent
 
@@ -60,10 +82,13 @@ data class ArtMemory(
         else -> copy(own = own + (key(account) to style))
     }
 
-    fun forgotten(account: String) = copy(own = own - key(account), unsent = unsent - key(account))
+    fun forgotten(account: String) = copy(own = own - key(account), unsent = unsent - key(account), plain = plain - key(account))
 
     private fun key(account: String) = account.trim().lowercase()
 }
+
+/** The season's look, where it is shown. */
+val LocalSeason = staticCompositionLocalOf { Season.None }
 
 /** The style to draw in here: the one chosen, or the one a part of the screen is held to (the settings' previews). */
 val LocalArtStyle = staticCompositionLocalOf { UNTIL_KNOWN }

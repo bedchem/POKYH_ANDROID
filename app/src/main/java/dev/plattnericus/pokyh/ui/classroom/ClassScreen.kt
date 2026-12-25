@@ -2,31 +2,20 @@
 
 package dev.plattnericus.pokyh.ui.classroom
 
+import dev.plattnericus.pokyh.ui.theme.PokyhPage
+import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PixelState
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
 import dev.plattnericus.pokyh.ui.classreg.ClassregEntryList
-import dev.plattnericus.pokyh.ui.classreg.WebSection
-import dev.plattnericus.pokyh.ui.classreg.WebPageHeader
 import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
-import dev.plattnericus.pokyh.ui.theme.SmoothCornerShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn as animateFadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +24,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,17 +31,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -62,41 +46,24 @@ import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.util.toLocalDate
 import kotlinx.datetime.isoDayNumber
 import dev.plattnericus.pokyh.data.model.AbsenceEntry
-import dev.plattnericus.pokyh.data.model.ApiClassMember
 import dev.plattnericus.pokyh.data.model.ClassService
-import dev.plattnericus.pokyh.data.model.ClassregEvent
 import dev.plattnericus.pokyh.data.model.HomeworkItem
 import dev.plattnericus.pokyh.data.model.TimetableEntry
-import dev.plattnericus.pokyh.ui.components.BackendUnavailableView
-import dev.plattnericus.pokyh.ui.components.ErrorStateView
-import dev.plattnericus.pokyh.ui.components.InitialAvatar
-import dev.plattnericus.pokyh.ui.components.PokyhCard
-import dev.plattnericus.pokyh.ui.components.PokyhLabel
-import dev.plattnericus.pokyh.ui.components.PokyhRowSeparator
-import dev.plattnericus.pokyh.ui.components.PokyhSectionHeader
-import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
-import dev.plattnericus.pokyh.ui.components.TagChip
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
-import dev.plattnericus.pokyh.ui.theme.accentSurface
-import dev.plattnericus.pokyh.ui.theme.appBackground
 import dev.plattnericus.pokyh.ui.theme.fadeIn
-import dev.plattnericus.pokyh.ui.theme.nestedSurface
-import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import dev.plattnericus.pokyh.core.i18n.strings
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
 private val Weekdays: List<String> get() = dev.plattnericus.pokyh.core.i18n.I18n.s.common.weekdaysShort
-private val MonthsShort: List<String> get() = dev.plattnericus.pokyh.core.i18n.I18n.s.common.monthsShort
 
 /**
  * Klasse — the web frontend's class page, rebuilt for the phone.
@@ -118,11 +85,16 @@ fun ClassScreen(
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     val klasseName = viewModel.klasseName
     val t = strings().tasks
+    val scroll = rememberScrollState()
 
-    Scaffold(
-        modifier = Modifier.appBackground(),
-        containerColor = PokyhTheme.colors.bg,
-        topBar = { PokyhTopBar(title = null, nav = TopBarNav.Back(onNavigateBack)) },
+    PokyhPage(
+        topBar = {
+            PokyhTopBar(
+                title = if (klasseName.isNotEmpty()) t.klasseNamed(klasseName) else t.myClass,
+                eyebrow = strings().common.schoolYear(viewModel.schoolYear),
+                nav = TopBarNav.Back(onNavigateBack),
+            )
+        },
     ) { innerPadding ->
         // The web's class page (app/[lang]/(app)/class/page.tsx), one column on phones: the
         // register's last three months, the class duties, the open absences, then this and next
@@ -131,20 +103,15 @@ fun ClassScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = PokyhSpacing.screenH)
-                .padding(bottom = 80.dp),
+                .padding(top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
         ) {
-            WebPageHeader(
-                title = if (klasseName.isNotEmpty()) t.klasseNamed(klasseName) else t.myClass,
-                subtitle = strings().common.schoolYear(viewModel.schoolYear),
-                modifier = Modifier.fadeIn(),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(48.dp)) {
-                if (!viewModel.isRegister) WebSection(
+            Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section)) {
+                if (!viewModel.isRegister) PokyhSection(
                     title = "${t.classreg} · ${t.last3Months.replaceFirstChar { it.lowercase() }}",
                     modifier = Modifier.fadeIn(),
-                    action = { SectionLink(onClick = { onNavigate(PokyhDestinations.CLASSREG_EVENTS) }) },
+                    onOpen = { onNavigate(PokyhDestinations.CLASSREG_EVENTS) },
                 ) {
                     ListBody(
                         items = overview.recentEvents,
@@ -154,7 +121,7 @@ fun ClassScreen(
                     ) { ClassregEntryList(overview.recentEvents) }
                 }
 
-                if (!viewModel.isRegister) WebSection(title = t.services, modifier = Modifier.fadeIn(40)) {
+                if (!viewModel.isRegister) PokyhSection(title = t.services, modifier = Modifier.fadeIn(40)) {
                     ListBody(
                         items = overview.classServices,
                         loading = overview.loading,
@@ -165,10 +132,10 @@ fun ClassScreen(
                     }
                 }
 
-                WebSection(
+                PokyhSection(
                     title = t.openAbsences,
                     modifier = Modifier.fadeIn(80),
-                    action = { SectionLink(onClick = { onNavigate(PokyhDestinations.ABSENCES) }) },
+                    onOpen = { onNavigate(PokyhDestinations.ABSENCES) },
                 ) {
                     val shown = overview.openAbsences.take(4)
                     ListBody(
@@ -183,23 +150,21 @@ fun ClassScreen(
 
                 val monday = remember { dev.plattnericus.pokyh.core.util.schoolWeekMonday() }
                 val nextMonday = monday.plus(7, kotlinx.datetime.DateTimeUnit.DAY)
-                WebSection(
+                PokyhSection(
                     title = t.exams,
                     modifier = Modifier.fadeIn(120),
-                    titleIcon = { Icon(PokyhIcons.classExams, contentDescription = null, tint = PokyhDecorative.butter(PokyhTheme.colors.isDark).ink, modifier = Modifier.size(22.dp)) },
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
                         WeekBlock(strings().timetable.thisWeek, weekRange(monday), overview.loading, overview.thisWeekUnknown, overview.examsThisWeek, t.noExamsThisWeek) { _, e -> ExamRow(e) }
                         WeekBlock(strings().timetable.nextWeek, weekRange(nextMonday), overview.loading, overview.nextWeekUnknown, overview.examsNextWeek, t.noExamsNextWeek) { _, e -> ExamRow(e) }
                     }
                 }
 
-                WebSection(
+                PokyhSection(
                     title = t.homework,
                     modifier = Modifier.fadeIn(160),
-                    titleIcon = { Icon(PokyhIcons.classHomework, contentDescription = null, tint = PokyhDecorative.sage(PokyhTheme.colors.isDark).ink, modifier = Modifier.size(22.dp)) },
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
                         WeekBlock(strings().timetable.thisWeek, weekRange(monday), overview.loading, overview.homeworkUnknown, overview.homeworkThisWeek, t.noHomeworkThisWeek) { _, h -> HomeworkRow(h) }
                         WeekBlock(strings().timetable.nextWeek, weekRange(nextMonday), overview.loading, overview.homeworkUnknown, overview.homeworkNextWeek, t.noHomeworkNextWeek) { _, h -> HomeworkRow(h) }
                     }
@@ -219,37 +184,24 @@ private fun weekRange(monday: kotlinx.datetime.LocalDate): String {
 // ── The web's pieces ────────────────────────────────────────────────────────
 
 /** The web's `SectionLink`: "Alle" and a caret, 14sp semibold in ink-2. */
-@Composable
-private fun SectionLink(onClick: () -> Unit) {
-    Row(
-        Modifier.clip(PokyhShapes.pill).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(strings().tasks.all, style = PokyhType.callout.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.textSecondary)
-        Icon(PokyhIcons.chevronRight, contentDescription = null, tint = PokyhTheme.colors.textSecondary, modifier = Modifier.size(14.dp))
-    }
-}
-
 /** The web's `ListBody`: a skeleton while loading, a pixel state when empty, else the list. */
 @Composable
 private fun <T> ListBody(items: List<T>, loading: Boolean, empty: String, failed: Boolean, content: @Composable () -> Unit) {
     when {
         items.isEmpty() && loading -> LoadingLines()
-        items.isEmpty() -> Box(Modifier.fillMaxWidth().clip(SmoothCornerShape(24.dp)).background(PokyhTheme.colors.card)) {
+        items.isEmpty() -> Box(Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(PokyhTheme.colors.card)) {
             PixelState(title = empty, sprite = if (failed) PixelSprite.Unplugged else PixelSprite.Empty, compact = true)
         }
         else -> content()
     }
 }
 
-/** Rows on one surface (the web's `ul.squircle rounded-[24px] bg-surface p-2`), thin rules between them. */
+/** Rows on one surface (the web's `ul.squircle rounded-[24px] bg-surface p-2`). */
 @Composable
 private fun <T> WebList(items: List<T>, footer: String? = null, row: @Composable (Int, T) -> Unit) {
     val colors = PokyhTheme.colors
-    Column(Modifier.fillMaxWidth().clip(SmoothCornerShape(24.dp)).background(colors.card).padding(8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(colors.card).padding(8.dp)) {
         items.forEachIndexed { i, item ->
-            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.line))
             Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) { row(i, item) }
         }
         if (footer != null) {
@@ -273,7 +225,7 @@ private fun <T> WeekBlock(label: String, dates: String, loading: Boolean, failed
         when {
             loading && items.isEmpty() -> LoadingLines()
             items.isEmpty() -> Row(
-                Modifier.fillMaxWidth().clip(SmoothCornerShape(20.dp)).background(colors.card).padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().clip(PokyhShapes.lg).background(colors.card).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -289,7 +241,7 @@ private fun <T> WeekBlock(label: String, dates: String, loading: Boolean, failed
 @Composable
 private fun LoadingLines() {
     Column(
-        Modifier.fillMaxWidth().clip(SmoothCornerShape(24.dp)).background(PokyhTheme.colors.card).padding(20.dp),
+        Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(PokyhTheme.colors.card).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
     ) {
         dev.plattnericus.pokyh.ui.components.SkeletonBlock(height = 16.dp, width = 180.dp)
@@ -301,7 +253,7 @@ private fun LoadingLines() {
 @Composable
 private fun DayTile(date: kotlinx.datetime.LocalDate, tone: DecorativeTone) {
     Column(
-        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(tone.fill),
+        Modifier.size(48.dp).clip(PokyhShapes.md).background(tone.fill),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -389,7 +341,7 @@ private fun HomeworkRow(homework: HomeworkItem) {
     val sage = PokyhDecorative.sage(colors.isDark)
     val due = homework.dueDate.toLocalDate()
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(sage.fill), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(PokyhShapes.md).background(sage.fill), contentAlignment = Alignment.Center) {
             Icon(PokyhIcons.classHomework, contentDescription = null, tint = sage.ink, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {

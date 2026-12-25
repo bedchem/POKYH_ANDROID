@@ -78,13 +78,13 @@ class NoticeTexts(private val t: NotifyStrings, private val lang: Lang) {
 
     /** "Heute", "Morgen", within the week the day's name, further away with its date. */
     private fun day(date: Int, today: LocalDate): String {
-        val day = runCatching { LocalDate.of(date / 10_000, date / 100 % 100, date % 100) }.getOrNull() ?: return Fmt.dateShort(date)
+        val day = runCatching { LocalDate.of(date / 10_000, date / 100 % 100, date % 100) }.getOrNull() ?: return Fmt.dateShort(date, lang)
         val name = day.dayOfWeek.getDisplayName(TextStyle.FULL, lang.locale).replaceFirstChar { it.titlecase(lang.locale) }
         return when (day.toEpochDay() - today.toEpochDay()) {
             0L -> t.today
             1L -> t.tomorrowDay
             in 2L..6L -> name
-            else -> "$name, ${Fmt.dateShort(date)}"
+            else -> "$name, ${Fmt.dateShort(date, lang)}"
         }
     }
 }

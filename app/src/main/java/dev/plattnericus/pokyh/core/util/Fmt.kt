@@ -1,6 +1,8 @@
 package dev.plattnericus.pokyh.core.util
 
 import dev.plattnericus.pokyh.core.i18n.I18n
+import dev.plattnericus.pokyh.core.i18n.Lang
+import dev.plattnericus.pokyh.core.i18n.stringsFor
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -27,11 +29,11 @@ object Fmt {
     fun fixed(value: Double, digits: Int = 2): String =
         String.format(Locale.ROOT, "%.${digits}f", value).replace('.', I18n.s.common.decimal)
 
-    /** yyyyMMdd-Int -> "dd.MM.yy" ("dd/MM/yy" auf Italienisch und Englisch). */
-    fun dateShort(date: Int): String {
+    /** yyyyMMdd-Int -> "dd.MM.yy" ("dd/MM/yy" auf Italienisch und Englisch), in [lang]. */
+    fun dateShort(date: Int, lang: Lang = I18n.lang.value): String {
         val s = date.toString()
         if (s.length != 8) return s
-        val sep = I18n.s.common.dateSep
+        val sep = stringsFor(lang).common.dateSep
         return "${s.substring(6, 8)}$sep${s.substring(4, 6)}$sep${s.substring(2, 4)}"
     }
 

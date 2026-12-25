@@ -83,7 +83,6 @@ import dev.plattnericus.pokyh.ui.pixel.PixelArt
 import dev.plattnericus.pokyh.ui.pixel.PixelIconName
 import dev.plattnericus.pokyh.ui.pixel.PixelScene
 import dev.plattnericus.pokyh.ui.pixel.mascotLayers
-import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
@@ -107,6 +106,9 @@ private val SHEET = 480.dp
  * when that is open, so there is never an empty half of a screen; [full] pulls it up to the bar (a
  * search that needs the room). [away]: it is gone, the mascot has the stage to itself.
  *
+ * [picture]: the app begins with this screen, so the mascot is there with reduced motion, too. Everywhere
+ * else it isn't then, and the sheet has all the room.
+ *
  * [footer] stays at the bottom of the sheet, over the keyboard, whatever else is scrolled.
  */
 @Composable
@@ -114,13 +116,16 @@ internal fun StageScaffold(
     stage: Stage,
     full: Boolean,
     away: Boolean,
+    picture: Boolean = false,
     bar: @Composable () -> Unit = {},
     behind: @Composable BoxScope.() -> Unit = {},
     footer: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    val fullness = remember { Animatable(if (full) 1f else 0f) }
-    LaunchedEffect(full) { fullness.animateTo(if (full) 1f else 0f, spring(dampingRatio = 1f, stiffness = 340f)) }
+    val bare = stage.still && !picture
+    val whole = full || bare
+    val fullness = remember { Animatable(if (whole) 1f else 0f) }
+    LaunchedEffect(whole) { fullness.animateTo(if (whole) 1f else 0f, spring(dampingRatio = 1f, stiffness = 340f)) }
     // While the app starts there is only the logo: the sheet comes with its first leap.
     val down = away || stage.starting
     val gone = remember { Animatable(if (down) 1f else 0f) }
@@ -137,7 +142,8 @@ internal fun StageScaffold(
     val nav = WindowInsets.navigationBars
     val status = WindowInsets.statusBars
 
-    StageRoom(stage) {
+    // The logo of the start stays until the sheet is there.
+    StageRoom(stage, figure = !bare || stage.starting) {
         behind()
         Layout(
             contents = listOf(
@@ -149,7 +155,7 @@ internal fun StageScaffold(
         ) { (surfaces, bodies, feet), constraints ->
             val w = constraints.maxWidth
             val h = constraints.maxHeight
-            val beside = w > h && h < 520.dp.roundToPx() || w >= 840.dp.roundToPx()
+            val beside = !bare && (w > h && h < 520.dp.roundToPx() || w >= 840.dp.roundToPx())
             val top = status.getTop(this)
             val low = max(ime.getBottom(this), nav.getBottom(this))
             val sheet = if (beside) max(SHEET.roundToPx(), (w * 0.44f).roundToInt()).coerceAtMost((w * 0.62f).roundToInt()) else w
@@ -188,11 +194,10 @@ internal fun StageScaffold(
 }
 
 
-/** The empty stage with the mascot on it, and whatever [content] puts between the two. */
+/** The empty stage with the mascot on it (without: not [figure]), and whatever [content] puts between the two. */
 @Composable
-internal fun StageRoom(stage: Stage, modifier: Modifier = Modifier, ground: Boolean = true, content: @Composable BoxScope.() -> Unit) {
-    val still = rememberReducedMotion()
-    if (!still) LaunchedEffect(stage) { while (true) withFrameNanos { stage.frame = it } }
+internal fun StageRoom(stage: Stage, modifier: Modifier = Modifier, ground: Boolean = true, figure: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+    if (!stage.still) LaunchedEffect(stage) { while (true) withFrameNanos(stage::tick) }
     val color = stageColor()
     val dark = PokyhTheme.colors.isDark
     Box(
@@ -206,16 +211,19 @@ internal fun StageRoom(stage: Stage, modifier: Modifier = Modifier, ground: Bool
             },
     ) {
         if (ground) Snowfall()
-        if (ground) Spotlight(stage, dark, still)
+        if (ground && figure) Spotlight(stage, dark)
         content()
         StartName(stage)
-        Figure(stage, dark, still)
-        Bubble(stage, still)
-        Touch(stage, still)
+        if (figure) Figure(stage, dark)
+        if (!stage.still) {
+            Bubble(stage)
+            Touch(stage)
+        }
     }
 }
 
-private fun Stage.now(still: Boolean) = if (still) seconds() + 60f else seconds(frame)
+/** The moment to draw; with reduced motion one at which everything has long arrived. */
+internal fun Stage.now() = if (still) seconds() + 60f else seconds()
 
 /** The app's name under the logo while it starts: the system's own picture of it, gone as the mascot leaves. */
 @Composable
@@ -232,14 +240,14 @@ private fun BoxScope.StartName(stage: Stage) {
 
 /** Soft light behind it where it stands free. */
 @Composable
-private fun Spotlight(stage: Stage, dark: Boolean, still: Boolean) {
+private fun Spotlight(stage: Stage, dark: Boolean) {
     // Deeper than the stage in light, so the white sheet in front of it stays an edge of its own.
     val light = if (dark) Color.White.copy(alpha = 0.045f) else Brand.accent.copy(alpha = 0.13f)
     val lit = stage.seat !is Seat.Field && stage.seat != Seat.Logo
     val seen = remember { Animatable(if (lit) 1f else 0f) }
     LaunchedEffect(lit) { seen.animateTo(if (lit) 1f else 0f, tween(300)) }
     Canvas(Modifier.fillMaxSize()) {
-        val p = stage.where(stage.now(still)) ?: return@Canvas
+        val p = stage.where(stage.now()) ?: return@Canvas
         if (seen.value <= 0.01f || p.unit < 2f * density) return@Canvas
         // It keeps its place when the mascot ducks.
         val y = (if (p.ground || p.standing) p.groundY else p.y) - Stage.LIGHT_MIDDLE * p.unit
@@ -250,9 +258,9 @@ private fun Spotlight(stage: Stage, dark: Boolean, still: Boolean) {
 // ── The mascot ───────────────────────────────────────────────────────────────
 
 @Composable
-internal fun Figure(stage: Stage, dark: Boolean, still: Boolean) {
+internal fun Figure(stage: Stage, dark: Boolean) {
     if (LocalArtStyle.current == ArtStyle.Pixel) {
-        PixelFigure(stage, still)
+        PixelFigure(stage)
         return
     }
     val painter = remember(dark) { CleanPainter(dark, pictures = true) }
@@ -260,9 +268,7 @@ internal fun Figure(stage: Stage, dark: Boolean, still: Boolean) {
     // The system's own picture of it has no hat: it is put on as it wakes.
     val hat = animateFloatAsState(if (LocalSeason.current == Season.Christmas && !stage.starting) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "hat")
     Canvas(Modifier.fillMaxSize()) {
-        // Without a running clock a new mood is what draws it anew.
-        if (still) stage.moodKey
-        val t = stage.now(still)
+        val t = stage.now()
         val p = stage.where(t) ?: return@Canvas
         val out = stage.leaving(t)
         if (out >= 1f) return@Canvas
@@ -276,7 +282,7 @@ internal fun Figure(stage: Stage, dark: Boolean, still: Boolean) {
             val size = 1 - Leave.at(out)
             canvas.scale(size, size, 0f, -14 * p.unit)
             // Behind a field it only shows above it; at the bottom of the screen the sheet's edge is enough.
-            stage.film.draw(canvas, painter, t, p.unit, stage.quality, stance, shadow = p.ground, still = still, hat = hat.value)
+            stage.film.draw(canvas, painter, t, p.unit, stage.quality, stance, shadow = p.ground, still = stage.still, hat = hat.value)
             canvas.restoreToCount(save)
         }
     }
@@ -284,7 +290,7 @@ internal fun Figure(stage: Stage, dark: Boolean, still: Boolean) {
 
 /** The pixel mascot has poses, no film: the same places, its lower part hidden behind the edge. */
 @Composable
-private fun PixelFigure(stage: Stage, still: Boolean) {
+private fun PixelFigure(stage: Stage) {
     val look = stage.mood.pixels()
     val key = stage.moodKey
     val hat = Wear.Item.SantaHat.takeIf { LocalSeason.current == Season.Christmas }
@@ -293,7 +299,7 @@ private fun PixelFigure(stage: Stage, still: Boolean) {
         Modifier
             .fillMaxSize()
             .drawWithContent {
-                val p = stage.where(stage.now(still))
+                val p = stage.where(stage.now())
                 if (p != null && !p.ground && p.cut < Perch.STANDING) clipRect(bottom = p.y) { this@drawWithContent.drawContent() } else drawContent()
             },
     ) {
@@ -301,7 +307,7 @@ private fun PixelFigure(stage: Stage, still: Boolean) {
             scene,
             clip = false,
             modifier = Modifier.layout { measurable, constraints ->
-                val t = stage.now(still)
+                val t = stage.now()
                 val p = stage.where(t)
                 val unit = p?.unit ?: 1f
                 val child = measurable.measure(Constraints.fixedWidth((PIXEL_W * unit).roundToInt().coerceAtLeast(1)))
@@ -350,7 +356,7 @@ private fun Stage.leaving(t: Float) = if (openedAt < 0) 0f else ((t - openedAt) 
 // ── What it says ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun Bubble(stage: Stage, still: Boolean) {
+private fun Bubble(stage: Stage) {
     var shown by remember { mutableStateOf<Say?>(null) }
     val pop = remember { Animatable(0f) }
     val say = stage.say.takeIf { stage.seat !is Seat.Field && !stage.starting }
@@ -362,7 +368,7 @@ private fun Bubble(stage: Stage, still: Boolean) {
             if (shown != null) pop.animateTo(0f, tween(90))
             shown = say
             // After whatever it does with its hands.
-            delay(if (still) 0 else 260)
+            delay(260)
             pop.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 520f))
         }
     }
@@ -376,7 +382,7 @@ private fun Bubble(stage: Stage, still: Boolean) {
     Box(
         Modifier
             .layout { measurable, constraints ->
-                val p = stage.where(stage.now(still))
+                val p = stage.where(stage.now())
                 beside[0] = !stage.tall
                 val margin = 16.dp.roundToPx()
                 val width = (if (beside[0] && p != null) constraints.maxWidth - (p.x + 17 * p.unit).roundToInt() - margin - TAIL.roundToPx() else 280.dp.roundToPx())
@@ -434,7 +440,7 @@ private val TAIL = 10.dp
 
 /** The mascot can be tapped: it is glad about it, but not six times in a row. */
 @Composable
-private fun Touch(stage: Stage, still: Boolean) {
+private fun Touch(stage: Stage) {
     val t = strings().login
     val taps = remember { ArrayDeque<Long>() }
     var mad by remember { mutableStateOf(0) }
@@ -442,7 +448,7 @@ private fun Touch(stage: Stage, still: Boolean) {
     Box(
         Modifier
             .layout { measurable, constraints ->
-                val p = stage.where(stage.now(still))
+                val p = stage.where(stage.now())
                 val side = ((p?.unit ?: 0f) * 30).roundToInt().coerceAtLeast(1)
                 val tall = if (p == null) 1 else (if (p.standing) side else (p.unit * 20).roundToInt()).coerceAtLeast(1)
                 val child = measurable.measure(Constraints.fixed(side, tall))
@@ -506,17 +512,21 @@ internal fun BoxScope.Wordmark(stage: Stage, shown: Boolean, large: Boolean = fa
     }
 }
 
-/** What it is busy with while the app signs in: a word of its own and what it is at, another one every moment. */
+/** What it is busy with while the app signs in, once that takes a while: a word of its own and what it is at, another one every moment. */
 @Composable
 internal fun BoxScope.WorkWords(stage: Stage, status: String, register: Boolean) {
     val t = strings().errors
+    // Without a status the app is done already, and only the stage has not opened yet.
+    val waiting = status.isNotEmpty()
+    LaunchedEffect(stage, waiting) { if (waiting) stage.strain() }
+    val long = stage.strainsAt >= 0
     // What the app itself has to say comes first.
-    if (status.isNotEmpty() && status != t.connecting) return StageWords(stage, status, "", large = false)
+    if (long && waiting && status != t.connecting) return StageWords(stage, status, "", large = false)
     val words = remember(t) { t.workWords.shuffled() }
     val on = listOf(if (register) t.workRegister else "WebUntis", t.workData, "POKYH")
     var n by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1500); n++ } }
-    StageWords(stage, words[n % words.size], on[n % on.size], large = false)
+    LaunchedEffect(long) { while (long) { delay(1500); n++ } }
+    StageWords(stage, if (long) words[n % words.size] else "", if (long) on[n % on.size] else "", large = false)
 }
 
 /** The words under the mascot while it works, and its hello when it is done. */

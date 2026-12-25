@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -25,6 +26,7 @@ import dev.plattnericus.pokyh.ui.clean.Spring
 import dev.plattnericus.pokyh.ui.clean.Stance
 import dev.plattnericus.pokyh.ui.clean.Travel
 import dev.plattnericus.pokyh.ui.clean.at
+import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
@@ -36,7 +38,10 @@ import kotlin.math.sin
  *
  * It has a place for every situation ([Seat]): it stands on the edge of the sheet; while something
  * is typed it ducks and looks out from behind that field, watching the text; and while the app signs
- * in the sheet is gone and it works in the middle, full of energy ([work]).
+ * in the sheet is gone and it works in the middle, full of energy if that takes a while ([work], [strain]).
+ *
+ * With reduced motion ([still]) it plays nothing: it is one calm picture on the screens the app begins
+ * with, and nowhere else (`picture` of [StageScaffold]).
  */
 internal sealed interface Seat {
     /** On the upper edge of the sheet (beside it on wide windows). */
@@ -70,14 +75,30 @@ internal class Perch(val x: Float, val y: Float, val unit: Float, val cut: Float
 internal class Say(val words: String, val key: Any = words)
 
 @Stable
-internal class Stage(private val density: Float, largest: Float = LARGEST, starting: Boolean = false) {
+internal class Stage(private val density: Float, largest: Float = LARGEST, starting: Boolean = false, val still: Boolean = false) {
     val film = MascotFilm()
-    private val began = System.nanoTime()
 
-    /** The moment that is drawn; each frame sets it, and only what draws reads it. */
-    var frame by mutableLongStateOf(began)
+    /**
+     * The stage's own clock (nanoseconds): it goes on with every frame that is drawn, and waits while the
+     * app is too busy to draw any. So no motion is skipped then, it only goes on a little later.
+     */
+    private var clock by mutableLongStateOf(0L)
+    private var ticked = 0L
 
-    fun seconds(at: Long = System.nanoTime()) = (at - began) / 1e9f
+    /** A frame is drawn at [now]; the same one again (two layouts at once) counts once. */
+    fun tick(now: Long) {
+        if (now <= ticked) return
+        if (ticked > 0) clock += min(now - ticked, LONGEST_FRAME)
+        ticked = now
+    }
+
+    fun seconds() = clock / 1e9f
+
+    /** Until the stage has played for so long. */
+    suspend fun pass(seconds: Float) {
+        val until = seconds() + seconds
+        while (seconds() < until) withFrameNanos {}
+    }
 
     // ── The room, told by the layout (pixels) ──
 
@@ -146,7 +167,7 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         private set
 
     /** The logo comes alive: it stands for a moment, so the start's last work is over, and stirs. */
-    suspend fun wake(still: Boolean) {
+    suspend fun wake() {
         if (!starting) return
         delay(160)
         if (still) return
@@ -237,16 +258,20 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
     }
 
     fun feel(mood: Mood, again: Boolean = false) {
+        if (still) return
         film.feel(mood, seconds(), again)
         if (again || mood != this.mood) { this.mood = mood; moodKey++ }
     }
 
     fun key() { film.pulse(seconds()) }
 
-    // ── Working: the sheet is away, and it is full of energy ──
+    // ── Working: the sheet is away, and once it takes a while it is full of energy ──
 
     /** Since when it works (seconds); below zero: it doesn't. */
     var worksAt by mutableFloatStateOf(-1f)
+        private set
+    /** Since when it is full of energy; below zero: it isn't (yet). */
+    var strainsAt by mutableFloatStateOf(-1f)
         private set
     /** Since when the app opens. */
     var openedAt by mutableFloatStateOf(-1f)
@@ -258,9 +283,23 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         say = null
         film.gazeFree()
         sit(Seat.Floor)
-        feel(Moods.working)
+        feel(Moods.calm)
         worksAt = seconds()
+        strainsAt = -1f
         openedAt = -1f
+    }
+
+    /** Full of energy, but only if the work lasts longer than [QUICK]: what is done before that gets its thumb right away. */
+    suspend fun strain() {
+        delay(((worksAt + QUICK - seconds()) * 1000).toLong())
+        if (worksAt < 0 || strainsAt >= 0 || openedAt >= 0) return
+        feel(Moods.working)
+        strainsAt = seconds()
+    }
+
+    /** Until it was full of energy for [SEEN], if it is: less would only flicker. */
+    suspend fun strained() {
+        if (strainsAt >= 0) pass(strainsAt + SEEN - seconds())
     }
 
     /** All is there: a thumb up. */
@@ -274,6 +313,7 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
     /** Back in front of the form or the accounts. */
     fun rest() {
         worksAt = -1f
+        strainsAt = -1f
         openedAt = -1f
         sit(Seat.Edge)
     }
@@ -302,6 +342,12 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         private const val DUCK = 0.15f
         private const val RISE = 0.46f
         private const val LEAP = 0.56f
+        /** Work done within this is not shown as work: longer than the app waits before it opens with its stored copy (AppState.QUICK_OPEN_MS). */
+        private const val QUICK = 1f
+        /** How long it is full of energy at least. */
+        private const val SEEN = 0.7f
+        /** A frame that took longer counts as this long. */
+        const val LONGEST_FRAME = 100_000_000L
         /** The largest unit, in dp. */
         private const val LARGEST = 8.8f
         /** With this much stage above the sheet (dp) it speaks over its head. */
@@ -316,7 +362,8 @@ internal fun rememberStage(): Stage {
     val density = LocalDensity.current.density
     // Only when the app starts: brought back by the system, or turned, it goes on where it was.
     var started by rememberSaveable { mutableStateOf(false) }
-    val stage = remember(density) { Stage(density, starting = !started) }
+    val still = rememberReducedMotion()
+    val stage = remember(density) { Stage(density, starting = !started, still = still) }
     LaunchedEffect(Unit) { started = true }
     return stage
 }

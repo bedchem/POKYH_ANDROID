@@ -235,6 +235,7 @@ internal fun UpdateWelcome(stage: Stage, school: School, onDone: () -> Unit) {
         stage,
         full = false,
         away = false,
+        picture = true,
         footer = {
             PokyhPrimaryButton(
                 t.introStart,

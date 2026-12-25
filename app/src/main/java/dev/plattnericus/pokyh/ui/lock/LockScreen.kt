@@ -297,6 +297,7 @@ internal fun LockScreen(stage: Stage, viewModel: LockViewModel = hiltViewModel()
         stage,
         full = open,
         away = working,
+        picture = asked == null && !open,
         bar = {
             AnimatedVisibility((open || asked != null) && !working, enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
                 PokyhIconButton(PokyhIcons.back, contentDescription = t.introBack, onClick = { if (asked != null) leavePassword() else showsAll = false }, size = 44.dp, iconSize = 22.dp)

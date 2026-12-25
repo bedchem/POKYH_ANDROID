@@ -116,7 +116,7 @@ private fun Moods() {
         stage.feel(all[n % all.size].second, again = true)
     }
     Box(Modifier.fillMaxWidth().height(620.dp)) {
-        StageScaffold(stage, full = false, away = false) {
+        StageScaffold(stage, full = false, away = false, picture = true) {
             Text(all[n % all.size].first, fontSize = 22.sp, color = PokyhTheme.colors.textPrimary, modifier = Modifier.fillMaxWidth().clickable { n++ }.padding(40.dp))
         }
     }

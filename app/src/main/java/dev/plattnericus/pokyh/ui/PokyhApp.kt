@@ -4,7 +4,6 @@ import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.core.notifications.NotificationRoute
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.unit.dp
-import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import dev.plattnericus.pokyh.ui.stage.Opening
 import androidx.compose.ui.graphics.Color
 import dev.plattnericus.pokyh.ui.home.firstNameOf
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
@@ -76,6 +76,8 @@ fun PokyhApp(appState: AppState) {
 
     // Everything around signing in happens on one stage (ui/stage), up to the app opening.
     val stage = rememberStage()
+    // With reduced motion there is no scene in between: the app is open as soon as it can be.
+    val still = stage.still
     // How the app opens after Login/Lock; null once it is open. Decided with the phase itself, so
     // there is no frame of the app before the stage's last scene.
     val before = remember { arrayOfNulls<AppState.Phase>(1) }
@@ -84,7 +86,7 @@ fun PokyhApp(appState: AppState) {
         before[0] = phase
         mutableStateOf(
             when {
-                phase != AppState.Phase.Authed -> null
+                phase != AppState.Phase.Authed || still -> null
                 from == null -> Opening.Again.takeIf { stage.starting }
                 from == AppState.Phase.Lock -> Opening.Unlocked
                 else -> Opening.SignedIn
@@ -93,11 +95,12 @@ fun PokyhApp(appState: AppState) {
     }
     // Behind the stage's last scene the app is built when the scene says so (StageOpening).
     var built by remember(phase) { mutableStateOf(opening.value == null || opening.value == Opening.Again) }
+    // Otherwise the scene leaves the stage as it was in the beginning.
+    if (still) LaunchedEffect(phase) { if (phase == AppState.Phase.Authed) stage.reset() }
     // The logo comes alive and leaps to where the mascot is wanted.
-    val still = rememberReducedMotion()
     LaunchedEffect(Unit) {
         if (!stage.starting || opening.value != null) return@LaunchedEffect
-        stage.wake(still)
+        stage.wake()
         stage.begin()
     }
     val stageContext = androidx.compose.ui.platform.LocalContext.current
@@ -175,7 +178,7 @@ fun PokyhApp(appState: AppState) {
                 delay(180)
                 switching = true
             } else if (switching) {
-                if (phase == AppState.Phase.Authed && !wantsAccount) opening.value = Opening.Unlocked
+                if (phase == AppState.Phase.Authed && !wantsAccount && !still) opening.value = Opening.Unlocked
                 switching = false
             }
         }
@@ -184,7 +187,9 @@ fun PokyhApp(appState: AppState) {
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
             exit = if (opening.value != null) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)),
         ) {
-            StageWorking(stage, statusText, register = session?.schoolRef?.isRegister == true)
+            // The account's own row shows that it loads; until then nothing else is touched.
+            if (still) Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {})
+            else StageWorking(stage, statusText, register = session?.schoolRef?.isRegister == true)
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = adding && phase == AppState.Phase.Authed,

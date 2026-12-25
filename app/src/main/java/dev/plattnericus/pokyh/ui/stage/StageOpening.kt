@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -23,13 +24,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.ui.clean.Leave
 import dev.plattnericus.pokyh.ui.clean.Moods
 import dev.plattnericus.pokyh.ui.clean.at
-import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.rememberHaptics
@@ -39,13 +38,15 @@ import kotlin.math.hypot
 
 /**
  * Whether the stage has to work for this: an answer within [patience] changes nothing on the screen, a
- * longer one takes the sheet away and the mascot works there. Goes back when it
- * failed; when it worked, the app takes over ([StageOpening]).
+ * longer one takes the sheet away and the mascot waits there, at work if it takes a while. Goes back when it
+ * failed; when it worked, the app takes over ([StageOpening]). With reduced motion the sheet stays
+ * and its button says that it loads.
  */
 @Composable
 internal fun stageWorks(stage: Stage, busy: Boolean, failed: Boolean, patience: Long = 300): Boolean {
     var working by remember { mutableStateOf(stage.worksAt >= 0) }
     LaunchedEffect(busy) {
+        if (stage.still) return@LaunchedEffect
         if (busy) {
             if (!working) delay(patience)
             working = true
@@ -66,6 +67,8 @@ internal fun StageWorking(stage: Stage, status: String, register: Boolean) {
     LaunchedEffect(Unit) {
         stage.reset()
         stage.work()
+        // No sheet here: where the last one stood no longer counts.
+        stage.sheetTop = stage.height
     }
     StageRoom(stage, Modifier.clickable(interactionSource = null, indication = null) {}) { WorkWords(stage, status, register) }
 }
@@ -74,9 +77,9 @@ internal fun StageWorking(stage: Stage, status: String, register: Boolean) {
 internal enum class Opening {
     /** For the first time, or as another one: the mascot shows a thumb and says hello. */
     SignedIn,
-    /** Unlocked: it leaps to the middle and is off. */
+    /** Unlocked: it leaps to the middle, shows a thumb and is off. */
     Unlocked,
-    /** Started again and still unlocked: straight from the logo. */
+    /** Started again and still unlocked: the same, but where the logo is. */
     Again,
 }
 
@@ -85,21 +88,23 @@ internal enum class Opening {
  * signing in it says hello by [name]. Then the stage opens from where it stands.
  *
  * [onStanding]: now the app may be built. That takes a moment, on slow phones a long one, and must not
- * fall into a leap: it does while the mascot stands still.
+ * fall into a leap or swallow the thumb: it does while the mascot stands still.
+ *
+ * Not with reduced motion: there the app is simply open (PokyhApp).
  */
 @Composable
 internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding: () -> Unit, onDone: () -> Unit) {
     val long = how == Opening.SignedIn
     val t = strings().login
-    val still = rememberReducedMotion()
     val haptics = rememberHaptics()
     val standing by rememberUpdatedState(onStanding)
     val done by rememberUpdatedState(onDone)
-    val hole = remember { Animatable(0f) }
+    /** How far the stage is open, 0…1: on its own clock, so it is seen however busy the app is. */
+    var hole by remember { mutableFloatStateOf(0f) }
     val fall = remember { Animatable(0f) }
     var hello by remember { mutableStateOf("") }
-    // The sheet as it was a moment ago, empty now.
-    val sheet = remember { if (stage.worksAt >= 0 || stage.panel != null || stage.seat == Seat.Logo) null else stage.sheetTop }
+    // The sheet as it was a moment ago, empty now: also one that is still on its way out, after a quick answer.
+    val sheet = remember { stage.sheetTop.takeIf { stage.panel == null && stage.seat != Seat.Logo && it < stage.height } }
     LaunchedEffect(Unit) {
         launch { fall.animateTo(1f, tween(340, easing = { Leave.at(it) })) }
         val fresh = stage.worksAt < 0
@@ -107,26 +112,29 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
         stage.say = null
         stage.film.gazeFree()
         if (how == Opening.Again) {
-            stage.wake(still)
+            stage.wake()
         } else {
             // Out from behind the field first, whatever it was doing there.
             if (fresh && !long) {
                 stage.sit(Seat.Floor)
                 stage.feel(Moods.calm)
             }
-            if (!still && fresh) delay(580)
+            if (fresh) stage.pass(0.58f)
+            stage.strained()
         }
         standing()
-        repeat(2) { withFrameNanos {} }
-        if (how != Opening.Again) {
-            stage.cheer()
-            haptics.done()
-            if (long) hello = if (name.isNullOrBlank()) t.mascotHello else t.mascotHelloName(name)
-            delay(if (long) 1250 else 520)
-        }
+        built()
+        // The thumb and the opening are always there, however quick it was.
+        stage.cheer()
+        if (how != Opening.Again) haptics.done()
+        if (long) hello = if (name.isNullOrBlank()) t.mascotHello else t.mascotHelloName(name)
+        stage.pass(if (long) 1.25f else 0.52f)
         hello = ""
         stage.open()
-        hole.animateTo(1f, tween(if (still) 240 else if (long) 620 else 420, easing = FastOutSlowInEasing))
+        while (hole < 1f) {
+            withFrameNanos {}
+            hole = ((stage.seconds() - stage.openedAt) / if (long) 0.62f else 0.42f).coerceIn(0f, 1f)
+        }
         done()
         stage.reset()
     }
@@ -135,20 +143,21 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
     StageRoom(
         stage,
         // Nothing of the app is touched before it is seen.
-        modifier = if (hole.value == 0f) Modifier.clickable(interactionSource = null, indication = null) {} else Modifier,
+        modifier = if (stage.openedAt < 0) Modifier.clickable(interactionSource = null, indication = null) {} else Modifier,
         ground = false,
     ) {
-        Canvas(Modifier.fillMaxSize().graphicsLayer { if (still) alpha = 1 - hole.value }) {
-            val at = stage.where(stage.seconds(stage.frame))
+        Canvas(Modifier.fillMaxSize()) {
+            val at = stage.where(stage.now())
             val center = Offset(at?.x ?: center.x, at?.let { it.groundY - 14 * it.unit } ?: center.y)
-            if (hole.value <= 0f || still) {
+            val wide = FastOutSlowInEasing.transform(hole)
+            if (wide <= 0f) {
                 drawRect(color)
             } else {
                 val far = hypot(maxOf(center.x, size.width - center.x), maxOf(center.y, size.height - center.y))
-                val r = far * hole.value
+                val r = far * wide
                 // A lighter rim runs ahead of the opening.
                 drawPath(Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addOval(Rect(center, r)) }, color)
-                drawCircle(Brand.accent.copy(alpha = 0.28f * (1 - hole.value)), radius = r + 9.dp.toPx(), center = center, style = Stroke(18.dp.toPx()))
+                drawCircle(Brand.accent.copy(alpha = 0.28f * (1 - wide)), radius = r + 9.dp.toPx(), center = center, style = Stroke(18.dp.toPx()))
             }
             if (sheet != null && fall.value < 1f) {
                 val y = sheet + (size.height - sheet) * fall.value
@@ -159,3 +168,14 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
     }
 }
 
+/** Until the app's first page is built, a second at most: the frames that takes are long ones. */
+private suspend fun built() {
+    val began = withFrameNanos { it }
+    var last = began
+    var quick = 0
+    while (quick < 3 && last - began < 1_000_000_000L) {
+        val now = withFrameNanos { it }
+        quick = if (now - last < Stage.LONGEST_FRAME) quick + 1 else 0
+        last = now
+    }
+}

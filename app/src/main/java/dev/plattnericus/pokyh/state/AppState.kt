@@ -721,10 +721,11 @@ class AppState @Inject constructor(
         if (viaSheet) {
             // Close the add-account sheet and let its dismiss animation finish BEFORE swapping the
             // session — swapping too early collides with the sheet's own transition (Store.swift).
+            // With animations off there is none, and the lock screen would flash up in between.
             _showAddAccount.value = false
             _busy.value = false
             _statusText.value = ""
-            delay(420)
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) delay(420)
         }
         // Whoever was signing in behind the app before is not on screen any more.
         reconnectJob?.cancel()

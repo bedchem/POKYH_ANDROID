@@ -81,6 +81,7 @@ import dev.plattnericus.pokyh.ui.stage.Stage
 import dev.plattnericus.pokyh.ui.stage.StageScaffold
 import dev.plattnericus.pokyh.ui.stage.THINGS
 import dev.plattnericus.pokyh.ui.stage.lerp
+import dev.plattnericus.pokyh.ui.stage.now
 import dev.plattnericus.pokyh.ui.stage.stageWorks
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
@@ -296,6 +297,7 @@ internal fun SignInFlow(stage: Stage, isAdditional: Boolean, onCancel: () -> Uni
         stage = stage,
         full = searching,
         away = working,
+        picture = step == Step.Welcome,
         bar = {
             AnimatedVisibility(visible = !working && (canGoBack || isAdditional), enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
                 PokyhIconButton(
@@ -495,21 +497,21 @@ private fun BoxScope.WelcomeThings(stage: Stage, shown: Boolean) {
     THINGS.forEachIndexed { i, icon ->
         val there = remember { Animatable(0f) }
         LaunchedEffect(shown) {
-            if (shown) { delay(900L + i * 140L); there.animateTo(1f, tween(460, easing = { Spring.at(it) })) } else there.animateTo(0f, tween(170))
+            if (shown) { if (!stage.still) delay(900L + i * 140L); there.animateTo(1f, tween(460, easing = { Spring.at(it) })) } else there.animateTo(0f, tween(170))
         }
         Box(
             Modifier
                 .align(Alignment.TopStart)
                 .size(WELCOME_THING)
                 .graphicsLayer {
-                    val t = stage.seconds(stage.frame)
+                    val t = stage.now()
                     val p = stage.where(t)
                     if (p == null || there.value <= 0f) { alpha = 0f; return@graphicsLayer }
                     // In an arc over its head: two on either side, what it says between them.
                     val side = if (i % 2 == 0) -1 else 1
                     val upper = i < 2
                     val u = p.unit
-                    val drift = sin((t / 5.2f + i * 0.27f) * 2 * PI.toFloat()) * 4.dp.toPx()
+                    val drift = if (stage.still) 0f else sin((t / 5.2f + i * 0.27f) * 2 * PI.toFloat()) * 4.dp.toPx()
                     val head = (if (stage.panel != null) p.y else stage.sheetTop) - 32 * u
                     // The outer ones stay on the screen, however narrow it is.
                     val wide = (if (stage.panel != null) stage.panel!!.width else stage.width) / 2 - 46.dp.toPx()

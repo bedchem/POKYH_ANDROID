@@ -193,9 +193,9 @@ class ParentDaysTest {
         val later = Coming(soon.copy(start = "2027-02-03", end = "2027-02-03"), ParentDayState.Before)
         // The card on Home: the name is the one WebUntis has.
         assertEquals(Line(soon.title, "Anmelden ab 16. Jän"), ParentDayTexts.notice(listOf(before), "2026-12-26", StringsDe))
-        assertEquals(Line(soon.title, "Noch bis 22. Jän"), ParentDayTexts.notice(listOf(open), "2027-01-17", StringsDe))
-        assertEquals("Noch bis 22. Jän, 12:00 Uhr", ParentDayTexts.notice(listOf(open), "2027-01-22", StringsDe).value)
-        assertEquals(Line(soon.title, "Open until 22 Jan"), ParentDayTexts.notice(listOf(open), "2027-01-17", StringsEn))
+        assertEquals(Line(soon.title, "Anmelden bis 22. Jän"), ParentDayTexts.notice(listOf(open), "2027-01-17", StringsDe))
+        assertEquals("Anmelden bis 22. Jän, 12:00 Uhr", ParentDayTexts.notice(listOf(open), "2027-01-22", StringsDe).value)
+        assertEquals(Line(soon.title, "Register until 22 Jan"), ParentDayTexts.notice(listOf(open), "2027-01-17", StringsEn))
         assertEquals("2 stehen an, Anmeldung offen", ParentDayTexts.notice(listOf(open, later), "2027-01-17", StringsDe).value)
         assertEquals("2 stehen an, der nächste am 3. Feb", ParentDayTexts.notice(listOf(before, later), "2027-01-26", StringsDe).value)
         assertEquals("25.\u2060–\u206026.\u00A0Jän", ParentDayTexts.cardDate(soon, StringsDe))

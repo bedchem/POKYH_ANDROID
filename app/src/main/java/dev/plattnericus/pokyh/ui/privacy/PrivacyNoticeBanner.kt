@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,7 +86,6 @@ private fun PrivacyNoticeBanner(notice: PrivacyNoticePrompt, onAcknowledge: susp
             .fillMaxWidth()
             .shadow(10.dp, PokyhShapes.xl)
             .background(PokyhTheme.colors.card, PokyhShapes.xl)
-            .border(1.dp, PokyhTheme.colors.border, PokyhShapes.xl)
             .padding(PokyhSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
     ) {

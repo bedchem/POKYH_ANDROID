@@ -3,9 +3,9 @@
 package dev.plattnericus.pokyh.ui.settings
 
 import androidx.compose.runtime.rememberUpdatedState
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.core.art.Season
-import dev.plattnericus.pokyh.ui.theme.readableContent
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectableGroup
@@ -155,6 +155,9 @@ fun SettingsScreen(
         viewModel.refreshCacheSize()
         onPauseOrDispose { }
     }
+    // Konto & Sicherheit is read ahead: the page is then there as a whole.
+    rememberUntisAccount(viewModel.appState, enabled = session?.hasUntis == true)
+    rememberDeviceCount(viewModel.appState)
     val look = listOf(
         when (themeMode) {
             PokyhThemeMode.System -> t.system
@@ -167,12 +170,11 @@ fun SettingsScreen(
     fun go(page: SettingsPage) = onNavigate(PokyhDestinations.settingsPage(page))
 
     PokyhPage(
-        modifier = Modifier.fillMaxSize(),
         topBar = { PokyhTopBar(title = t.title, nav = TopBarNav.Back(onNavigateBack)) },
     ) { padding ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().readableContent().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
         ) {
@@ -221,7 +223,6 @@ fun SettingsPageScreen(
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
     PokyhPage(
-        modifier = Modifier.fillMaxSize(),
         topBar = {
             PokyhTopBar(
                 title = when (page) {
@@ -241,7 +242,6 @@ fun SettingsPageScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .readableContent()
                 .padding(padding)
                 .verticalScroll(scroll)
                 .padding(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
@@ -341,13 +341,7 @@ private fun AccountItems(viewModel: ProfileViewModel, onNavigate: (String) -> Un
     var resettingPassword by remember { mutableStateOf(false) }
     val untis = session?.hasUntis == true
     val account = rememberUntisAccount(viewModel.appState, enabled = untis)
-    val backend = remember { dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, PrivacyEntryPoint::class.java).backendClient() }
-    var deviceCount by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(session?.apiToken != null) {
-        if (session?.apiToken != null) {
-            deviceCount = runCatching { viewModel.appState.withFreshApiToken { backend.deviceSessions(it) }.size }.getOrNull()
-        }
-    }
+    val deviceCount = rememberDeviceCount(viewModel.appState)
     val webSignIn = rememberWebSignIn(viewModel.appState)
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
@@ -709,7 +703,7 @@ private fun PrivacyItems(appState: AppState, onPolicy: () -> Unit) {
         hint = status?.acknowledgedAt?.let { at ->
             runCatching {
                 val l = I18n.lang.value
-                java.time.OffsetDateTime.parse(at).format(java.time.format.DateTimeFormatter.ofPattern(if (l == Lang.De) "d. MMMM yyyy" else "d MMMM yyyy", l.locale))
+                java.time.OffsetDateTime.parse(at).format(dateFormat(if (l == Lang.De) "d. MMMM yyyy" else "d MMMM yyyy", l.locale))
             }.getOrNull()
         } ?: t.never,
     )

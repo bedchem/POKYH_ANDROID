@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.core.util.SchoolDay
+import dev.plattnericus.pokyh.core.calm.calmly
 import dev.plattnericus.pokyh.state.Pull
 import kotlinx.coroutines.isActive
 import android.content.Context
@@ -94,8 +96,10 @@ class TimetableViewModel @Inject constructor(
     private val _ui = MutableStateFlow(TimetableUiState())
     val ui: StateFlow<TimetableUiState> = _ui.asStateFlow()
 
-    private val _pages = MutableStateFlow<Map<Int, WeekPageState>>(emptyMap())
-    val pages: StateFlow<Map<Int, WeekPageState>> = _pages.asStateFlow()
+    /** Monday of the CURRENT calendar week (ISO-8601, Monday-first) — every [weekOffset] is
+     * relative to this, exactly like iOS's `thisMonday`. */
+    // The school week: from Saturday 17:00 the coming one, as on the web.
+    private var thisMonday: LocalDate = appState.day.value.week
 
     // ── Other timetables ("Weitere Stundenpläne") ───────────────────────────
 
@@ -110,37 +114,49 @@ class TimetableViewModel @Inject constructor(
     private val _filtersFailed = MutableStateFlow<Set<String>>(emptySet())
     val filtersFailed: StateFlow<Set<String>> = _filtersFailed.asStateFlow()
 
+    // What was read ahead ([WeekAhead]) is there from the first frame on.
+    private val _pages = MutableStateFlow<Map<Int, WeekPageState>>((-2..2).mapNotNull { o -> atHand(o)?.let { o to it } }.toMap())
+    val pages: StateFlow<Map<Int, WeekPageState>> = _pages.calmly().stateIn(viewModelScope, SharingStarted.Eagerly, _pages.value)
+
+    /** A week that is in memory already. */
+    private fun atHand(offset: Int): WeekPageState.Data? {
+        val session = appState.session.value?.takeIf { it.hasUntis } ?: return null
+        return offlineStore.now<List<TimetableEntry>>(weekCacheKey(session.studentId, offset))?.let { WeekPageState.Data(it.value, it.savedAt) }
+    }
+
     /**
      * This student's Abwesenheiten per school year, for the Vorentschuldigung / Entschuldigt /
      * Unentschuldigt overlay. Loaded here on its own — the Abwesenheiten tab never has to be opened
      * first — and shares that tab's offline key, so either screen refreshes the other's copy.
      */
-    private val _absences = MutableStateFlow<Map<Int, List<AbsenceEntry>>>(emptyMap())
-    val absences: StateFlow<Map<Int, List<AbsenceEntry>>> = _absences.asStateFlow()
+    private val _absences = MutableStateFlow(
+        appState.session.value?.let { s ->
+            val year = SchoolDates.currentSchoolYear
+            offlineStore.now<List<AbsenceEntry>>(absencesKey(s.studentId, year))?.let { mapOf(year to it.value) }
+        }.orEmpty(),
+    )
+    val absences: StateFlow<Map<Int, List<AbsenceEntry>>> = _absences.calmly().stateIn(viewModelScope, SharingStarted.Eagerly, _absences.value)
 
     private val _detail = MutableStateFlow<MergedSlot?>(null)
     val detail: StateFlow<MergedSlot?> = _detail.asStateFlow()
-
-    /** Monday of the CURRENT calendar week (ISO-8601, Monday-first) — every [weekOffset] is
-     * relative to this, exactly like iOS's `thisMonday`. */
-    private val thisMonday: LocalDate by lazy {
-        // The school week: from Saturday 17:00 the coming one, as on the web.
-        dev.plattnericus.pokyh.core.util.schoolWeekMonday()
-    }
 
     init {
         selectInitialDay()
         ensureWeek(0)
         prefetchAdjacent(0)
         viewModelScope.launch { schoolYears.load() }
+        viewModelScope.launch {
+            var known = appState.day.value
+            appState.day.collect { day ->
+                val before = known
+                known = day
+                if (day != before) dayBegins(before, day)
+            }
+        }
         // The school's breaks by name, kept on the device for offline weeks.
         viewModelScope.launch {
             val s = appState.session.value?.takeIf { it.hasUntis } ?: return@launch
-            val key = "holidays-${s.schoolRef.loginName}"
-            val serializer = kotlinx.serialization.builtins.ListSerializer(dev.plattnericus.pokyh.core.util.SchoolHoliday.serializer())
-            runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { dev.plattnericus.pokyh.core.util.SchoolHolidays.set(it.value) }
-            runCatching { offlineStore.load(key, serializer) { untisClient.holidays(s) } }
-                .onSuccess { dev.plattnericus.pokyh.core.util.SchoolHolidays.set(it.value) }
+            offlineStore.schoolHolidays(s, untisClient, anew = true)
         }
         loadWeekAbsences(0)
         loadAbsences(SchoolDates.currentSchoolYear)
@@ -195,7 +211,6 @@ class TimetableViewModel @Inject constructor(
     fun dateNumOf(date: LocalDate): Int = date.year * 10000 + date.month.number * 100 + date.day
     fun dateNumOf(offset: Int, dayIndex: Int): Int = dateNumOf(dateOf(offset, dayIndex))
     fun todayDateNum(): Int = dateNumOf(Clock.System.todayIn(TimeZone.currentSystemDefault()))
-    val dayLabels: List<String> get() = dev.plattnericus.pokyh.core.i18n.I18n.s.common.weekdaysShort.take(6).map { it.replaceFirstChar(Char::titlecase) }
 
     fun weekNumber(offset: Int): Int = isoWeekNumber(mondayOf(offset))
 
@@ -285,7 +300,7 @@ class TimetableViewModel @Inject constructor(
             viewModelScope.launch { fetchWeek(offset, silent = true) }
             return
         }
-        _pages.update { it + (offset to WeekPageState.Loading) }
+        _pages.update { it + (offset to (atHand(offset) ?: WeekPageState.Loading)) }
         viewModelScope.launch { fetchWeek(offset, silent = false) }
     }
 
@@ -297,7 +312,7 @@ class TimetableViewModel @Inject constructor(
             val off = center + d
             if (off < -TIMETABLE_PAGE_SPAN || off > TIMETABLE_PAGE_SPAN) continue
             if (_pages.value[off] == null) {
-                _pages.update { it + (off to WeekPageState.Loading) }
+                _pages.update { it + (off to (atHand(off) ?: WeekPageState.Loading)) }
                 viewModelScope.launch { fetchWeek(off, silent = false) }
             }
         }
@@ -306,7 +321,7 @@ class TimetableViewModel @Inject constructor(
     /** `tt-<studentId>-<monday>` — one file per week per account, so switching accounts or
      * paging back never serves someone else's week. Another timetable has its own. */
     private fun weekCacheKey(studentId: Int, offset: Int) = _source.value?.let { "tt-${it.type}${it.id}-${mondayOf(offset)}" }
-        ?: "tt-$studentId-${mondayOf(offset)}"
+        ?: weekKey(studentId, mondayOf(offset))
 
 
     /** Every kind at once: which of them the school shows at all decides what there is to choose. */
@@ -316,9 +331,13 @@ class TimetableViewModel @Inject constructor(
         if (!force && (type in _filters.value)) return
         val session = appState.session.value ?: return
         _filtersFailed.update { it - type }
+        val key = "others-${session.studentId}-$type"
+        val serializer = ListSerializer(dev.plattnericus.pokyh.data.model.TimetableResource.serializer())
         viewModelScope.launch {
-            runCatching { untisClient.timetableFilters(session, type) }
-                .onSuccess { list -> _filters.update { it + (type to list) } }
+            // Last time's list at once; the new one replaces it when it lands.
+            runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { kept -> _filters.update { it + (type to kept.value) } }
+            runCatching { offlineStore.load(key, serializer) { untisClient.timetableFilters(session, type) } }
+                .onSuccess { list -> _filters.update { it + (type to list.value) } }
                 .onFailure { _filtersFailed.update { it + type } }
         }
     }
@@ -367,6 +386,10 @@ class TimetableViewModel @Inject constructor(
         } catch (e: Exception) {
             if (e is AppError && e.isSessionExpired) {
                 appState.handleSessionExpired()
+                // Locked at once if it is so; otherwise the week can be asked for again.
+                if (_pages.value[offset] !is WeekPageState.Data) {
+                    _pages.update { it + (offset to WeekPageState.Error(dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired)) }
+                }
                 return
             }
             if (!silent) {
@@ -420,7 +443,7 @@ class TimetableViewModel @Inject constructor(
     private fun loadAbsences(year: Int) {
         val session = appState.session.value ?: return
         if (!session.hasUntis) return
-        val key = "absences-${session.studentId}-$year"
+        val key = absencesKey(session.studentId, year)
         viewModelScope.launch {
             // The stored copy first: the Abwesenheiten request walks a whole school year page by
             // page, so waiting for it would leave the grid without its overlay for a second or two
@@ -452,6 +475,24 @@ class TimetableViewModel @Inject constructor(
     // ── Mode / navigation ────────────────────────────────────────────────────
 
     fun setMode(mode: TimetableMode) = _ui.update { it.copy(mode = mode) }
+
+    /**
+     * The app was left open into another day. The loaded weeks keep their dates, counted from the new
+     * week; whoever looked at today sees the new one, everybody else stays where they are.
+     */
+    private fun dayBegins(before: SchoolDay, day: SchoolDay) {
+        val at = _ui.value
+        val wasToday = at.weekOffset == 0 && dateOf(0, at.selectedDay) == before.date
+        val weeks = ((day.week.toEpochDays() - thisMonday.toEpochDays()) / 7).toInt()
+        if (weeks != 0) {
+            thisMonday = day.week
+            _pages.update { pages -> pages.mapKeys { (offset, _) -> offset - weeks } }
+        }
+        when {
+            wasToday || (weeks != 0 && at.weekOffset == 0) -> goToday()
+            weeks != 0 -> setWeekOffset((at.weekOffset - weeks).coerceIn(-TIMETABLE_PAGE_SPAN, TIMETABLE_PAGE_SPAN))
+        }
+    }
 
     fun goToday() {
         _ui.update { it.copy(weekOffset = 0) }

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.push
 
+import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.data.network.SharedAnswers
 import dev.plattnericus.pokyh.core.checks.AccountChecks
 import dev.plattnericus.pokyh.core.consent.Consents
@@ -9,7 +10,6 @@ import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -27,7 +27,7 @@ class PushInbox @Inject constructor(
     private val checks: AccountChecks,
     private val notifications: PokyhNotifications,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.background)
+    private val scope = CoroutineScope(SupervisorJob() + Work.waiting + CrashLog.background)
     private val json = Json { ignoreUnknownKeys = true }
 
     /** [name]: the account in lower case, as it was signed up (PushRegistrar). */

@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.InkIcon
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.animateColorAsState
@@ -46,12 +49,12 @@ fun PokyhToggleChip(
 ) {
     val colors = PokyhTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
-    val fill by animateColorAsState(
+    val fill = animateColorAsState(
         targetValue = if (checked) colors.accentTint else colors.card,
         animationSpec = tween(PokyhMotion.durationFast),
         label = "toggleChipFill",
     )
-    val content by animateColorAsState(
+    val content = animateColorAsState(
         targetValue = if (checked) colors.accentText else colors.textSecondary,
         animationSpec = tween(PokyhMotion.durationFast),
         label = "toggleChipContent",
@@ -60,7 +63,7 @@ fun PokyhToggleChip(
     Row(
         modifier = modifier
             .clip(PokyhShapes.pill)
-            .background(fill)
+            .drawBehind { drawRect(fill.value) }
             .pressHighlight(interactionSource, PokyhShapes.pill)
             .clickable(
                 interactionSource = interactionSource,
@@ -74,9 +77,9 @@ fun PokyhToggleChip(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(15.dp))
+            InkIcon(icon, contentDescription = null, size = 15.dp) { content.value }
         }
-        Text(label, style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = content, maxLines = 1)
+        BasicText(label, style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = { content.value }, maxLines = 1)
     }
 }
 

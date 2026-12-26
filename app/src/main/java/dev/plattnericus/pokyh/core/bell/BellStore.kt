@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.core.bell
 
+import kotlinx.coroutines.withContext
+import dev.plattnericus.pokyh.core.calm.Work
+import dev.plattnericus.pokyh.core.calm.Calm
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -197,7 +200,26 @@ class BellStore @Inject constructor(
         if (who != owner) return
         input = change(input)
         if (streak != null) _state.update { it.copy(streak = streak) }
-        publish()
+        publishSoon()
+    }
+
+    private var soon: Job? = null
+
+    /** What arrives together is shown together, sorted off the main thread, and never during a motion. */
+    private fun publishSoon() {
+        if (soon?.isActive == true) return
+        soon = scope.launch {
+            delay(80)
+            Calm.await()
+            while (true) {
+                val from = input
+                val now = System.currentTimeMillis()
+                val built = withContext(Work.reading) { BellFeed.build(from, now) }
+                if (from !== input) continue
+                show(built, now)
+                break
+            }
+        }
     }
 
     private fun load(session: UserSession, force: Boolean) {
@@ -259,6 +281,7 @@ class BellStore @Inject constructor(
         if (due(BellFeed.Source.Streak, force)) scope.launch {
             runCatching { backendClient.accountActivity(token) }
                 .onSuccess { a ->
+                    offlineStore.save(offlineStore.activityKey(session.username), a, dev.plattnericus.pokyh.data.model.ApiAccountActivity.serializer())
                     val today = BellFeed.parseTime(a.today) ?: BellFeed.startOfDay(System.currentTimeMillis())
                     val todayActive = a.days.lastOrNull()?.active ?: false
                     val active = a.days.filter { it.active }.mapNotNull { BellFeed.parseTime(it.date) }
@@ -283,11 +306,15 @@ class BellStore @Inject constructor(
     /** Builds the feed from what is read; a source read for the first time settles what is old. */
     private fun publish() {
         val now = System.currentTimeMillis()
+        show(BellFeed.build(input, now), now)
+    }
+
+    private fun show(built: BellFeed.Feed, now: Long) {
         _waiting.value = Waiting(
             todos = input.todos?.count { !it.done } ?: 0,
             reminders = input.reminders?.count { it.remindAt >= now } ?: 0,
         )
-        val feed = BellFeed.withoutCleared(BellFeed.build(input, now), seen.cleared)
+        val feed = BellFeed.withoutCleared(built, seen.cleared)
         val settled = BellFeed.settleSeen(seen, feed, loaded(), now)
         if (settled != seen) saveSeen(settled, republish = false)
         val fresh = BellFeed.freshKeys(feed, seen)

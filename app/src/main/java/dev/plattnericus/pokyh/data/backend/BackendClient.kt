@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.backend
 
+import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.core.consent.BackgroundAnswer
 import okhttp3.ResponseBody.Companion.toResponseBody
 import dev.plattnericus.pokyh.BuildConfig
@@ -428,7 +429,15 @@ class BackendClient @Inject constructor(
     // ── Erinnerungs-Kommentare ──────────────────────────────────────────────
 
     suspend fun reminderComments(classId: String, reminderId: String, token: String): List<ApiComment> =
-        decode(request(Config.Routes.reminders(classId) + "/" + reminderId + "/comments", token = token))
+        decode<List<ApiComment>>(request(Config.Routes.reminders(classId) + "/" + reminderId + "/comments", token = token)).also { reminderCommentsCache.set(reminderId, it) }
+
+    /** A reminder's comments as they were read last, for the first frame of its page. */
+    fun knownReminderComments(reminderId: String): List<ApiComment>? = reminderCommentsCache.stale(reminderId)
+
+    /** Reads a reminder's comments before it is opened, unless that was done a moment ago. */
+    suspend fun readReminderCommentsAhead(classId: String, reminderId: String, token: String) {
+        if (reminderCommentsCache.get(reminderId) == null) reminderComments(classId, reminderId, token)
+    }
 
     suspend fun createReminderComment(classId: String, reminderId: String, body: String, parentId: String?, token: String): ApiComment {
         val payload = buildJsonObject {
@@ -519,7 +528,10 @@ class BackendClient @Inject constructor(
     // ── Mensa-Kommentare ────────────────────────────────────────────────────
 
     suspend fun dishComments(dishId: String, token: String): List<ApiComment> =
-        decode(request(Config.Routes.dishComments + "/" + dishId.urlEncoded(), token = token))
+        decode<List<ApiComment>>(request(Config.Routes.dishComments + "/" + dishId.urlEncoded(), token = token)).also { commentsCache.set(dishId, it) }
+
+    /** The comments as they were read last, for the first frame of the dish's page. */
+    fun knownComments(dishId: String): List<ApiComment>? = commentsCache.stale(dishId)
 
     suspend fun createDishComment(dishId: String, body: String, parentId: String?, token: String): ApiComment {
         val payload = buildJsonObject {
@@ -609,6 +621,8 @@ class BackendClient @Inject constructor(
     // [Dish] ein reines Domänenmodell ohne Serialisierungs-Annotationen, und Gelesenes läuft
     // durch exakt denselben Parser wie eine frische Antwort.
     private val dishCache = TtlCache<String, List<Dish>>(ttlMillis = 300_000L)
+    private val commentsCache = TtlCache<String, List<ApiComment>>(ttlMillis = 300_000L)
+    private val reminderCommentsCache = TtlCache<String, List<ApiComment>>(ttlMillis = 300_000L)
 
     /**
      * The menu is the signed-in account's school's (backend `menuContext`): the request carries
@@ -621,6 +635,8 @@ class BackendClient @Inject constructor(
     fun setMenuAccount(token: String?, school: String) {
         if (school != menuSchool) {
             dishCache.removeAll()
+            commentsCache.removeAll()
+            reminderCommentsCache.removeAll()
             _menu.value = null
         }
         menuToken = token
@@ -639,6 +655,8 @@ class BackendClient @Inject constructor(
     /** Leert alle In-Memory-Caches dieses Clients (z. B. „Cache leeren"). */
     fun clearCaches() {
         dishCache.removeAll()
+        commentsCache.removeAll()
+        reminderCommentsCache.removeAll()
         ratingsCache.removeAll()
         _ratingUpdates.value = emptyMap()
     }
@@ -699,6 +717,9 @@ class BackendClient @Inject constructor(
         return readDishesFromDisk()
     }
 
+    /** A dish of the menu in memory, for the first frame of its page. */
+    fun knownDish(id: String): Dish? = dishCache.stale(dishKey)?.firstOrNull { it.id == id }
+
     private suspend fun fetchDishes(): List<Dish> {
         val request = Request.Builder()
             .url(Config.backendURL + Config.Routes.dishes)
@@ -720,7 +741,7 @@ class BackendClient @Inject constructor(
                 val message = runCatching { json.decodeFromString<ApiErrorBody>(text).error }.getOrNull()
                 throw AppError(message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.errors.mensa(resp.code))
             }
-            val dishes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { parseDishes(text) }
+            val dishes = Work.read { parseDishes(text) }
                 ?: run {
                     dishesFallback()?.let { return@use it }
                     throw AppError(dev.plattnericus.pokyh.core.i18n.I18n.s.errors.mensaInvalid)
@@ -765,7 +786,7 @@ class BackendClient @Inject constructor(
         dishCache.stale(dishKey) ?: readDishesFromDisk()
 
     private suspend fun readDishesFromDisk(): List<Dish>? =
-        diskCache.read(dishDiskKey, String.serializer())?.let { parseDishes(it) }
+        diskCache.read(dishDiskKey, String.serializer())?.let { Work.read { parseDishes(it) } }
 
     // ── Bewertungen ─────────────────────────────────────────────────────────
 
@@ -1329,7 +1350,7 @@ class BackendClient @Inject constructor(
         return decode(request(Config.Routes.moderationSeen, method = "POST", token = token, jsonBody = body.toString()))
     }
 
-    private inline fun <reified T> decode(text: String): T = json.decodeFromString(text)
+    private suspend inline fun <reified T> decode(text: String): T = Work.read { json.decodeFromString<T>(text) }
 
     private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { cont ->
         val call = okHttpClient.newCall(request)

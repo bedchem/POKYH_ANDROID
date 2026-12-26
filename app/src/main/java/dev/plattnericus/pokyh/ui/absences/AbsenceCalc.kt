@@ -1,5 +1,10 @@
 package dev.plattnericus.pokyh.ui.absences
 
+import kotlinx.serialization.builtins.serializer
+import dev.plattnericus.pokyh.data.untis.UntisClient
+import dev.plattnericus.pokyh.data.storage.OfflineStore
+import dev.plattnericus.pokyh.data.model.UserSession
+import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.i18n.I18n
 import android.content.Context
@@ -11,7 +16,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -20,6 +24,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+/**
+ * Whether the account may report absences: the answer kept from last time at once, so its button is
+ * there from the start and pushes nothing down later, then WebUntis' own. No answer changes nothing.
+ */
+internal suspend fun OfflineStore.mayReportAbsence(session: UserSession, client: UntisClient, show: (Boolean) -> Unit) {
+    val key = "mayreport-${session.studentId}"
+    peek(key, Boolean.serializer())?.let { show(it.value) }
+    val answer = runCatching { client.askMayReport(session) }.getOrNull() ?: return
+    show(answer)
+    save(key, answer, Boolean.serializer())
+}
 
 /**
  * The absence rate — the web's `lib/absence-calc.ts`: missed lesson minutes against the lesson
@@ -41,7 +57,9 @@ import org.json.JSONObject
 object AbsenceCalc {
     /** A tile's line about the year's absences: the rate, once the timetable is known, and the hours missed. */
     fun note(context: Context, studentId: Int, year: Int, list: List<AbsenceEntry>, official: List<OfficialMinute>?): String {
-        val f = figures(list, readCalendar(context, studentId, year), official, year)
+        val cal = readCalendar(context, studentId, year)
+        val f = figures(list, cal, official, year)
+        known = Known(studentId, year, list, official, cal, f)
         val t = I18n.s.home
         val hours = Fmt.num(Math.round(f.minutes / 6.0) / 10.0, 1)
         return f.rate?.let { t.absencesNote(Fmt.fixed(it, 1), hours) } ?: t.absencesHours(hours)
@@ -76,7 +94,22 @@ object AbsenceCalc {
         val excused: Boolean = false,
     )
 
-    class Figures(
+    /** What was worked out last for the year so far, for the first frame of Abwesenheiten. */
+    class Known(
+        val studentId: Int,
+        val year: Int,
+        val absences: List<AbsenceEntry>,
+        val official: List<OfficialMinute>?,
+        val calendar: LessonCalendar?,
+        val figures: Figures,
+    )
+
+    @Volatile var known: Known? = null
+
+    /** The calendars read once; [refreshCalendar] never changes one that is handed out. */
+    private val calendars = java.util.concurrent.ConcurrentHashMap<String, LessonCalendar>()
+
+    data class Figures(
         /** Missed minutes per absence id. */
         val perAbsence: Map<Int, Int>,
         val minutes: Int,
@@ -153,6 +186,7 @@ object AbsenceCalc {
 
     fun readCalendar(context: Context, studentId: Int, year: Int): LessonCalendar? {
         if (studentId <= 0) return null
+        calendars[key(studentId, year)]?.let { return it }
         return runCatching {
             val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(studentId, year), null) ?: return null
             val weeks = JSONObject(raw)
@@ -167,12 +201,22 @@ object AbsenceCalc {
                 }
                 cal.weeks[monday] = StoredWeek(w.getLong("at"), days)
             }
-            cal
+            // Something newer may have come while this was read.
+            calendars.putIfAbsent(key(studentId, year), cal) ?: cal
         }.getOrNull()
+    }
+
+    /** Removes the lessons kept for a student, of every year; without a [studentId] those of everyone. */
+    fun forget(context: Context, studentId: Int? = null) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val gone = { key: String -> studentId == null || key.startsWith("v2_${studentId}_") }
+        calendars.keys.filter(gone).forEach(calendars::remove)
+        prefs.edit().apply { prefs.all.keys.filter(gone).forEach { remove(it) } }.apply()
     }
 
     private fun writeCalendar(context: Context, studentId: Int, year: Int, cal: LessonCalendar) {
         if (studentId <= 0) return
+        calendars[key(studentId, year)] = cal
         val weeks = JSONObject()
         for ((monday, w) in cal.weeks) {
             val days = JSONObject()
@@ -204,14 +248,17 @@ object AbsenceCalc {
         fetchWeek: suspend (monday: String) -> List<TimetableEntry>,
         extraWeeks: List<String> = emptyList(),
         whole: Boolean = false,
+        /** How many weeks are asked for at the same time. */
+        atOnce: Int = PARALLEL_WEEKS,
     ): LessonCalendar = lock.withLock {
-        val cal = withContext(Dispatchers.IO) { readCalendar(context, studentId, year) } ?: LessonCalendar()
+        val kept = withContext(Work.reading) { readCalendar(context, studentId, year) }
+        val cal = LessonCalendar(LinkedHashMap(kept?.weeks.orEmpty()))
         val now = System.currentTimeMillis()
         val due = (schoolYearWeeks(year, whole = whole) + extraWeeks).distinct().filter { isDue(cal.weeks[it], it, now) }
         var expired: AppError? = null
         val queue = ArrayDeque(due)
         coroutineScope {
-            (0 until minOf(PARALLEL_WEEKS, due.size)).map {
+            (0 until minOf(atOnce, due.size)).map {
                 async {
                     while (expired == null) {
                         val monday = synchronized(queue) { queue.removeFirstOrNull() } ?: break
@@ -227,7 +274,7 @@ object AbsenceCalc {
                 }
             }.awaitAll()
         }
-        if (due.isNotEmpty()) withContext(Dispatchers.IO) { writeCalendar(context, studentId, year, cal) }
+        if (due.isNotEmpty()) withContext(Work.reading) { writeCalendar(context, studentId, year, cal) }
         expired?.let { throw it }
         cal
     }

@@ -2,8 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.ui.components.fieldSurface
-import dev.plattnericus.pokyh.ui.components.SheetHandle
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -49,7 +48,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhRow
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -95,13 +93,9 @@ fun ComposeMessageSheet(
         }
     }
 
-    ModalBottomSheet(
+    PokyhSheet(
         onDismissRequest = ::dismiss,
-        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.surface,
-        shape = PokyhShapes.sheet,
-        dragHandle = { SheetHandle() },
     ) {
         if (pickingRecipients && viewModel.isRegister) {
             RegisterRecipientPicker(state = state, viewModel = viewModel, onDone = { pickingRecipients = false })

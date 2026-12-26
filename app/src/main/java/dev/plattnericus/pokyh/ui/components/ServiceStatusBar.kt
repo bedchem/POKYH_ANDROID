@@ -73,6 +73,8 @@ fun OfflineNotice(
      * which are two different problems with two different owners.
      */
     deviceOnline: Boolean,
+    /** Why the sign-in did not work, where that is neither the phone's connection nor a server being away. */
+    reason: String?,
     /** False while the success check is on screen. */
     ready: Boolean,
     modifier: Modifier = Modifier,
@@ -88,6 +90,7 @@ fun OfflineNotice(
     // problem.
     val cause: String? = when {
         !deviceOnline -> dev.plattnericus.pokyh.core.i18n.I18n.s.system.noConnection
+        reason != null -> reason.trimEnd('.')
         down.isNotEmpty() -> dev.plattnericus.pokyh.core.i18n.I18n.s.system.notAnswering(names)
         else -> null
     }
@@ -110,7 +113,7 @@ fun OfflineNotice(
         // Being signed in on stored data leads, because that is the state the reader is *in*;
         // whether the phone or the server is at fault is the reason for it, and goes below.
         isOffline -> NoticeState(
-            key = "session:" + (if (deviceOnline) "net" else "nonet") + ":" + downKey,
+            key = "session:" + (if (deviceOnline) "net" else "nonet") + ":" + downKey + ":" + reason.orEmpty(),
             headline = dev.plattnericus.pokyh.core.i18n.I18n.s.system.offlineSignedIn,
             detail = if (cause != null) "$cause \u00b7 $affected" else affected,
             services = down,

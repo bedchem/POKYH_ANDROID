@@ -25,12 +25,12 @@ object PokyhIcons {
 
     // ── Navigation: tabs ─────────────────────────────────────────────────────
 
-    val tabHome = Ph.House
-    val tabTimetable = Ph.CalendarBlank
+    val tabHome get() = Ph.House
+    val tabTimetable get() = Ph.CalendarBlank
     // The web's tabs (components/app/nav.ts): SquaresFour for "Schule", ChartLineUp for "Noten".
-    val tabSchool = Ph.SquaresFour
-    val tabGrades = Ph.ChartLineUp
-    val tabMensa = Ph.ForkKnife
+    val tabSchool get() = Ph.SquaresFour
+    val tabGrades get() = Ph.ChartLineUp
+    val tabMensa get() = Ph.ForkKnife
 
     /** The [PhFill] twin of a tab icon, for the selected tab only. */
     fun navSelected(icon: ImageVector): ImageVector = when (icon) {
@@ -44,180 +44,180 @@ object PokyhIcons {
 
     // ── Navigation: chrome ───────────────────────────────────────────────────
 
-    val back = Ph.ArrowLeft
-    val forward = Ph.ArrowRight
-    val chevronRight = Ph.CaretRight
-    val chevronLeft = Ph.CaretLeft
+    val back get() = Ph.ArrowLeft
+    val forward get() = Ph.ArrowRight
+    val chevronRight get() = Ph.CaretRight
+    val chevronLeft get() = Ph.CaretLeft
     /** Behind a section's title that leads somewhere. */
-    val sectionOpen = PhBold.CaretRight
+    val sectionOpen get() = PhBold.CaretRight
 
     /** The caret on a menu trigger — rotates 180° when the menu is open. */
-    val expandMenu = Ph.CaretDown
-    val close = Ph.X
-    val add = Ph.Plus
-    val more = Ph.DotsThreeVertical
-    val search = Ph.MagnifyingGlass
-    val share = Ph.Export
-    val send = Ph.ArrowCircleUp
+    val expandMenu get() = Ph.CaretDown
+    val close get() = Ph.X
+    val add get() = Ph.Plus
+    val more get() = Ph.DotsThreeVertical
+    val search get() = Ph.MagnifyingGlass
+    val share get() = Ph.Export
+    val send get() = Ph.ArrowCircleUp
 
     // The web’s glyphs at the web’s weights: the top bar, the dish page and the comments.
-    val topSearch = PhBold.MagnifyingGlass
-    val topMessages = PhBold.EnvelopeSimple
-    val topBell = PhBold.Bell
-    val topBellOpen = PhFill.Bell
-    val backBold = PhBold.ArrowLeft
-    val commentCount = PhBold.ChatCircle
-    val commentHeart = PhBold.Heart
-    val commentBroken = PhBold.HeartBreak
-    val commentBrokenFilled = PhFill.HeartBreak
-    val commentReact = PhBold.Smiley
-    val commentMoreEmojis = PhBold.Plus
-    val commentSort = PhBold.SortDescending
-    val commentMore = PhBold.DotsThree
-    val commentAnswers = PhBold.CaretDown
-    val commentStarEmpty = PhBold.Star
-    val commentReply = PhBold.ArrowBendUpLeft
-    val commentShare = PhBold.ShareNetwork
-    val commentEdit = PhBold.PencilSimple
-    val commentReport = PhBold.Flag
-    val commentBlock = PhBold.Prohibit
-    val commentDelete = PhBold.Trash
-    val commentSave = PhBold.Check
-    val commentCancel = PhBold.X
-    val commentSend = PhFill.PaperPlaneRight
+    val topSearch get() = PhBold.MagnifyingGlass
+    val topMessages get() = PhBold.EnvelopeSimple
+    val topBell get() = PhBold.Bell
+    val topBellOpen get() = PhFill.Bell
+    val backBold get() = PhBold.ArrowLeft
+    val commentCount get() = PhBold.ChatCircle
+    val commentHeart get() = PhBold.Heart
+    val commentBroken get() = PhBold.HeartBreak
+    val commentBrokenFilled get() = PhFill.HeartBreak
+    val commentReact get() = PhBold.Smiley
+    val commentMoreEmojis get() = PhBold.Plus
+    val commentSort get() = PhBold.SortDescending
+    val commentMore get() = PhBold.DotsThree
+    val commentAnswers get() = PhBold.CaretDown
+    val commentStarEmpty get() = PhBold.Star
+    val commentReply get() = PhBold.ArrowBendUpLeft
+    val commentShare get() = PhBold.ShareNetwork
+    val commentEdit get() = PhBold.PencilSimple
+    val commentReport get() = PhBold.Flag
+    val commentBlock get() = PhBold.Prohibit
+    val commentDelete get() = PhBold.Trash
+    val commentSave get() = PhBold.Check
+    val commentCancel get() = PhBold.X
+    val commentSend get() = PhFill.PaperPlaneRight
 
     /** The diagonal "open this" arrow in the corner of a feature tile. */
-    val openTile = Ph.ArrowUpRight
+    val openTile get() = Ph.ArrowUpRight
 
     // ── Status ───────────────────────────────────────────────────────────────
 
-    val ok = PhFill.CheckCircle
-    val verified = PhFill.SealCheck
-    val failed = PhFill.XCircle
-    val warningBadge = PhFill.WarningCircle
-    val warningSign = Ph.Warning
+    val ok get() = PhFill.CheckCircle
+    val verified get() = PhFill.SealCheck
+    val failed get() = PhFill.XCircle
+    val warningBadge get() = PhFill.WarningCircle
+    val warningSign get() = Ph.Warning
 
     // ── Moderation (a moderator's warning, mute or ban) ──────────────────────
-    val moderationWarn = PhFill.Warning
-    val moderationMute = PhFill.SpeakerSlash
-    val moderationBan = PhFill.Prohibit
-    val moderationQuote = PhFill.Quotes
-    val info = Ph.Info
-    val unknown = Ph.Question
-    val check = Ph.Check
-    val refresh = Ph.ArrowClockwise
-    val offline = Ph.WifiSlash
-    val serverUnreachable = Ph.CloudSlash
-    val notAStudent = Ph.UserMinus
-    val noClass = Ph.UsersThree
-    val locked = Ph.LockSimple
+    val moderationWarn get() = PhFill.Warning
+    val moderationMute get() = PhFill.SpeakerSlash
+    val moderationBan get() = PhFill.Prohibit
+    val moderationQuote get() = PhFill.Quotes
+    val info get() = Ph.Info
+    val unknown get() = Ph.Question
+    val check get() = Ph.Check
+    val refresh get() = Ph.ArrowClockwise
+    val offline get() = Ph.WifiSlash
+    val serverUnreachable get() = Ph.CloudSlash
+    val notAStudent get() = Ph.UserMinus
+    val noClass get() = Ph.UsersThree
+    val locked get() = Ph.LockSimple
 
     // ── School domain ────────────────────────────────────────────────────────
 
-    val timetable = Ph.CalendarBlank
-    val calendarDay = Ph.CalendarDots
-    val exam = Ph.ClipboardText
-    val classHomework = PhBold.NotePencil
-    val absenceOpen = PhBold.XCircle
-    val noExam = PhFill.SealCheck
-    val grades = Ph.ChartBar
-    val todos = Ph.ListChecks
-    val reminders = Ph.Bell
-    val classMembers = Ph.UsersThree
-    val absences = Ph.CalendarX
-    val subjects = Ph.Books
-    val school = Ph.GraduationCap
-    val mensa = Ph.ForkKnife
-    val dish = Ph.Pizza
-    val holiday = Ph.Umbrella
-    val weekend = Ph.Sun
-    val place = Ph.MapPin
-    val room = Ph.MapPin
+    val timetable get() = Ph.CalendarBlank
+    val calendarDay get() = Ph.CalendarDots
+    val exam get() = Ph.ClipboardText
+    val classHomework get() = PhBold.NotePencil
+    val absenceOpen get() = PhBold.XCircle
+    val noExam get() = PhFill.SealCheck
+    val grades get() = Ph.ChartBar
+    val todos get() = Ph.ListChecks
+    val reminders get() = Ph.Bell
+    val classMembers get() = Ph.UsersThree
+    val absences get() = Ph.CalendarX
+    val subjects get() = Ph.Books
+    val school get() = Ph.GraduationCap
+    val mensa get() = Ph.ForkKnife
+    val dish get() = Ph.Pizza
+    val holiday get() = Ph.Umbrella
+    val weekend get() = Ph.Sun
+    val place get() = Ph.MapPin
+    val room get() = Ph.MapPin
     // The lesson popup, as the website's.
-    val lessonTeacher = Ph.ChalkboardTeacher
-    val lessonContent = Ph.BookOpenText
-    val lessonExam = Ph.ExamRegular
-    val lessonAbsent = Ph.UserMinus
+    val lessonTeacher get() = Ph.ChalkboardTeacher
+    val lessonContent get() = Ph.BookOpenText
+    val lessonExam get() = Ph.ExamRegular
+    val lessonAbsent get() = Ph.UserMinus
     /** The website's sheet close button (bold). */
-    val sheetClose = PhBold.X
+    val sheetClose get() = PhBold.X
     /** The recap story's buttons (bold, as the website's). */
-    val recapDown = PhBold.CaretDown
-    val recapUp = PhBold.CaretUp
-    val recapClose = PhBold.X
-    val recapBack = PhBold.ArrowLeft
-    val recapCheck = PhBold.Check
+    val recapDown get() = PhBold.CaretDown
+    val recapUp get() = PhBold.CaretUp
+    val recapClose get() = PhBold.X
+    val recapBack get() = PhBold.ArrowLeft
+    val recapCheck get() = PhBold.Check
     /** The last page: the whole story again (a rewind sign), one change back, the poster as it started, save, share. */
-    val recapReplay = PhFill.Rewind
-    val recapUndo = PhBold.ArrowUUpLeft
-    val recapReset = PhBold.ArrowCounterClockwise
-    val recapSave = PhBold.DownloadSimple
-    val recapShare = PhBold.ShareNetwork
-    val print = Ph.Printer
-    val openOut = Ph.ArrowSquareOut
-    val replacement = Ph.ArrowsLeftRight
-    val recent = Ph.ClockCounterClockwise
-    val target = Ph.Target
-    val document = Ph.FileText
-    val live = PhFill.Lightning
+    val recapReplay get() = PhFill.Rewind
+    val recapUndo get() = PhBold.ArrowUUpLeft
+    val recapReset get() = PhBold.ArrowCounterClockwise
+    val recapSave get() = PhBold.DownloadSimple
+    val recapShare get() = PhBold.ShareNetwork
+    val print get() = Ph.Printer
+    val openOut get() = Ph.ArrowSquareOut
+    val replacement get() = Ph.ArrowsLeftRight
+    val recent get() = Ph.ClockCounterClockwise
+    val target get() = Ph.Target
+    val document get() = Ph.FileText
+    val live get() = PhFill.Lightning
 
     // ── People / auth ────────────────────────────────────────────────────────
 
-    val person = Ph.User
-    val profile = Ph.UserCircle
-    val addAccount = Ph.UserPlus
-    val biometrics = Ph.Fingerprint
-    val password = Ph.Key
-    val signOut = Ph.SignOut
-    val delete = Ph.Trash
-    val clearCache = Ph.ArrowsCounterClockwise
-    val pendingSync = Ph.ClockCounterClockwise
-    val edit = Ph.PencilSimple
+    val person get() = Ph.User
+    val profile get() = Ph.UserCircle
+    val addAccount get() = Ph.UserPlus
+    val biometrics get() = Ph.Fingerprint
+    val password get() = Ph.Key
+    val signOut get() = Ph.SignOut
+    val delete get() = Ph.Trash
+    val clearCache get() = Ph.ArrowsCounterClockwise
+    val pendingSync get() = Ph.ClockCounterClockwise
+    val edit get() = Ph.PencilSimple
     /** Reporting someone else's comment. */
-    val report = Ph.Flag
-    val reply = Ph.ArrowBendUpLeft
-    val heart = Ph.Heart
-    val heartFilled = Ph.HeartFill
-    val comment = Ph.ChatCircle
-    val privacy = Ph.HandPalm
-    val security = Ph.ShieldCheck
-    val shield = Ph.Shield
+    val report get() = Ph.Flag
+    val reply get() = Ph.ArrowBendUpLeft
+    val heart get() = Ph.Heart
+    val heartFilled get() = Ph.HeartFill
+    val comment get() = Ph.ChatCircle
+    val privacy get() = Ph.HandPalm
+    val security get() = Ph.ShieldCheck
+    val shield get() = Ph.Shield
     /** "Am Computer anmelden": the website's QR code. */
-    val webSignIn = Ph.QrCode
+    val webSignIn get() = Ph.QrCode
 
     // ── Messages ─────────────────────────────────────────────────────────────
 
-    val messages = Ph.Envelope
-    val attachment = Ph.Paperclip
-    val file = Ph.File
-    val emptyFolder = Ph.Tray
-    val compose = Ph.PencilSimple
-    val sendMessage = Ph.PaperPlaneTilt
-    val markAllRead = Ph.Checks
-    val download = Ph.DownloadSimple
-    val filePdf = Ph.FilePdf
-    val fileImage = Ph.FileImage
+    val messages get() = Ph.Envelope
+    val attachment get() = Ph.Paperclip
+    val file get() = Ph.File
+    val emptyFolder get() = Ph.Tray
+    val compose get() = Ph.PencilSimple
+    val sendMessage get() = Ph.PaperPlaneTilt
+    val markAllRead get() = Ph.Checks
+    val download get() = Ph.DownloadSimple
+    val filePdf get() = Ph.FilePdf
+    val fileImage get() = Ph.FileImage
 
     // ── Time ─────────────────────────────────────────────────────────────────
 
-    val clock = Ph.Clock
-    val clockExact = Ph.Alarm
+    val clock get() = Ph.Clock
+    val clockExact get() = Ph.Alarm
 
     // ── Ratings ──────────────────────────────────────────────────────────────
 
     /** Sends Santa across the screen while the Christmas theme is on. */
-    val santa = Ph.Gift
-    val starFilled = PhFill.Star
-    val starEmpty = Ph.Star
+    val santa get() = Ph.Gift
+    val starFilled get() = PhFill.Star
+    val starEmpty get() = Ph.Star
 
     // ── Settings ─────────────────────────────────────────────────────────────
 
-    val appearance = Ph.PaintBrush
-    val themeLight = Ph.Sun
-    val themeDark = Ph.Moon
+    val appearance get() = Ph.PaintBrush
+    val themeLight get() = Ph.Sun
+    val themeDark get() = Ph.Moon
 
     // ── Controls ─────────────────────────────────────────────────────────────
 
-    val sort = Ph.ArrowsDownUp
+    val sort get() = Ph.ArrowsDownUp
 
     // ── Editing a list (Home-Anpassung) ──────────────────────────────────────
 
@@ -228,67 +228,69 @@ object PokyhIcons {
      * glyph, and a pair of arrows says "this moves, vertically" without one. Same vector as
      * [sort], which is the correct coincidence — both are about the order of a list.
      */
-    val dragHandle = Ph.ArrowsDownUp
+    val dragHandle get() = Ph.ArrowsDownUp
 
-    val reset = Ph.ArrowsCounterClockwise
-    val undo = Ph.ArrowUUpLeft
-    val radioOn = PhFill.CheckCircle
-    val radioOff = Ph.Circle
-    val dot = PhFill.Circle
+    val reset get() = Ph.ArrowsCounterClockwise
+    val undo get() = Ph.ArrowUUpLeft
+    val radioOn get() = PhFill.CheckCircle
+    val radioOff get() = Ph.Circle
+    val dot get() = PhFill.Circle
 
     // ── Coloured tiles ───────────────────────────────────────────────────────
     // The large, faint, filled picture on a tile of Home and School: iOS' symbols in this family.
 
-    val tileGrades = PhFill.ChartBar
-    val tileMessages = PhFill.Envelope
-    val tileAbsences = PhFill.UserMinus
-    val tileTodos = PhFill.ListChecks
-    val tileReminders = PhFill.Bell
-    val tileClassRegister = PhFill.Book
-    val tileClass = PhFill.UsersThree
-    val tileNotebook = PhFill.Note
-    val tileDocuments = PhFill.Folder
+    val tileGrades get() = PhFill.ChartBar
+    val tileMessages get() = PhFill.Envelope
+    val tileAbsences get() = PhFill.UserMinus
+    val tileTodos get() = PhFill.ListChecks
+    val tileReminders get() = PhFill.Bell
+    val tileClassRegister get() = PhFill.Book
+    val tileClass get() = PhFill.UsersThree
+    val tileNotebook get() = PhFill.Note
+    val tileDocuments get() = PhFill.Folder
+    val tileParentDays get() = PhFill.ChalkboardTeacher
 
     // ── Places ───────────────────────────────────────────────────────────────
     // The same places where they stand small, in the search and in lists.
 
-    val decorSubjects = Ph.Books
+    val decorSubjects get() = Ph.Books
     /** A subject's trend: up (and turned down for falling), level. */
-    val trendUp = Ph.ArrowUpRight
-    val trendFlat = Ph.ArrowRight
-    val decorAbsences = Ph.CalendarX
-    val decorTodos = Ph.PencilRuler
-    val decorReminders = Ph.Bell
-    val decorClassRegister = Ph.BookBookmark
-    val decorClassMembers = Ph.UsersThree
+    val trendUp get() = Ph.ArrowUpRight
+    val trendFlat get() = Ph.ArrowRight
+    val decorAbsences get() = Ph.CalendarX
+    val decorTodos get() = Ph.PencilRuler
+    val decorReminders get() = Ph.Bell
+    val decorClassRegister get() = Ph.BookBookmark
+    val decorClassMembers get() = Ph.UsersThree
+    val decorParentDays get() = Ph.ChalkboardTeacher
 
     // ── Lesson marks ─────────────────────────────────────────────────────────
     // What WebUntis's per-period `icons` array can say. See [lessonMarkIcon].
 
-    val markHomework = Ph.Backpack
-    val markNote = Ph.FileText
-    val markExam = Ph.ClipboardText
-    val markAttachment = Ph.Paperclip
-    val markSubstitution = Ph.ArrowsLeftRight
-    val markOnline = Ph.Lightning
-    val markClassRegister = Ph.BookBookmark
-    val markUnknown = Ph.Info
+    val markHomework get() = Ph.Backpack
+    val markNote get() = Ph.FileText
+    val markExam get() = Ph.ClipboardText
+    val markAttachment get() = Ph.Paperclip
+    val markSubstitution get() = Ph.ArrowsLeftRight
+    val markOnline get() = Ph.Lightning
+    val markClassRegister get() = Ph.BookBookmark
+    val markUnknown get() = Ph.Info
 
     // ── Added with the web features (bell, settings, language, password, support) ──
 
-    val showPassword = Ph.Eye
-    val hidePassword = Ph.EyeSlash
-    val notifications = Ph.Bell
+    val showPassword get() = Ph.Eye
+    val hidePassword get() = Ph.EyeSlash
+    val notifications get() = Ph.Bell
     /** The streak is lit: one of the filled states (a status, like a badge). */
-    val streak = PhFill.Fire
-    val streakOut = Ph.Fire
-    val reminderSoon = PhFill.BellRinging
-    val reminderNew = Ph.BellRinging
-    val settings = Ph.GearSix
-    val language = Ph.Globe
-    val support = Ph.Coffee
-    val copy = Ph.Copy
-    val absenceCalculator = Ph.Calculator
+    val streak get() = PhFill.Fire
+    val streakOut get() = Ph.Fire
+    val reminderSoon get() = PhFill.BellRinging
+    val reminderNew get() = Ph.BellRinging
+    val settings get() = Ph.GearSix
+    val language get() = Ph.Globe
+    val support get() = Ph.Coffee
+    val copy get() = Ph.Copy
+    val absenceCalculator get() = Ph.Calculator
 }
 
 /**

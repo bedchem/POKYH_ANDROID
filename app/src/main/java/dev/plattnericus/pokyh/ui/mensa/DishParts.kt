@@ -1,11 +1,12 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import androidx.compose.foundation.border
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.theme.wideAs
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,7 +95,7 @@ internal fun dishDayLabel(dish: Dish): String {
     return when (days) {
         0L -> t.today
         1L -> t.tomorrow
-        else -> java.time.format.DateTimeFormatter.ofPattern(I18n.s.mensa.dayPattern, I18n.lang.value.locale).format(date)
+        else -> dateFormat(I18n.s.mensa.dayPattern, I18n.lang.value.locale).format(date)
             .replaceFirstChar { it.titlecase(I18n.lang.value.locale) }
     }
 }

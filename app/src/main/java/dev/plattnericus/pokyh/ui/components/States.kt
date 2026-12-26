@@ -46,7 +46,7 @@ fun PixelSpriteArt(sprite: PixelSprite, modifier: Modifier = Modifier, width: Dp
     ArtSwitch(
         modifier.width(width),
         pixel = { PixelArt(scene = stateScene(sprite), modifier = Modifier.width(width)) },
-        clean = { CleanArt(cleanScene(sprite), Modifier.width(width)) },
+        clean = { CleanArt(cleanScene(sprite), Modifier.width(width), slow = true) },
     )
 }
 

@@ -1,5 +1,15 @@
 package dev.plattnericus.pokyh.ui.stage
 
+import androidx.compose.ui.input.pointer.pointerInput
+import dev.plattnericus.pokyh.ui.theme.FirstStrokes
+import dev.plattnericus.pokyh.ui.theme.FAINT
+import dev.plattnericus.pokyh.ui.clean.FIRST_MOODS
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.SideEffect
+import kotlinx.coroutines.withContext
+import dev.plattnericus.pokyh.ui.theme.untilSmooth
+import dev.plattnericus.pokyh.ui.clean.paintAhead
+import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.season.Snowfall
 import dev.plattnericus.pokyh.ui.pixel.Wear
@@ -144,7 +154,8 @@ internal fun StageScaffold(
     val status = WindowInsets.statusBars
 
     // The logo of the start stays until the sheet is there.
-    StageRoom(stage, figure = !bare || stage.starting) {
+    // Over the app (another account): a touch beside the fields must not reach what lies beneath.
+    StageRoom(stage, Modifier.pointerInput(Unit) {}, figure = !bare || stage.starting) {
         behind()
         Layout(
             contents = listOf(
@@ -185,7 +196,14 @@ internal fun StageScaffold(
                 val left = sx + (sheet - inner) / 2
                 // Beside the stage the form stands in the middle of its height.
                 val lead = if (beside) ((tall - hug - under) / 2).roundToInt().coerceAtLeast(0) else 0
-                val seen: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { alpha = 1 - carry.value }
+                // While the logo stands the sheet is where it will be, but not to be seen: its letters and
+                // shapes are painted for the first time then, and not on its way up.
+                val seen: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
+                    val rehearses = stage.starting && !away && !beside
+                    alpha = if (rehearses) FAINT else 1 - carry.value
+                    translationY = if (rehearses) -fall else 0f
+                    compositingStrategy = if (rehearses) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
+                }
                 body.forEach { it.placeWithLayer(left, sy + lead, layerBlock = seen) }
                 foot.forEach { it.placeWithLayer(left, if (beside) sy + lead + hug else sy + tall.roundToInt() - under, layerBlock = seen) }
             }
@@ -216,6 +234,7 @@ internal fun StageRoom(stage: Stage, modifier: Modifier = Modifier, ground: Bool
         content()
         StartName(stage)
         if (figure) Figure(stage, dark)
+        if (stage.starting && !stage.still) FirstStrokes(stage.drawn)
         if (!stage.still) {
             Bubble(stage)
             Touch(stage)
@@ -261,11 +280,19 @@ private fun Spotlight(stage: Stage, dark: Boolean) {
 @Composable
 internal fun Figure(stage: Stage, dark: Boolean) {
     if (LocalArtStyle.current == ArtStyle.Pixel) {
+        SideEffect { stage.painted.complete() }
         PixelFigure(stage)
         return
     }
     val painter = remember(dark) { CleanPainter(dark, pictures = true) }
     val stance = remember { Stance() }
+    LaunchedEffect(stage, dark) {
+        // What it does first is needed in a moment, all the rest once it stands there itself.
+        if (stage.starting) withContext(Work.reading) { paintAhead(stage.quality, dark, FIRST_MOODS) }
+        stage.painted.complete()
+        untilSmooth()
+        withContext(Work.reading) { paintAhead(stage.quality, dark) }
+    }
     // The system's own picture of it has no hat: it is put on as it wakes.
     val hat = animateFloatAsState(if (LocalSeason.current == Season.Christmas && !stage.starting) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "hat")
     Canvas(Modifier.fillMaxSize().ownLayer()) {

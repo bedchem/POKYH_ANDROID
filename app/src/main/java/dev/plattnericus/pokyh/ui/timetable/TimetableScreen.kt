@@ -2,6 +2,18 @@
 
 package dev.plattnericus.pokyh.ui.timetable
 
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
+import dev.plattnericus.pokyh.ui.theme.SubjectHues
+import dev.plattnericus.pokyh.core.i18n.I18n
+import dev.plattnericus.pokyh.core.calm.HoldCalm
+import dev.plattnericus.pokyh.core.calm.Calm
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
@@ -93,6 +105,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import dev.plattnericus.pokyh.ui.theme.wideContent
 import kotlinx.datetime.number
 
+/** So many weeks still slide past; what is further away is simply there. */
+private const val QUICK_TAPS = 6
+
 /**
  * The timetable. Under the header one line with everything the week can be set to: which one it is,
  * between the arrows to the ones beside it (a swipe does the same), the school year, the other
@@ -114,14 +129,37 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
         pageCount = { TIMETABLE_PAGE_COUNT },
     )
 
-    // Pager settles on a page (swipe OR a programmatic animateScrollToPage below) -> tell the
-    // ViewModel, which updates the header + (re)loads/prefetches that week.
+    // Nothing new lands while a week slides under the finger.
+    HoldCalm { pagerState.isScrollInProgress }
+
+    // Who moved the weeks last, the finger or a button: only one of them may say which week it is. A second
+    // tap on an arrow breaks off the slide of the first, and the week it stood at for that moment used to be
+    // taken for the one that was wanted: the date jumped back and the tap was lost.
+    var swiped by remember { mutableStateOf(false) }
+    var sent by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pagerState) {
+        pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) swiped = true }
+    }
+    fun send(week: (Int) -> Unit) {
+        // On from the week a swipe is still sliding to; else from the one the last tap asked for.
+        val from = if (swiped && pagerState.isScrollInProgress) pagerState.targetPage - TIMETABLE_PAGE_SPAN else viewModel.ui.value.weekOffset
+        swiped = false
+        sent++
+        week(from)
+    }
+
+    // The weeks stand still -> tell the ViewModel, which updates the header + (re)loads/prefetches that week.
     // The first emission is skipped: it is only the page the pager was restored at, and reporting
     // it would overwrite a week the ViewModel was sent to while this screen was not shown. The
     // effect below scrolls the pager to the ViewModel's week instead.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
-            viewModel.onWeekPageVisible(page - TIMETABLE_PAGE_SPAN)
+        var told: Int? = null
+        snapshotFlow { if (pagerState.isScrollInProgress) null else pagerState.currentPage }.drop(1).filterNotNull().collect { page ->
+            val offset = page - TIMETABLE_PAGE_SPAN
+            val wanted = viewModel.ui.value.weekOffset
+            if (if (offset == wanted) offset == told else !swiped) return@collect
+            told = offset
+            viewModel.onWeekPageVisible(offset)
         }
     }
     // A tick under the finger as the next week takes over, as a wheel gives it.
@@ -130,14 +168,17 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
     }
     // Header chevrons / "Heute" change `ui.weekOffset` directly -> drive the pager to match.
     // Guarded to week-mode only: the pager isn't part of the tree while in day mode.
-    LaunchedEffect(ui.weekOffset, ui.mode) {
+    LaunchedEffect(ui.weekOffset, ui.mode, sent) {
         if (ui.mode != TimetableMode.WEEK) return@LaunchedEffect
         val target = (ui.weekOffset + TIMETABLE_PAGE_SPAN).coerceIn(0, TIMETABLE_PAGE_COUNT - 1)
+        // It says itself that it was swiped there.
+        if (swiped && pagerState.currentPage == target) return@LaunchedEffect
+        swiped = false
         // A year-picker jump spans hundreds of pages — animating that would load every week on
-        // the way, so only a step to a neighbouring week slides.
+        // the way, so only a few steps (quick taps on an arrow) slide.
         when {
-            pagerState.currentPage == target -> Unit
-            abs(pagerState.currentPage - target) > 2 -> pagerState.scrollToPage(target)
+            pagerState.currentPage == target && abs(pagerState.currentPageOffsetFraction) < 0.001f -> Unit
+            abs(pagerState.currentPage - target) > QUICK_TAPS -> pagerState.scrollToPage(target)
             else -> pagerState.animateScrollToPage(target)
         }
     }
@@ -176,37 +217,50 @@ fun TimetableScreen(onNavigate: (String) -> Unit, viewModel: TimetableViewModel 
                 year = shownYear,
                 years = years,
                 onYear = viewModel::selectSchoolYear,
-                onPrev = { viewModel.setWeekOffset((ui.weekOffset - 1).coerceAtLeast(-TIMETABLE_PAGE_SPAN)) },
-                onNext = { viewModel.setWeekOffset((ui.weekOffset + 1).coerceAtMost(TIMETABLE_PAGE_SPAN)) },
+                onPrev = { send { viewModel.setWeekOffset((it - 1).coerceAtLeast(-TIMETABLE_PAGE_SPAN)) } },
+                onNext = { send { viewModel.setWeekOffset((it + 1).coerceAtMost(TIMETABLE_PAGE_SPAN)) } },
                 // Not for the Digitales Register: it shows pupils their own timetable only.
                 source = if (viewModel.otherTimetables) ({ m -> SourceSwitch(source, onOpen = { pickingSource = true }, onClear = { viewModel.chooseSource(null) }, m) }) else null,
                 exporting = ui.exporting,
                 onExportWeek = { viewModel.exportWeek(context) },
                 onExportExams = if (source == null) ({ viewModel.exportExams(context) }) else null,
+                figures = if (phone) null else shownPage?.let { page -> { m -> WeekFigures(page.entries, viewModel.todayDateNum(), m) } },
             )
             // Only over a week restored from the disk.
             AsOfLabel(savedAt = shownPage?.savedAt ?: 0L, stale = shownPage?.stale == true, modifier = Modifier.padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.sm))
-            if (!phone) {
-                shownPage?.let { WeekFigures(it.entries, viewModel.todayDateNum()) }
-            }
-            // The weeks beside the shown one are laid out ahead, so a swipe lands on a drawn week.
+            // The weeks beside the shown one are laid out ahead, so a swipe lands on a drawn week; not
+            // while the page itself still slides in.
+            var beside by remember { mutableIntStateOf(0) }
+            LaunchedEffect(Unit) { Calm.awaitLong(200); beside = 1 }
+            var room by rememberGridRoom()
+            val density = LocalDensity.current
+            val now = rememberSchoolNow(viewModel::todayDateNum)
+            val apart = rememberApart()
             val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
             PokyhPullRefresh(refreshing, viewModel.pull::down) {
-            HorizontalPager(state = pagerState, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { page ->
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = beside,
+                modifier = Modifier.fillMaxSize().onSizeChanged { size ->
+                    val measured = GridRoom(size.width, size.height, density.density, density.fontScale)
+                    room = measured
+                    WeekPlans.tell(context, measured)
+                },
+            ) { page ->
                 val offset = page - TIMETABLE_PAGE_SPAN
                 WeekPageContent(
                     state = pages[offset] ?: WeekPageState.Loading,
-                    dayLabels = viewModel.dayLabels,
-                    dates = (0 until 6).map { viewModel.dateOf(offset, it) },
-                    dayNums = (0 until 6).map { viewModel.dateNumOf(offset, it) },
-                    todayNum = viewModel.todayDateNum(),
+                    monday = viewModel.mondayOf(offset),
+                    room = room,
+                    now = now,
+                    apart = apart,
                     onTap = viewModel::showDetail,
                     onRetry = { viewModel.retryWeek(offset) },
                     // Another timetable shows nobody's absences.
                     absences = if (source != null) emptyList() else absences[viewModel.schoolYearOf(offset)].orEmpty(),
                 )
             }
-            TodayPill(ui.weekOffset, onToday = viewModel::goToday, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = PokyhSpacing.lg))
+            TodayPill(ui.weekOffset, onToday = { send { viewModel.goToday() } }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = PokyhSpacing.lg))
             }
         }
     }
@@ -249,31 +303,59 @@ private fun WeekControls(
     exporting: Boolean,
     onExportWeek: () -> Unit,
     onExportExams: (() -> Unit)?,
+    /** On a wide window: what of the week is out of the ordinary. */
+    figures: (@Composable (Modifier) -> Unit)?,
 ) {
     val t = strings().timetable
     var exportOpen by remember { mutableStateOf(false) }
+    val export: @Composable () -> Unit = {
+        Box {
+            HeaderIcon(PokyhIcons.share, t.export, enabled = !exporting) { exportOpen = true }
+            HeaderMenu(exportOpen, onDismiss = { exportOpen = false }) {
+                Choice(t.exportWeek, icon = PokyhIcons.timetable, onClick = onExportWeek)
+                if (onExportExams != null) Choice(t.exportExams, icon = PokyhIcons.exam, onClick = onExportExams)
+            }
+        }
+    }
+    val name: @Composable (Modifier) -> Unit = { m ->
+        Column(m.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+            PokyhFittedText(week, style = PokyhType.headline.copy(fontWeight = FontWeight.ExtraBold), color = PokyhTheme.colors.textPrimary, maxLines = 1, minScale = 0.8f)
+            PokyhFittedText(detail, style = PokyhType.caption, color = PokyhTheme.colors.textSecondary, maxLines = 1, minScale = 0.8f)
+        }
+    }
+    val under = Modifier.padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.md)
+    // A window on its side has width to spend and little height: everything in one line, as the web's bar.
+    // The arrows stay under the finger there too, the week between them has a width of its own.
+    if (dev.plattnericus.pokyh.ui.theme.widthClass() == dev.plattnericus.pokyh.ui.theme.WidthClass.Expanded) {
+        val all = LocalConfiguration.current.screenWidthDp >= 1160
+        PageControls(Modifier.padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.sm)) {
+            source?.invoke(Modifier.widthIn(max = 200.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HeaderIcon(PokyhIcons.chevronLeft, t.prevWeek, onClick = onPrev)
+                name(Modifier.width(176.dp))
+                HeaderIcon(PokyhIcons.chevronRight, t.nextWeek, onClick = onNext)
+            }
+            Box(Modifier.weight(1f)) { if (all) figures?.invoke(Modifier.align(Alignment.Center)) }
+            export()
+            YearMenu(year, years, onYear, short = source != null || !all)
+        }
+        if (!all) figures?.invoke(under)
+        return
+    }
     // First what is shown, whose timetable and of which year, then when. The arrows stand at the edges, so
     // they stay under the finger however long the week's name is.
     Column(Modifier.padding(bottom = PokyhSpacing.sm)) {
         PageControls(Modifier.padding(horizontal = PokyhSpacing.screenH)) {
             Row(Modifier.weight(1f)) { source?.invoke(Modifier) }
-            Box {
-                HeaderIcon(PokyhIcons.share, t.export, enabled = !exporting) { exportOpen = true }
-                HeaderMenu(exportOpen, onDismiss = { exportOpen = false }) {
-                    Choice(t.exportWeek, icon = PokyhIcons.timetable, onClick = onExportWeek)
-                    if (onExportExams != null) Choice(t.exportExams, icon = PokyhIcons.exam, onClick = onExportExams)
-                }
-            }
+            export()
             YearMenu(year, years, onYear, short = source != null)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
             HeaderIcon(PokyhIcons.chevronLeft, t.prevWeek, onClick = onPrev)
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-                PokyhFittedText(week, style = PokyhType.headline.copy(fontWeight = FontWeight.ExtraBold), color = PokyhTheme.colors.textPrimary, maxLines = 1, minScale = 0.8f)
-                PokyhFittedText(detail, style = PokyhType.caption, color = PokyhTheme.colors.textSecondary, maxLines = 1, minScale = 0.8f)
-            }
+            name(Modifier.weight(1f))
             HeaderIcon(PokyhIcons.chevronRight, t.nextWeek, onClick = onNext)
         }
+        figures?.invoke(under.padding(top = PokyhSpacing.xs))
     }
 }
 
@@ -314,7 +396,7 @@ private fun TodayPill(offset: Int, onToday: () -> Unit, modifier: Modifier = Mod
 
 /** On a wide window: the day's lessons, and what of the week is out of the ordinary. */
 @Composable
-private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.TimetableEntry>, todayNum: Int) {
+private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.TimetableEntry>, todayNum: Int, modifier: Modifier = Modifier) {
     val t = strings().timetable
     val dark = PokyhTheme.colors.isDark
     val todayActive = entries.filter { it.date == todayNum && !it.isCancelled }
@@ -328,7 +410,7 @@ private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.Timetabl
         Triple(entries.count { it.isSubstitution && !it.isCancelled }, t.substitutions, dev.plattnericus.pokyh.ui.theme.PokyhDecorative.periwinkle(dark).ink),
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.md),
+        modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         figures.forEach { (count, label, ink) ->
@@ -338,8 +420,8 @@ private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.Timetabl
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val color = if (count == 0) PokyhTheme.colors.textTertiary else ink
-                Text("$count", style = PokyhType.callout.copy(fontWeight = FontWeight.ExtraBold), color = color)
-                Text(label, style = PokyhType.footnote, color = color)
+                Text("$count", style = PokyhType.callout.copy(fontWeight = FontWeight.ExtraBold), color = color, maxLines = 1)
+                Text(label, style = PokyhType.footnote, color = color, maxLines = 1)
             }
         }
     }
@@ -350,10 +432,10 @@ private fun WeekFigures(entries: List<dev.plattnericus.pokyh.data.model.Timetabl
 @Composable
 private fun WeekPageContent(
     state: WeekPageState,
-    dayLabels: List<String>,
-    dates: List<LocalDate>,
-    dayNums: List<Int>,
-    todayNum: Int,
+    monday: LocalDate,
+    room: GridRoom?,
+    now: State<SchoolNow>,
+    apart: Boolean,
     onTap: (MergedSlot) -> Unit,
     onRetry: () -> Unit,
     absences: List<AbsenceEntry>,
@@ -366,18 +448,18 @@ private fun WeekPageContent(
                 // An empty week off the disk is not proof of holidays — only a live answer is.
                 OfflineStateView(title = strings().timetable.unknownTitle, message = strings().timetable.offlineUnknown, onRetry = onRetry)
             } else {
-                val dayEntries = (0 until 6).map { d -> state.entries.filter { it.date == dayNums[d] } }
-                WeekGrid(
-                    dayEntries = dayEntries,
-                    dayLabels = dayLabels,
-                    dates = dates,
-                    todayNum = todayNum,
-                    dayNums = dayNums,
-                    anyDayHasEntries = state.entries.isNotEmpty(),
+                val lang by I18n.lang.collectAsStateWithLifecycle()
+                val hues = SubjectHues.version.intValue
+                val plan = rememberWeekPlan(remember(state.entries, monday, room, lang, hues) { room?.let { WeekAsk(state.entries, monday, it, lang, hues) } })
+                if (plan == null) WeekGridSkeleton(Modifier.fillMaxSize())
+                else WeekGrid(
+                    plan = plan,
+                    now = now,
                     onTap = onTap,
+                    apart = apart,
                     modifier = Modifier.fillMaxSize(),
                     absences = absences,
-                    empty = if (state.entries.isNotEmpty()) null else ({ HolidayWeek(month = dates.first().month.number, name = dev.plattnericus.pokyh.core.util.holidayNameOn(dayNums.first())) }),
+                    empty = if (state.entries.isNotEmpty()) null else ({ HolidayWeek(month = monday.month.number, name = dev.plattnericus.pokyh.core.util.holidayNameOn(plan.days.first().dayNum)) }),
                 )
             }
         }

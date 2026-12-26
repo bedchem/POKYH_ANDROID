@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.state.Pull
 import kotlinx.coroutines.Job
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
@@ -221,7 +222,7 @@ private fun placeOf(city: String?, region: String?, country: String): String =
 private fun whenText(iso: String): String = runCatching {
     val l = I18n.lang.value
     java.time.OffsetDateTime.parse(iso).atZoneSameInstant(java.time.ZoneId.systemDefault())
-        .format(java.time.format.DateTimeFormatter.ofPattern(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM yyyy, HH:mm" else "d MMM yyyy, HH:mm", l.locale))
+        .format(dateFormat(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM yyyy, HH:mm" else "d MMM yyyy, HH:mm", l.locale))
 }.getOrDefault(iso.take(16).replace('T', ' '))
 
 @Composable

@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.navigation
 
+import dev.plattnericus.pokyh.ui.theme.InkIcon
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.Dp
 import dev.plattnericus.pokyh.ui.theme.pressable
 import androidx.compose.animation.animateColorAsState
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Icon
 import dev.plattnericus.pokyh.ui.components.PokyhFittedText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,9 +38,7 @@ import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
-import dev.plattnericus.pokyh.ui.theme.floatingSurface
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateFloatAsState
@@ -121,7 +121,7 @@ fun PokyhBottomNav(
 private fun BarTab(item: PokyhNavItem, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = PokyhTheme.colors
     val tone = PokyhDecorative.periwinkle(colors.isDark)
-    val ink by animateColorAsState(
+    val ink = animateColorAsState(
         targetValue = if (isSelected) tone.ink else colors.textTertiary,
         animationSpec = tween(250),
         label = "tabInk",
@@ -144,12 +144,7 @@ private fun BarTab(item: PokyhNavItem, isSelected: Boolean, onClick: () -> Unit,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(PillWidth, PillHeight), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (isSelected) PokyhIcons.navSelected(item.icon) else item.icon,
-                contentDescription = item.label,
-                tint = ink,
-                modifier = Modifier.size(item.iconSize),
-            )
+            InkIcon(if (isSelected) PokyhIcons.navSelected(item.icon) else item.icon, item.label, item.iconSize) { ink.value }
             if (item.badge > 0) {
                 // The web's badge: its left edge 8dp right of the middle, 2dp from the top, ringed in the bar's tone.
                 dev.plattnericus.pokyh.ui.components.UnreadBadge(
@@ -162,45 +157,14 @@ private fun BarTab(item: PokyhNavItem, isSelected: Boolean, onClick: () -> Unit,
         PokyhFittedText(
             text = item.label,
             style = PokyhType.navLabel.copy(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight(650), letterSpacing = (-0.005).em),
-            color = ink,
+            ink = { ink.value },
             maxLines = 1,
         )
     }
 }
 
 /**
- * The tab bar on a mid-size window (a small tablet, a phone on its side): the same bar, floating
- * above the bottom edge and no wider than a phone's — a bar stretched across 800dp spreads five
- * small targets so far apart that reaching from one to the next is a journey.
- */
-@Composable
-fun PokyhFloatingNav(
-    items: List<PokyhNavItem>,
-    selected: AppTab,
-    onSelect: (AppTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = PokyhSpacing.md), contentAlignment = Alignment.Center) {
-        Row(
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .padding(horizontal = PokyhSpacing.lg)
-                .floatingSurface(shape = PokyhShapes.xxl, color = PokyhTheme.colors.nav)
-                .clip(PokyhShapes.xxl)
-                .padding(horizontal = PokyhSpacing.sm, vertical = PokyhSpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items.forEach { item ->
-                PokyhBottomNavItem(item = item, isSelected = item.tab == selected, onClick = { onSelect(item.tab) }, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-/**
- * The tabs on a wide window, as the web's side bar shows them folded: a column at the left edge
+ * The tabs on a tablet or a phone on its side, as the web's side bar shows them folded: a column at the left edge
  * in the bar's own tone, each place an icon over its name, the POKYH mark on top. Content then
  * gets the whole height, which on a tablet on its side is what there is least of.
  */
@@ -250,12 +214,12 @@ private fun PokyhBottomNavItem(
     val spec = tween<Color>(PokyhMotion.durationStandard)
 
     val tone = PokyhDecorative.periwinkle(colors.isDark)
-    val indicatorColor by animateColorAsState(
+    val indicatorColor = animateColorAsState(
         targetValue = if (isSelected) tone.fill else tone.fill.copy(alpha = 0f),
         animationSpec = spec,
         label = "navIndicator",
     )
-    val contentColor by animateColorAsState(
+    val contentColor = animateColorAsState(
         targetValue = if (isSelected) tone.ink else colors.textTertiary,
         animationSpec = spec,
         label = "navContent",
@@ -280,15 +244,10 @@ private fun PokyhBottomNavItem(
             modifier = Modifier
                 .width(indicatorWidth)
                 .height(32.dp)
-                .background(indicatorColor, PokyhShapes.pill),
+                .drawBehind { drawRoundRect(indicatorColor.value, cornerRadius = CornerRadius(size.height / 2)) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (isSelected) PokyhIcons.navSelected(item.icon) else item.icon,
-                contentDescription = item.label,
-                tint = contentColor,
-                modifier = Modifier.size(item.iconSize),
-            )
+            InkIcon(if (isSelected) PokyhIcons.navSelected(item.icon) else item.icon, item.label, item.iconSize) { contentColor.value }
             if (item.badge > 0) {
                 dev.plattnericus.pokyh.ui.components.UnreadBadge(
                     count = item.badge,
@@ -301,7 +260,7 @@ private fun PokyhBottomNavItem(
             PokyhFittedText(
                 text = item.label,
                 style = PokyhType.navLabel.copy(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight(650)),
-                color = contentColor,
+                ink = { contentColor.value },
                 maxLines = 1,
             )
         }

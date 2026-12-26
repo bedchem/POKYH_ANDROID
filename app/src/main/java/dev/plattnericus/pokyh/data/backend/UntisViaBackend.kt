@@ -11,7 +11,7 @@ import dev.plattnericus.pokyh.data.model.AppError
 import dev.plattnericus.pokyh.data.model.UserSession
 import dev.plattnericus.pokyh.data.network.Config
 import dev.plattnericus.pokyh.data.untis.UntisClient
-import kotlinx.coroutines.Dispatchers
+import dev.plattnericus.pokyh.core.calm.Work
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -36,7 +36,7 @@ import javax.inject.Singleton
  * [Unsupported]); the caller then does it on the device, as before.
  */
 @Singleton
-class UntisViaBackend @Inject constructor(private val okHttpClient: OkHttpClient) {
+class UntisViaBackend @Inject constructor(private val okHttpClient: OkHttpClient, private val untis: UntisClient) {
 
     /** The backend can't do this for the app (an older one, or it couldn't check the session): nothing was done. */
     class Unsupported(reason: String) : Exception(reason)
@@ -48,7 +48,7 @@ class UntisViaBackend @Inject constructor(private val okHttpClient: OkHttpClient
         val json: JsonDyn get() = runCatching { JsonDyn.parse(text) }.getOrElse { JsonDyn.parse("{}") }
     }
 
-    private suspend fun call(session: UserSession, token: String, path: String, body: JSONObject? = null): Answer = withContext(Dispatchers.IO) {
+    private suspend fun call(session: UserSession, token: String, path: String, body: JSONObject? = null): Answer = withContext(Work.waiting) {
         if (session.sessionId.isBlank()) throw Unsupported("no_untis_session")
         // A register account has no WebUntis session to hand over; UntisClient answers for it.
         if (session.isRegister) throw Unsupported("register")
@@ -57,7 +57,7 @@ class UntisViaBackend @Inject constructor(private val okHttpClient: OkHttpClient
             .url(Config.backendURL + "/webuntis" + path)
             .header("X-API-Key", BuildConfig.BACKEND_API_KEY)
             .header("Authorization", "Bearer $token")
-            .header("X-Untis-Session", session.sessionId)
+            .header("X-Untis-Session", untis.newest(session).sessionId)
             .header("X-Untis-School", school.loginName)
             .header("X-Untis-Server", school.server)
             .apply { if (body != null) post(body.toString().toRequestBody(jsonType)) }

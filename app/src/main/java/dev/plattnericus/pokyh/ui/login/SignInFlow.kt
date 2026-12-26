@@ -479,7 +479,7 @@ internal fun SaveRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(PokyhIcons.biometrics, contentDescription = null, tint = PokyhTheme.colors.textSecondary, modifier = Modifier.size(20.dp))
         Text(text, style = PokyhType.callout, color = PokyhTheme.colors.textPrimary, modifier = Modifier.weight(1f))
-        WebSwitch(on, onChange)
+        WebSwitch(on, onChange, name = text)
     }
 }
 

@@ -54,6 +54,9 @@ object Config {
         const val messagesSent = "/api/rest/view/v1/messages/sent"
         const val messagesDrafts = "/api/rest/view/v1/messages/drafts"
         const val classregEvents = "/api/classreg/classregevents"
+        /** The parent-teacher days; before a registration starts only the classic Today page has them. */
+        const val parentDays = "/api/rest/view/v1/parent-teacher-day/dashboard"
+        const val todayPage = "/main.do"
         const val classServices = "/api/classreg/classservices"
         const val homeworks = "/api/homeworks/lessons"
         const val lessonDetail = "/api/rest/view/v2/calendar-entry/detail"

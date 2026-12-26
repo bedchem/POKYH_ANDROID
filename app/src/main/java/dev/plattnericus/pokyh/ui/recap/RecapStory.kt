@@ -338,6 +338,12 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
     val answers = remember { mutableStateMapOf<String, Int>().apply { putAll(recap.mark?.answers.orEmpty()) } }
     val hasOverview = remember { recap.finishedAt != null }
     var overview by remember { mutableStateOf(hasOverview) }
+    // The overview has faded in over the story and hides all of it.
+    var covered by remember { mutableStateOf(hasOverview) }
+    LaunchedEffect(overview) {
+        if (overview) delay(450)
+        covered = overview
+    }
     // Otherwise the story goes on where it was left (on any device).
     var resumeAt by remember { mutableStateOf(if (hasOverview) null else recap.mark?.page) }
     var current by remember { mutableIntStateOf(0) }
@@ -638,7 +644,8 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
             val x = pages[i]
             val c = x.slide.theme.colors
             val active = i == current
-            val near = abs(i - current) <= 1
+            // Under the overview, which covers all of it, the story neither moves nor is drawn.
+            val near = abs(i - current) <= 1 && !(covered && overview && ready && !nothing)
             // Coming in (either way), a page shows only its ground; the page just left keeps its content as it goes.
             val leaving = i == prev && i == current - dir
             Box(
@@ -648,10 +655,13 @@ private fun RecapStoryView(recap: BackendClient.Recap, store: RecapStore, appSta
                     .then(if (active) Modifier else Modifier.semantics { hideFromAccessibility() }),
             ) {
                 if (near) {
-                    TerrainBackdrop(waves, i, c.soft, clock, flowing = !reduced && (active || pager.isScrollInProgress))
+                    TerrainBackdrop(
+                        waves, i, c.soft, clock, flowing = !reduced && (active || pager.isScrollInProgress),
+                        seen = { abs(pager.currentPage + pager.currentPageOffsetFraction - i) < 1f },
+                    )
                     StoryGrain()
                 }
-                if (active && x.kind == Page.Kind.Summary) {
+                if (near && active && x.kind == Page.Kind.Summary) {
                     PosterEditor(recap.titleIn(lang.code), firstName, items, c, screen.w, screen.h, screen.top, screen.bottom, lang)
                 } else if (near && x.kind != Page.Kind.Summary && (active || leaving)) {
                     key(if (active) "${x.id}#$arrival" else "${x.id}#left") {
@@ -800,12 +810,11 @@ private fun IntroStart(colors: StoryColors, screen: Screen, lang: Lang, ready: B
 @Composable
 private fun ScrollHint(text: String, colors: StoryColors) {
     val reduced = rememberReducedMotion()
-    val seconds by rememberSeconds(!reduced)
-    val p = (seconds % 1.4) / 1.4
-    val y = if (reduced) 0.0 else -5 * track(at(0.0, 0.0, Ease.EaseInOut), at(0.5, 1.0, Ease.EaseInOut), at(1.0, 0.0))(p)
+    val seconds = rememberSeconds(!reduced)
+    val bob = remember { track(at(0.0, 0.0, Ease.EaseInOut), at(0.5, 1.0, Ease.EaseInOut), at(1.0, 0.0)) }
     val density = LocalDensity.current
     Row(
-        Modifier.offset(y = y.toFloat().dp).semantics { hideFromAccessibility() },
+        Modifier.graphicsLayer { if (!reduced) translationY = -5.dp.toPx() * bob((seconds.value % 1.4) / 1.4).toFloat() }.semantics { hideFromAccessibility() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

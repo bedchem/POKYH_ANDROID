@@ -2,12 +2,19 @@
 
 package dev.plattnericus.pokyh.ui.classroom
 
+import dev.plattnericus.pokyh.core.util.weekRolledOver
+import dev.plattnericus.pokyh.core.util.toYyyyMMdd
+import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
+import dev.plattnericus.pokyh.core.util.todayLocalDate
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.DateTimeUnit
+import dev.plattnericus.pokyh.ui.components.SkeletonBlock
+import dev.plattnericus.pokyh.core.util.schoolWeekMonday
+import dev.plattnericus.pokyh.core.i18n.I18n
+import androidx.compose.foundation.layout.ColumnScope
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.PokyhSection
-import dev.plattnericus.pokyh.ui.components.PixelState
-import dev.plattnericus.pokyh.ui.pixel.PixelSprite
-import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
 import dev.plattnericus.pokyh.ui.classreg.ClassregEntryList
 import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
@@ -36,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,18 +70,18 @@ import dev.plattnericus.pokyh.core.i18n.strings
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
-private val Weekdays: List<String> get() = dev.plattnericus.pokyh.core.i18n.I18n.s.common.weekdaysShort
+private val Weekdays: List<String> get() = I18n.s.common.weekdaysShort
 
 /**
- * Klasse — the web frontend's class page, rebuilt for the phone.
+ * Klasse — what is ahead for the class, soonest first.
  *
- * Same sections in the same order as `app/class/page.tsx` (github.com/bedchem/pokyh-frontend):
- * the class header, new class-register entries (last 3 months), open absences, Klassendienste,
- * Prüfungen and Hausaufgaben split by this/next week, and only then the member list.
+ * The two weeks come first, each with its exams and homework on one line of time: that is what one
+ * opens the page for. Then the absences that still want an excuse, the class register's last three
+ * months, and the class duties, which hardly ever change.
  *
- * Every section renders even when it has nothing to show — the empty line is the content. That's
- * intentional: a class page that hides its empty halves changes shape week to week, and you
- * can't tell "nothing due" from "didn't load".
+ * Every part keeps its place even with nothing in it, so the page has the same shape every week and
+ * "nothing due" can't be taken for "didn't load". But nothing is said in a line, without a picture:
+ * several empty parts under each other are the usual case here, not the exception.
  */
 @Composable
 fun ClassScreen(
@@ -97,9 +103,6 @@ fun ClassScreen(
             )
         },
     ) { innerPadding ->
-        // The web's class page (app/[lang]/(app)/class/page.tsx), one column on phones: the
-        // register's last three months, the class duties, the open absences, then this and next
-        // week's exams and homework.
         val refreshing by viewModel.pull.refreshing.collectAsStateWithLifecycle()
         PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(innerPadding)) { Column(
             modifier = Modifier
@@ -109,65 +112,40 @@ fun ClassScreen(
                 .padding(top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section)) {
-                if (!viewModel.isRegister) PokyhSection(
-                    title = "${t.classreg} · ${t.last3Months.replaceFirstChar { it.lowercase() }}",
+                val monday = remember { schoolWeekMonday() }
+                val time = strings().timetable
+                // From Saturday evening on the coming week is the first one here: it is named as the timetable names it.
+                val rolled = remember { weekRolledOver() }
+                val second = monday.plus(7, DateTimeUnit.DAY)
+                WeekSection(
+                    title = if (rolled) time.nextWeek else time.thisWeek, monday = monday, loading = overview.loading && (overview.thisWeekUnknown || overview.homeworkUnknown),
+                    exams = overview.examsThisWeek, examsUnknown = overview.thisWeekUnknown, noExams = if (rolled) t.noExamsNextWeek else t.noExamsThisWeek,
+                    homework = overview.homeworkThisWeek, homeworkUnknown = overview.homeworkUnknown, noHomework = if (rolled) t.noHomeworkNextWeek else t.noHomeworkThisWeek,
                     modifier = Modifier.fadeIn(),
-                    onOpen = { onNavigate(PokyhDestinations.CLASSREG_EVENTS) },
-                ) {
-                    ListBody(
-                        items = overview.recentEvents,
-                        loading = overview.loading,
-                        empty = if (overview.eventsUnknown) OFFLINE_NOT_STORED else t.noClassreg3,
-                        failed = overview.eventsUnknown,
-                    ) { ClassregEntryList(overview.recentEvents) }
-                }
+                )
+                WeekSection(
+                    title = if (rolled) strings().mensa.fromDate(strings().common.dayMonth(second.day, second.month.number)) else time.nextWeek, monday = second, loading = overview.loading && (overview.nextWeekUnknown || overview.homeworkUnknown),
+                    exams = overview.examsNextWeek, examsUnknown = overview.nextWeekUnknown, noExams = if (rolled) t.noExamsThen else t.noExamsNextWeek,
+                    homework = overview.homeworkNextWeek, homeworkUnknown = overview.homeworkUnknown, noHomework = if (rolled) t.noHomeworkThen else t.noHomeworkNextWeek,
+                    modifier = Modifier.fadeIn(40),
+                )
 
-                if (!viewModel.isRegister) PokyhSection(title = t.services, modifier = Modifier.fadeIn(40)) {
-                    ListBody(
-                        items = overview.classServices,
-                        loading = overview.loading,
-                        empty = if (overview.servicesUnknown) OFFLINE_NOT_STORED else t.noServices,
-                        failed = overview.servicesUnknown,
-                    ) {
-                        WebList(overview.classServices) { i, service -> ClassServiceRow(service, i) }
+                PokyhSection(title = t.openAbsences, modifier = Modifier.fadeIn(80), onOpen = { onNavigate(PokyhDestinations.ABSENCES) }) {
+                    Listed(overview.openAbsences, overview.loading, overview.absencesUnknown, t.noOpenAbsences) { all ->
+                        val shown = all.take(4)
+                        Rows(notes = listOfNotNull((all.size - shown.size).takeIf { it > 0 }?.let { t.more(it) })) { shown.forEach { OpenAbsenceRow(it) } }
                     }
                 }
 
-                PokyhSection(
-                    title = t.openAbsences,
-                    modifier = Modifier.fadeIn(80),
-                    onOpen = { onNavigate(PokyhDestinations.ABSENCES) },
-                ) {
-                    val shown = overview.openAbsences.take(4)
-                    ListBody(
-                        items = shown,
-                        loading = overview.loading,
-                        empty = if (overview.absencesUnknown) OFFLINE_NOT_STORED else t.noOpenAbsences,
-                        failed = overview.absencesUnknown,
-                    ) {
-                        WebList(shown, footer = (overview.openAbsences.size - 4).takeIf { it > 0 }?.let { t.more(it) }) { _, a -> OpenAbsenceRow(a) }
+                // The Digitales Register keeps neither of these.
+                if (!viewModel.isRegister) {
+                    PokyhSection(title = t.classreg, modifier = Modifier.fadeIn(120), onOpen = { onNavigate(PokyhDestinations.CLASSREG_EVENTS) }) {
+                        Listed(overview.recentEvents, overview.loading, overview.eventsUnknown, t.noClassreg3) { ClassregEntryList(it) }
                     }
-                }
-
-                val monday = remember { dev.plattnericus.pokyh.core.util.schoolWeekMonday() }
-                val nextMonday = monday.plus(7, kotlinx.datetime.DateTimeUnit.DAY)
-                PokyhSection(
-                    title = t.exams,
-                    modifier = Modifier.fadeIn(120),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
-                        WeekBlock(strings().timetable.thisWeek, weekRange(monday), overview.loading, overview.thisWeekUnknown, overview.examsThisWeek, t.noExamsThisWeek) { _, e -> ExamRow(e) }
-                        WeekBlock(strings().timetable.nextWeek, weekRange(nextMonday), overview.loading, overview.nextWeekUnknown, overview.examsNextWeek, t.noExamsNextWeek) { _, e -> ExamRow(e) }
-                    }
-                }
-
-                PokyhSection(
-                    title = t.homework,
-                    modifier = Modifier.fadeIn(160),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
-                        WeekBlock(strings().timetable.thisWeek, weekRange(monday), overview.loading, overview.homeworkUnknown, overview.homeworkThisWeek, t.noHomeworkThisWeek) { _, h -> HomeworkRow(h) }
-                        WeekBlock(strings().timetable.nextWeek, weekRange(nextMonday), overview.loading, overview.homeworkUnknown, overview.homeworkNextWeek, t.noHomeworkNextWeek) { _, h -> HomeworkRow(h) }
+                    PokyhSection(title = t.services, modifier = Modifier.fadeIn(160)) {
+                        Listed(overview.classServices, overview.loading, overview.servicesUnknown, t.noServices) { services ->
+                            Rows { services.forEachIndexed { i, service -> ClassServiceRow(service, i) } }
+                        }
                     }
                 }
             }
@@ -176,83 +154,112 @@ fun ClassScreen(
 }
 
 /** "27. Okt. – 31. Okt.": the school week from its Monday, as the web's weekRange. */
-private fun weekRange(monday: kotlinx.datetime.LocalDate): String {
-    val c = dev.plattnericus.pokyh.core.i18n.I18n.s.common
-    val friday = monday.plus(4, kotlinx.datetime.DateTimeUnit.DAY)
+private fun weekRange(monday: LocalDate): String {
+    val c = I18n.s.common
+    val friday = monday.plus(4, DateTimeUnit.DAY)
     return c.dayMonthShort(monday.day, monday.month.number) + " – " + c.dayMonthShort(friday.day, friday.month.number)
 }
 
-// ── The web's pieces ────────────────────────────────────────────────────────
+// ── A week ──────────────────────────────────────────────────────────────────
 
-/** The web's `SectionLink`: "Alle" and a caret, 14sp semibold in ink-2. */
-/** The web's `ListBody`: a skeleton while loading, a pixel state when empty, else the list. */
-@Composable
-private fun <T> ListBody(items: List<T>, loading: Boolean, empty: String, failed: Boolean, content: @Composable () -> Unit) {
-    when {
-        items.isEmpty() && loading -> LoadingLines()
-        items.isEmpty() -> Box(Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(PokyhTheme.colors.card)) {
-            PixelState(title = empty, sprite = if (failed) PixelSprite.Unplugged else PixelSprite.Empty, compact = true)
-        }
-        else -> content()
+/** What a day asks for: an exam, or homework that has to be done by then. */
+internal sealed interface Due {
+    val day: Int
+
+    data class Exam(val exam: TimetableEntry) : Due {
+        override val day get() = exam.date
+    }
+
+    data class Homework(val homework: HomeworkItem) : Due {
+        override val day get() = homework.dueDate
     }
 }
 
-/** Rows on one surface (the web's `ul.squircle rounded-[24px] bg-surface p-2`). */
-@Composable
-private fun <T> WebList(items: List<T>, footer: String? = null, row: @Composable (Int, T) -> Unit) {
-    val colors = PokyhTheme.colors
-    Column(Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(colors.card).padding(8.dp)) {
-        items.forEachIndexed { i, item ->
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) { row(i, item) }
-        }
-        if (footer != null) {
-            Text(footer, style = PokyhType.callout.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold), color = colors.textSecondary, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp))
-        }
-    }
-}
+/** Both on one line of time. On the same day the homework comes first: it is due before the lessons begin. */
+internal fun dueInOrder(exams: List<TimetableEntry>, homework: List<HomeworkItem>): List<Due> =
+    (homework.map { Due.Homework(it) } + exams.map { Due.Exam(it) })
+        .sortedWith(compareBy({ it.day }, { (it as? Due.Exam)?.exam?.startTime ?: 0 }))
 
-/**
- * One week of exams or homework (the web's `weekBlock`): its name and dates over the list; empty,
- * a small sun and the sentence on the surface.
- */
+/** One school week: what is due, day by day, and in a line what there is none of. */
 @Composable
-private fun <T> WeekBlock(label: String, dates: String, loading: Boolean, failed: Boolean, items: List<T>, emptyText: String, row: @Composable (Int, T) -> Unit) {
-    val colors = PokyhTheme.colors
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-            Text(label, style = PokyhType.callout.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold), color = colors.textPrimary, modifier = Modifier.weight(1f))
-            Text(dates, style = PokyhType.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold).monospacedDigits(), color = colors.textTertiary)
-        }
-        when {
-            loading && items.isEmpty() -> LoadingLines()
-            items.isEmpty() -> Row(
-                Modifier.fillMaxWidth().clip(PokyhShapes.lg).background(colors.card).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                PixelSpriteArt(if (failed) PixelSprite.Unplugged else PixelSprite.Sun, width = 60.dp)
-                Text(if (failed) OFFLINE_NOT_STORED else emptyText, style = PokyhType.callout.copy(fontSize = 14.sp), color = colors.textSecondary)
-            }
-            else -> WebList(items, row = row)
-        }
-    }
-}
-
-/** A loading list's skeleton. */
-@Composable
-private fun LoadingLines() {
-    Column(
-        Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(PokyhTheme.colors.card).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md),
+private fun WeekSection(
+    title: String,
+    monday: LocalDate,
+    loading: Boolean,
+    exams: List<TimetableEntry>,
+    examsUnknown: Boolean,
+    noExams: String,
+    homework: List<HomeworkItem>,
+    homeworkUnknown: Boolean,
+    noHomework: String,
+    modifier: Modifier = Modifier,
+) {
+    val t = strings().tasks
+    val due = remember(exams, homework) { dueInOrder(exams, homework) }
+    val today = remember { todayLocalDate().toYyyyMMdd() }
+    PokyhSection(
+        title = title,
+        modifier = modifier,
+        trailing = { Text(weekRange(monday), style = PokyhType.footnote.semibold().monospacedDigits(), color = PokyhTheme.colors.textTertiary) },
     ) {
-        dev.plattnericus.pokyh.ui.components.SkeletonBlock(height = 16.dp, width = 180.dp)
-        dev.plattnericus.pokyh.ui.components.SkeletonBlock(height = 14.dp, width = 120.dp)
+        if (loading) return@PokyhSection LoadingLines()
+        val notes = when {
+            examsUnknown && homeworkUnknown -> listOf(t.offlineNotStored)
+            due.isEmpty() && !examsUnknown && !homeworkUnknown -> listOf(t.nothingDue)
+            else -> listOfNotNull(
+                if (examsUnknown) "${t.exams}: ${t.offlineNotStored}" else noExams.takeIf { exams.isEmpty() },
+                if (homeworkUnknown) "${t.homework}: ${t.offlineNotStored}" else noHomework.takeIf { homework.isEmpty() },
+            )
+        }
+        Rows(notes, quiet = due.isNotEmpty()) {
+            due.forEach {
+                // What is over stays readable, but steps back behind what is still to come.
+                Box(if (it.day < today) Modifier.alpha(0.62f) else Modifier) {
+                    when (it) {
+                        is Due.Exam -> ExamRow(it.exam)
+                        is Due.Homework -> HomeworkRow(it.homework)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── The pieces ──────────────────────────────────────────────────────────────
+
+/** A part of the page: lines while it loads, what it holds, or in a line that it holds nothing. */
+@Composable
+private fun <T> Listed(items: List<T>, loading: Boolean, unknown: Boolean, empty: String, content: @Composable (List<T>) -> Unit) = when {
+    items.isNotEmpty() -> content(items)
+    loading && unknown -> LoadingLines()
+    else -> Rows(notes = listOf(if (unknown) strings().tasks.offlineNotStored else empty), quiet = false) {}
+}
+
+/** Rows on one card, and under them in a line each what there is to say besides; [quiet] where that is not the main thing. */
+@Composable
+private fun Rows(notes: List<String> = emptyList(), quiet: Boolean = true, rows: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(PokyhShapes.xl).background(PokyhTheme.colors.card).padding(PokyhSpacing.card),
+        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
+    ) {
+        rows()
+        val colors = PokyhTheme.colors
+        notes.forEach { Text(it, style = if (quiet) PokyhType.footnote else PokyhType.callout, color = if (quiet) colors.textTertiary else colors.textSecondary) }
+    }
+}
+
+/** While a part loads: about as tall as its first row, so little moves when that comes. */
+@Composable
+private fun LoadingLines() = Rows {
+    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
+        SkeletonBlock(height = 16.dp, width = 180.dp)
+        SkeletonBlock(height = 14.dp, width = 120.dp)
     }
 }
 
 /** The web's `DayTile`: the weekday over the day of the month, 48dp, in a tone. */
 @Composable
-private fun DayTile(date: kotlinx.datetime.LocalDate, tone: DecorativeTone) {
+private fun DayTile(date: LocalDate, tone: DecorativeTone) {
     Column(
         Modifier.size(48.dp).clip(PokyhShapes.md).background(tone.fill),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -305,7 +312,7 @@ private fun ExamRow(exam: TimetableEntry) {
         Column(Modifier.weight(1f)) {
             Text(exam.subjectLong.ifEmpty { exam.subjectName.ifEmpty { strings().tasks.exam } }, style = PokyhType.headline.copy(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
             Text(
-                "${Fmt.time(exam.startTime)} – ${Fmt.time(exam.endTime)}" + (if (room != null) " · $room" else ""),
+                "${strings().tasks.exam} · ${Fmt.time(exam.startTime)} – ${Fmt.time(exam.endTime)}" + (if (room != null) " · $room" else ""),
                 style = PokyhType.callout.copy(fontSize = 13.5.sp).monospacedDigits(),
                 color = colors.textSecondary,
                 modifier = Modifier.padding(top = 2.dp),
@@ -335,31 +342,18 @@ private fun ClassServiceRow(service: ClassService, index: Int) {
     }
 }
 
-/** Homework: a sage pencil tile, the subject, the task, and when it is due. */
+/** Homework: a sage day tile for when it is due, the subject, the task. */
 @Composable
 private fun HomeworkRow(homework: HomeworkItem) {
     val colors = PokyhTheme.colors
-    val sage = PokyhDecorative.sage(colors.isDark)
-    val due = homework.dueDate.toLocalDate()
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(48.dp).clip(PokyhShapes.md).background(sage.fill), contentAlignment = Alignment.Center) {
-            Icon(PokyhIcons.classHomework, contentDescription = null, tint = sage.ink, modifier = Modifier.size(22.dp))
-        }
+        DayTile(homework.dueDate.toLocalDate(), PokyhDecorative.sage(colors.isDark))
         Column(Modifier.weight(1f)) {
             Text(homework.subject.ifEmpty { "-" }, style = PokyhType.headline.copy(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
+            Text(strings().register.homework, style = PokyhType.callout.copy(fontSize = 13.5.sp), color = colors.textSecondary, modifier = Modifier.padding(top = 2.dp))
             if (homework.text.isNotEmpty()) {
-                Text(homework.text, style = PokyhType.callout.copy(fontSize = 14.sp), color = colors.textSecondary, modifier = Modifier.padding(top = 2.dp))
+                Text(homework.text, style = PokyhType.callout.copy(fontSize = 13.5.sp), color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
             }
-            val c = strings().common
-            Text(
-                "${strings().tasks.due}: ${Weekdays[(due.dayOfWeek.isoDayNumber - 1).coerceIn(0, 6)]} ${c.dayMonthShort(due.day, due.month.number)}",
-                style = PokyhType.caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
-                color = colors.textSecondary,
-                modifier = Modifier.padding(top = 6.dp).clip(PokyhShapes.pill).background(colors.cardAlt).padding(horizontal = 10.dp, vertical = 2.dp),
-            )
         }
     }
 }
-
-/** Empty-line text for a section whose source failed offline with nothing stored. */
-private val OFFLINE_NOT_STORED: String get() = dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.offlineNotStored

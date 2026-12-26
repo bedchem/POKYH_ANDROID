@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.register
 
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
@@ -57,7 +58,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * The register's notebook ("Merkheft"), as the website's /notebook: coming and past days, each
@@ -81,7 +81,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
     fun dayLabel(d: LocalDate): String = when (d) {
         today -> t.today
         today.plusDays(1) -> t.tomorrow
-        else -> d.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", locale)).replaceFirstChar { it.uppercase() }
+        else -> d.format(dateFormat("EEEE, d. MMMM", locale)).replaceFirstChar { it.uppercase() }
     }
 
     PokyhPage(
@@ -109,7 +109,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
                         (1L..14L).map { today.plusDays(it) }.forEach { d ->
                             val on = d == day
                             Text(
-                                if (d == today.plusDays(1)) t.tomorrow else d.format(DateTimeFormatter.ofPattern("EE d.M.", locale)),
+                                if (d == today.plusDays(1)) t.tomorrow else d.format(dateFormat("EE d.M.", locale)),
                                 style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (on) Brand.onAccent else PokyhTheme.colors.textPrimary,
                                 modifier = Modifier

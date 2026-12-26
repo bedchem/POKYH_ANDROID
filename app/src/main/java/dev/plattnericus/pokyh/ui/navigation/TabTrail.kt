@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.navigation
 
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -120,6 +121,8 @@ internal fun Modifier.giveBack(nav: NavHostController, entry: NavBackStackEntry,
     return graphicsLayer {
         val p = pulled.value
         translationX = way * p * GIVE * size.width
+        // Each part by itself: a page as large as the screen painted into a picture first is what weak graphics choke on.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
         alpha = 1f - p * FADE
     }
 }

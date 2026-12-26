@@ -27,7 +27,7 @@ class MessageCenterTest {
         assertEquals("/api/rest/view/v2/messages/users", w.path)
         assertEquals("POST", w.method)
         assertEquals("Ausflug", w["subject"])
-        assertEquals("<p>Hallo</p><p>bis morgen</p>", w["content"])
+        assertEquals("Hallo<br><br>bis morgen", w["content"])
         assertEquals(listOf("9"), w.request.getValue("recipientUserIds").jsonArray.map { it.jsonPrimitive.content })
         // The field names WebUntis turns down.
         assertTrue(listOf("recipientPersons", "recipientGroups", "recipientOption").none { it in w.request })
@@ -48,11 +48,11 @@ class MessageCenterTest {
     }
 
     @Test
-    fun `text becomes escaped paragraphs`() {
-        assertEquals("<p>a &lt; b &amp; &quot;c&quot; &#39;d&#39;</p>", MessageCenter.html("a < b & \"c\" 'd'"))
-        assertEquals("<p>one<br>two</p><p>three</p>", MessageCenter.html("one\r\ntwo\n\n\n\nthree"))
+    fun `text is escaped, and its lines are kept apart by breaks alone`() {
+        assertEquals("a &lt; b &amp; &quot;c&quot; &#39;d&#39;", MessageCenter.html("a < b & \"c\" 'd'"))
+        assertEquals("one<br>two<br><br>three", MessageCenter.html("one  \r\ntwo\n\n\n\nthree"))
         assertEquals("", MessageCenter.html("   \n\n "))
-        assertEquals(MessageCenter.TEXT_LIMIT + 7, MessageCenter.html("x".repeat(20_000)).length)
+        assertEquals(MessageCenter.TEXT_LIMIT, MessageCenter.html("x".repeat(20_000)).length)
     }
 
     @Test

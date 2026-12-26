@@ -1,10 +1,11 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.ui.components.SkeletonTextPair
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.ui.theme.pressHighlight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,12 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +39,6 @@ import dev.plattnericus.pokyh.data.model.TimetableSource
 import dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhSegmentedControl
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
@@ -105,7 +102,7 @@ internal fun OtherTimetableSheet(source: TimetableSource?, viewModel: TimetableV
     val list = lists[kind]
     val shown = list.orEmpty().filter { query.isBlank() || "${it.name} ${it.longName}".contains(query.trim(), ignoreCase = true) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, shape = PokyhShapes.sheet) {
+    PokyhSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
             Text(t.otherTimetables, style = PokyhType.title2, color = colors.textPrimary)
             val own = source == null
@@ -134,9 +131,8 @@ internal fun OtherTimetableSheet(source: TimetableSource?, viewModel: TimetableV
                 PokyhTextField(value = query, onValueChange = { query = it }, placeholder = t.otherSearch, leadingIcon = PokyhIcons.search, modifier = Modifier.fillMaxWidth())
             }
             when {
-                loading -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.textTertiary)
-                }
+                // One row, as tall as a real one: most schools show the own class alone.
+                loading -> Box(Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) { SkeletonTextPair() }
                 kind in failed -> Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
                     Text(t.otherFailed, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = Brand.danger)
                     PokyhSecondaryButton(text = strings().common.retry, icon = PokyhIcons.refresh, onClick = { viewModel.loadFilters(kind, force = true) })

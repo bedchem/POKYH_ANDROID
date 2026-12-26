@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.clean
 
+import kotlinx.coroutines.yield
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import dev.plattnericus.pokyh.core.util.Ease
 import dev.plattnericus.pokyh.ui.pixel.Mascot.Eyes
@@ -205,6 +207,25 @@ internal class Stance {
 private val BOLTS = arrayOf(floatArrayOf(-4f, 1f, -14f, 0f), floatArrayOf(43f, 15f, 12f, 0f), floatArrayOf(-4f, 16f, -22f, 0.5f), floatArrayOf(42f, -1f, 18f, 0.5f))
 
 // ── The actor ────────────────────────────────────────────────────────────────
+
+/**
+ * Paints everything the app's moods are made of, in [quality]: a part that is painted when its pose
+ * comes takes its time out of the motion that begins just then. Not for the main thread.
+ */
+internal suspend fun paintAhead(quality: Float, dark: Boolean, moods: List<Mood> = MOODS) {
+    val nowhere = Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+    val painter = CleanPainter(dark, pictures = true)
+    for (mood in moods) {
+        yield()
+        MascotFilm().apply { feel(mood, 0f) }.draw(nowhere, painter, t = 1f, u = 1f, quality = quality, stance = Stance(), shadow = true, hat = 1f)
+    }
+}
+
+/** What it does as soon as the app is up. */
+internal val FIRST_MOODS = listOf(Moods.wave, Moods.calm)
+
+/** First what comes next: at work, then the thumb and the wave. */
+private val MOODS = listOf(Moods.working, Moods.thumbsUp, Moods.wave, Moods.calm, Moods.ohNo, Moods.startled, Moods.coverEyes, Moods.peek, Moods.search, Moods.nothingFound)
 
 /** The mascot over time: say what it feels with [feel], and [draw] it at any moment after. */
 internal class MascotFilm {

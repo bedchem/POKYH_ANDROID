@@ -1,5 +1,10 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextAlign
@@ -110,6 +115,9 @@ fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope
     PokyhCard(modifier, padding = 0.dp) { Column(Modifier.fillMaxWidth().padding(vertical = PokyhSpacing.sm), content = content) }
 }
 
+/** The title of the setting a control belongs to. */
+private val LocalSettingName = compositionLocalOf<String?> { null }
+
 /** A row's own room: the card's inset at the sides, and enough above and below to stand apart without a line. */
 private val RowPadding = PaddingValues(horizontal = PokyhSpacing.card, vertical = 14.dp)
 
@@ -155,12 +163,12 @@ fun SettingsItem(
                 // A switch keeps its size and the text wraps beside it: measured first, a hint longer
                 // than a line used to take the whole row and leave the switch no width at all.
                 text(if (value) Modifier else Modifier.weight(1f))
-                Box(if (value) Modifier.weight(1f, fill = false).fillMaxWidth().wrapEnd() else Modifier) { control() }
+                Box(if (value) Modifier.weight(1f, fill = false).fillMaxWidth().wrapEnd() else Modifier) { CompositionLocalProvider(LocalSettingName provides title, content = control) }
             }
         } else {
             Column(Modifier.fillMaxWidth().padding(RowPadding), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 text(Modifier.fillMaxWidth())
-                control()
+                CompositionLocalProvider(LocalSettingName provides title, content = control)
             }
         }
     }
@@ -492,7 +500,14 @@ fun AnswerRow(
 
 /** The switch: 50 × 30, the accent when on. Held, its knob stretches towards the other side; let go, it slides there. */
 @Composable
-fun WebSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun WebSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    /** What it switches, for who can't see the row: its setting's title by itself. */
+    name: String? = LocalSettingName.current,
+) {
     val colors = PokyhTheme.colors
     val haptics = rememberHaptics()
     val source = remember { MutableInteractionSource() }
@@ -506,7 +521,8 @@ fun WebSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mo
             .alpha(if (enabled) 1f else 0.5f)
             .clip(CircleShape)
             .drawBehind { drawRect(track) }
-            .clickable(enabled = enabled, role = Role.Switch, interactionSource = source, indication = null) { haptics.toggled(!checked); onCheckedChange(!checked) }
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, interactionSource = source, indication = null) { haptics.toggled(it); onCheckedChange(it) }
+            .semantics { if (name != null) contentDescription = name }
             .drawBehind {
                 val inset = 3.dp.toPx()
                 val height = size.height - 2 * inset

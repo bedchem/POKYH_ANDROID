@@ -2,11 +2,16 @@
 
 package dev.plattnericus.pokyh.ui.classreg
 
+import dev.plattnericus.pokyh.ui.components.pokyhListCard
+import dev.plattnericus.pokyh.ui.components.PokyhSectionHeader
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.YearMenu
 import dev.plattnericus.pokyh.ui.components.PageControls
 import dev.plattnericus.pokyh.ui.components.QuietMenu
-import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,8 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,7 +63,10 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    val scroll = rememberScrollState()
+    var range by rememberSaveable { mutableStateOf(ClassregRange.All) }
+    var sort by rememberSaveable { mutableStateOf(ClassregSort.DateDesc) }
+    val t = strings().tasks
+    val groups = remember(events, range, sort, t.noCategory) { classregGroups(events, range, sort, t.noCategory) }
 
     PokyhPage(
         topBar = {
@@ -71,28 +77,48 @@ fun ClassregEventsScreen(onNavigateBack: () -> Unit = {}, viewModel: ClassregVie
             )
         },
     ) { innerPadding ->
-        PokyhPullRefresh(refreshing, viewModel::refresh, Modifier.padding(innerPadding)) { Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scroll)
-                .padding(horizontal = PokyhSpacing.screenH)
-                .padding(bottom = PokyhSpacing.xxxl),
-        ) {
-            PageControls(Modifier.padding(bottom = PokyhSpacing.md).fadeIn()) { YearMenu(year, years, viewModel::selectYear) }
-            when {
-                loading -> ListSkeleton()
-                error != null -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
-                events.isEmpty() -> EmptyStateView(
-                    sprite = dev.plattnericus.pokyh.ui.pixel.PixelSprite.Empty,
-                    title = strings().tasks.classregEmpty,
-                    subtitle = strings().tasks.classregEmptyText,
-                )
-                else -> Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section)) {
-                    ClassregStats(events, Modifier.fadeIn())
-                    ClassregList(events)
+        PokyhPullRefresh(refreshing, viewModel::refresh, Modifier.padding(innerPadding)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = PokyhSpacing.xxxl),
+            ) {
+                item(key = "controls") {
+                    PageControls(Modifier.padding(bottom = PokyhSpacing.md).fadeIn()) { YearMenu(year, years, viewModel::selectYear) }
+                }
+                when {
+                    loading -> item(key = "loading") { ListSkeleton() }
+                    error != null && events.isEmpty() -> item(key = "error") { ErrorStateView(message = error!!, onRetry = viewModel::retry) }
+                    events.isEmpty() -> item(key = "empty") {
+                        EmptyStateView(
+                            sprite = dev.plattnericus.pokyh.ui.pixel.PixelSprite.Empty,
+                            title = t.classregEmpty,
+                            subtitle = t.classregEmptyText,
+                        )
+                    }
+                    else -> {
+                        item(key = "stats") { ClassregStats(events, Modifier.fadeIn()) }
+                        item(key = "choice") {
+                            ClassregChoice(range, { range = it }, sort, { sort = it }, Modifier.padding(top = PokyhSpacing.section))
+                        }
+                        if (groups.isEmpty()) item(key = "none") {
+                            Text(t.noEntriesRange, style = PokyhType.callout, color = PokyhTheme.colors.textTertiary, modifier = Modifier.padding(top = PokyhSpacing.section).padding(vertical = PokyhSpacing.lg))
+                        }
+                        groups.forEach { group ->
+                            item(key = "$sort ${group.key}") {
+                                PokyhSectionHeader(
+                                    title = group.title,
+                                    modifier = Modifier.padding(top = PokyhSpacing.section, bottom = PokyhSpacing.headerContent).fadeIn(),
+                                    trailing = { Text("${group.entries.size}", style = PokyhType.callout.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = PokyhTheme.colors.textSecondary) },
+                                )
+                            }
+                            pokyhListCard(group.entries, key = { "$sort ${group.key} ${it.id}" }) { entry ->
+                                Box(Modifier.padding(horizontal = 8.dp)) { ClassregEntryRow(entry) }
+                            }
+                        }
+                    }
                 }
             }
-        } }
+        }
     }
 }
 
@@ -131,7 +157,7 @@ private fun categoryTone(category: String, reason: String = "") = classregTone(c
 
 private fun classregDate(n: Int, pattern: String): String = runCatching {
     val l = dev.plattnericus.pokyh.core.i18n.I18n.lang.value
-    java.time.LocalDate.of(n / 10000, n / 100 % 100, n % 100).format(java.time.format.DateTimeFormatter.ofPattern(pattern, l.locale))
+    java.time.LocalDate.of(n / 10000, n / 100 % 100, n % 100).format(dateFormat(pattern, l.locale))
 }.getOrDefault("")
 
 /** The year in four figures and the split by category, as on the web. */
@@ -155,7 +181,9 @@ private fun ClassregStats(events: List<ClassregEvent>, modifier: Modifier = Modi
         modifier.fillMaxWidth().background(colors.card, PokyhShapes.xl).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        figures.chunked(2).forEach { row ->
+        // In pairs on phones, all in one row where there is room.
+        val across = if (dev.plattnericus.pokyh.ui.theme.widthClass() == dev.plattnericus.pokyh.ui.theme.WidthClass.Compact) 2 else figures.size
+        figures.chunked(across).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 row.forEachIndexed { i, (label, value) ->
                     Column(Modifier.weight(1f)) {
@@ -171,7 +199,7 @@ private fun ClassregStats(events: List<ClassregEvent>, modifier: Modifier = Modi
                         )
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         if (categories.size > 1) {
@@ -193,67 +221,53 @@ private fun ClassregStats(events: List<ClassregEvent>, modifier: Modifier = Modi
     }
 }
 
+private class ClassregGroup(val key: String, val title: String, val entries: List<ClassregEvent>)
+
 /** The entries in a time range, sorted and grouped: by month, or by subject or category. */
-@Composable
-private fun ClassregList(events: List<ClassregEvent>) {
-    val t = strings().tasks
-    var range by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ClassregRange.All) }
-    var sort by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ClassregSort.DateDesc) }
-    val noCategory = t.noCategory
-    val groups = remember(events, range, sort, noCategory) {
-        val cutoff = when (range) {
-            ClassregRange.All -> 0
-            ClassregRange.Month -> java.time.LocalDate.now().minusMonths(1).let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
-            ClassregRange.Months3 -> java.time.LocalDate.now().minusMonths(3).let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
-        }
-        val list = events.filter { it.createDate >= cutoff }.let { l -> if (sort == ClassregSort.DateAsc) l.sortedWith(compareBy<ClassregEvent>({ it.createDate }, { it.createTime })) else l.sortedWith(compareByDescending<ClassregEvent> { it.createDate }.thenByDescending { it.createTime }) }
-        val grouped = list.groupBy {
-            when (sort) {
-                ClassregSort.Subject -> it.subjectName.ifBlank { "-" }
-                ClassregSort.Category -> it.categoryName.ifBlank { noCategory }
-                else -> (it.createDate / 100).toString()
-            }
-        }.toList()
-        val ordered = if (sort == ClassregSort.Subject || sort == ClassregSort.Category) grouped.sortedBy { it.first.lowercase() } else grouped
-        ordered.map { (key, items) ->
-            val title = if (sort == ClassregSort.Subject || sort == ClassregSort.Category) key
-            else classregDate(items.first().createDate, "LLLL yyyy").replaceFirstChar { it.titlecase(dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
-            Triple(key, title, items)
-        }
+private fun classregGroups(events: List<ClassregEvent>, range: ClassregRange, sort: ClassregSort, noCategory: String): List<ClassregGroup> {
+    val cutoff = when (range) {
+        ClassregRange.All -> 0
+        ClassregRange.Month -> java.time.LocalDate.now().minusMonths(1).let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+        ClassregRange.Months3 -> java.time.LocalDate.now().minusMonths(3).let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section)) {
-        androidx.compose.foundation.layout.FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            dev.plattnericus.pokyh.ui.components.WebSegmented(
-                value = range,
-                options = listOf(ClassregRange.All to t.filterAll, ClassregRange.Month to t.filter1m, ClassregRange.Months3 to t.filter3m),
-                onChange = { range = it },
-            )
-            QuietMenu(
-                value = sort,
-                options = listOf(ClassregSort.DateDesc to t.sortDateDesc, ClassregSort.DateAsc to t.sortDateAsc, ClassregSort.Subject to t.sortSubject, ClassregSort.Category to t.sortCategory),
-                onChange = { sort = it },
-                icon = PokyhIcons.sort,
-            )
+    val list = events.filter { it.createDate >= cutoff }.let { l -> if (sort == ClassregSort.DateAsc) l.sortedWith(compareBy<ClassregEvent>({ it.createDate }, { it.createTime })) else l.sortedWith(compareByDescending<ClassregEvent> { it.createDate }.thenByDescending { it.createTime }) }
+    val named = sort == ClassregSort.Subject || sort == ClassregSort.Category
+    val grouped = list.groupBy {
+        when (sort) {
+            ClassregSort.Subject -> it.subjectName.ifBlank { "-" }
+            ClassregSort.Category -> it.categoryName.ifBlank { noCategory }
+            else -> (it.createDate / 100).toString()
         }
-        if (groups.isEmpty()) {
-            Text(t.noEntriesRange, style = PokyhType.callout, color = PokyhTheme.colors.textTertiary, modifier = Modifier.padding(vertical = PokyhSpacing.lg))
-        }
-        groups.forEach { (key, title, items) ->
-            androidx.compose.runtime.key(sort, key) {
-                PokyhSection(
-                    title = title,
-                    modifier = Modifier.fadeIn(),
-                    trailing = { Text("${items.size}", style = PokyhType.callout.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = PokyhTheme.colors.textSecondary) },
-                ) {
-                    ClassregEntryList(items)
-                }
-            }
-        }
+    }.toList()
+    return (if (named) grouped.sortedBy { it.first.lowercase() } else grouped).map { (key, items) ->
+        val title = if (named) key
+        else classregDate(items.first().createDate, "LLLL yyyy").replaceFirstChar { it.titlecase(dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
+        ClassregGroup(key, title, items)
+    }
+}
+
+/** From when the entries are, and in which order. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ClassregChoice(range: ClassregRange, onRange: (ClassregRange) -> Unit, sort: ClassregSort, onSort: (ClassregSort) -> Unit, modifier: Modifier = Modifier) {
+    val t = strings().tasks
+    androidx.compose.foundation.layout.FlowRow(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        dev.plattnericus.pokyh.ui.components.WebSegmented(
+            value = range,
+            options = listOf(ClassregRange.All to t.filterAll, ClassregRange.Month to t.filter1m, ClassregRange.Months3 to t.filter3m),
+            onChange = onRange,
+        )
+        QuietMenu(
+            value = sort,
+            options = listOf(ClassregSort.DateDesc to t.sortDateDesc, ClassregSort.DateAsc to t.sortDateAsc, ClassregSort.Subject to t.sortSubject, ClassregSort.Category to t.sortCategory),
+            onChange = onSort,
+            icon = PokyhIcons.sort,
+        )
     }
 }
 

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.popups
 
+import dev.plattnericus.pokyh.ui.theme.windowSize
 import dev.plattnericus.pokyh.ui.theme.wideBy
 import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.ui.theme.ownLayer
@@ -56,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -170,7 +170,7 @@ private fun AnnouncementPopupDialog(
 ) {
     val colors = PokyhTheme.colors
     val tone = PokyhDecorative.periwinkle(colors.isDark)
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
+    val maxHeight = windowSize().height * 0.82f
     val waiting = stack.popups.size - 1 - stack.index
     val current = stack.current ?: return
     val locked = stack.locked

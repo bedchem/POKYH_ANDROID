@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.push
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
@@ -19,7 +20,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -45,7 +45,7 @@ class PushRegistrar @Inject constructor(
     private val credentialStore: SecureCredentialStore,
     private val backendClient: BackendClient,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.background)
+    private val scope = CoroutineScope(SupervisorJob() + Work.waiting + CrashLog.background)
 
     /** One change at a time: signing in, an address arriving and signing out may overlap. */
     private val lock = Mutex()

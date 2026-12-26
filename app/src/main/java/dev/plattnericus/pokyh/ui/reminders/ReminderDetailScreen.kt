@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,7 +28,6 @@ import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
@@ -37,7 +35,6 @@ import dev.plattnericus.pokyh.ui.theme.fadeIn
 import dev.plattnericus.pokyh.core.i18n.strings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.setValue
 
 /** A single class reminder: the reminder itself as a card, then its comment thread. */
 @Composable
@@ -50,19 +47,7 @@ fun ReminderDetailScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val hasBackend = session?.apiToken != null
     val reminder = ui.reminder
-    var editing by remember { mutableStateOf(false) }
     val blocked by viewModel.blockedPeople.collectAsStateWithLifecycle(emptySet())
-    val saving by viewModel.saving.collectAsStateWithLifecycle()
-    val saveError by viewModel.saveError.collectAsStateWithLifecycle()
-    if (editing && reminder != null) {
-        AddReminderSheet(
-            submitting = saving,
-            error = saveError,
-            editing = reminder,
-            onDismiss = { editing = false },
-            onAdd = { title, body, remindAt -> viewModel.editReminder(title, body, remindAt) { editing = false } },
-        )
-    }
 
     PokyhPage(
         topBar = {
@@ -100,8 +85,8 @@ fun ReminderDetailScreen(
                         val local = at.atZone(java.time.ZoneId.systemDefault())
                         Text(
                             timeUntil(at) + " · " + strings().tasks.dateTime(
-                                java.time.format.DateTimeFormatter.ofPattern(strings().tasks.dayLong, l.locale).format(local).replaceFirstChar { it.titlecase(l.locale) },
-                                java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(local),
+                                dateFormat(strings().tasks.dayLong, l.locale).format(local).replaceFirstChar { it.titlecase(l.locale) },
+                                dateFormat("HH:mm").format(local),
                             ),
                             style = PokyhType.callout,
                             color = PokyhTheme.colors.textSecondary,
@@ -125,30 +110,16 @@ fun ReminderDetailScreen(
                             Spacer(Modifier.size(PokyhSpacing.sm))
                         }
                         Text(
-                            if (mine) strings().common.you else strings().tasks.by(reminder.createdByUsername.ifEmpty { reminder.createdByName }),
+                            if (mine) strings().tasks.byYou else strings().tasks.by(reminder.createdByUsername.ifEmpty { reminder.createdByName }),
                             style = PokyhType.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                             color = (if (overdue) tone.ink else PokyhTheme.colors.textSecondary).copy(alpha = 0.75f),
                         )
                     }
-                    if (mine || ui.isAdmin) {
-                        // Under each other when both don't fit ("delete as admin", a small phone).
-                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-                            dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton(
-                                text = strings().tasks.edit,
-                                icon = PokyhIcons.edit,
-                                onClick = { editing = true },
-                            )
-                            dev.plattnericus.pokyh.ui.components.PokyhSecondaryButton(
-                                text = if (ui.isAdmin && !mine) strings().tasks.deleteAsAdmin else strings().tasks.deleteItem,
-                                icon = PokyhIcons.delete,
-                                onClick = { viewModel.deleteReminder(onNavigateBack) },
-                            )
-                        }
-                    }
                     CommentSection(
                         title = strings().common.comments,
                         comments = ui.comments,
+                        loading = ui.commentsLoading,
+                        unread = ui.commentsUnread,
                         currentUserId = ui.currentUserId,
                         isAdmin = ui.isAdmin,
                         onAdd = viewModel::addComment,

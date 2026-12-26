@@ -2,7 +2,9 @@
 
 package dev.plattnericus.pokyh.ui.timetable
 
-import dev.plattnericus.pokyh.ui.components.SheetHandle
+import dev.plattnericus.pokyh.ui.components.PokyhFittedText
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
+import dev.plattnericus.pokyh.core.util.dateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -56,7 +57,6 @@ import dev.plattnericus.pokyh.data.untis.UntisClient
 import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhRowSeparator
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.DecorativeTone
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
@@ -99,20 +99,16 @@ fun LessonDetailSheet(
     /** Excuses sent to the class teachers: an unexcused absence they cover says so. */
     sentExcuses: List<UntisClient.SentExcuse> = emptyList(),
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
     fun dismiss() {
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
-    ModalBottomSheet(
+    PokyhSheet(
         onDismissRequest = ::dismiss,
-        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.surface,
-        shape = PokyhShapes.sheet,
-        dragHandle = { SheetHandle() },
     ) {
         LessonDetailContent(
             slot = slot,
@@ -165,10 +161,12 @@ private fun LessonDetailContent(
     ) {
         // The name in the subject's colour, the close button beside it.
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
-            Text(
+            // A long word steps down a size rather than breaking in the middle.
+            PokyhFittedText(
                 text = headerName,
                 style = PokyhType.title2.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.78).sp),
                 color = tone.ink,
+                minScale = 0.7f,
                 modifier = Modifier.weight(1f),
             )
             PokyhIconButton(
@@ -312,13 +310,15 @@ private fun LessonDetailContent(
 
 /** The same text once, whichever field it came from. */
 private fun sameText(a: String, b: String): Boolean =
-    a.replace(Regex("\\s+"), " ").trim().equals(b.replace(Regex("\\s+"), " ").trim(), ignoreCase = true)
+    a.replace(Gaps, " ").trim().equals(b.replace(Gaps, " ").trim(), ignoreCase = true)
+
+private val Gaps = Regex("\\s+")
 
 /** "Montag, 23. November" in the app's language. */
 private fun dayLine(date: Int): String = runCatching {
     val l = I18n.lang.value
     java.time.LocalDate.of(date / 10000, date / 100 % 100, date % 100)
-        .format(java.time.format.DateTimeFormatter.ofPattern(I18n.s.tasks.dayLong, l.locale))
+        .format(dateFormat(I18n.s.tasks.dayLong, l.locale))
         .replaceFirstChar { it.titlecase(l.locale) }
 }.getOrDefault("")
 
@@ -458,7 +458,7 @@ private fun AbsenceProp(absence: LessonAbsence, sent: UntisClient.SentExcuse?) {
     val lang = strings().lang
     val sentDate = sent?.let { s ->
         val l = lang
-        val pattern = java.time.format.DateTimeFormatter.ofPattern(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM" else "d MMM", l.locale)
+        val pattern = dateFormat(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM" else "d MMM", l.locale)
         runCatching { java.time.OffsetDateTime.parse(s.sentAt).format(pattern) }.getOrNull()
             ?: runCatching { java.time.LocalDateTime.parse(s.sentAt.take(19)).format(pattern) }.getOrNull()
     }

@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
+import dev.plattnericus.pokyh.core.notifications.SharedLink
+import dev.plattnericus.pokyh.core.calm.rememberArrived
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.background
@@ -85,23 +92,56 @@ fun DishDetailScreen(
                     .padding(top = 4.dp, bottom = 96.dp),
             ) {
                 when {
-                    dish == null && ui.loading -> DishSkeleton()
+                    dish == null && ui.loading -> DishLayout(scroll, photo = { SkeletonPlate(it) }) { SkeletonWords() }
                     dish == null -> DishMissing(ui.error, onBack)
-                    else -> DishArticle(dish, ui, viewModel)
+                    else -> DishLayout(
+                        scroll,
+                        // The photo large, square and whole.
+                        photo = { DishPhoto(dish.imageUrl, it.fadeIn(), px = dev.plattnericus.pokyh.core.images.DishImages.TABLE, contentDescription = dish.name) },
+                    ) { DishArticle(dish, ui, viewModel) }
                 }
             } }
         }
     }
 }
 
+/**
+ * Where the photo and the words stand (the web's `DishView`): above each other on phones, beside each
+ * other where there is room. There the photo stays in view while the words scroll, down to their end.
+ */
 @Composable
-private fun DishSkeleton() {
-    Column {
-        // As tall as it is wide: the plate.
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(PokyhShapes.pill)) {
-            SkeletonBlock(height = 900.dp, shape = PokyhShapes.pill)
+private fun DishLayout(scroll: ScrollState, photo: @Composable (Modifier) -> Unit, words: @Composable () -> Unit) {
+    val most = photoMost()
+    if (!photoBeside()) {
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { photo(Modifier.widthIn(max = most).fillMaxWidth()) }
+            Spacer(Modifier.height(40.dp))
+            words()
         }
-        Spacer(Modifier.height(48.dp))
+        return
+    }
+    var room by remember { mutableIntStateOf(0) }
+    var tall by remember { mutableIntStateOf(0) }
+    Row(Modifier.fillMaxWidth().onSizeChanged { room = it.height }, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+        Box(
+            Modifier.weight(1f).onSizeChanged { tall = it.height }
+                .graphicsLayer { translationY = scroll.value.coerceAtMost((room - tall).coerceAtLeast(0)).toFloat() },
+            contentAlignment = Alignment.TopCenter,
+        ) { photo(Modifier.widthIn(max = most).fillMaxWidth()) }
+        Box(Modifier.weight(1.05f)) { words() }
+    }
+}
+
+/** As tall as it is wide: the plate. */
+@Composable
+private fun SkeletonPlate(modifier: Modifier) {
+    Box(modifier.aspectRatio(1f).clip(PokyhShapes.pill)) { SkeletonBlock(height = 900.dp, shape = PokyhShapes.pill) }
+}
+
+@Composable
+private fun SkeletonWords() {
+    Column {
+        Spacer(Modifier.height(8.dp))
         SkeletonBlock(height = 20.dp, width = 160.dp, shape = PokyhShapes.pill)
         Spacer(Modifier.height(16.dp))
         SkeletonBlock(height = 48.dp, shape = PokyhShapes.md)
@@ -131,10 +171,6 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
     val colors = PokyhTheme.colors
     val t = strings().mensa
     Column(Modifier.fillMaxWidth()) {
-        // The photo large, square and whole.
-        DishPhoto(dish.imageUrl, Modifier.fillMaxWidth().fadeIn(), px = dev.plattnericus.pokyh.core.images.DishImages.TABLE, contentDescription = dish.name)
-        Spacer(Modifier.height(40.dp))
-
         val day = dishDayLabel(dish)
         if (day.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -143,7 +179,7 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
             }
             Spacer(Modifier.height(8.dp))
         }
-        Text(dish.name, style = webText(32f, 1.04f, FontWeight.ExtraBold, -0.045f), color = colors.textPrimary)
+        Text(dish.name, style = webText(photoTitle(), 1.04f, FontWeight.ExtraBold, -0.045f), color = colors.textPrimary)
         if (dish.extras.isNotEmpty()) {
             Text(
                 dish.extras.joinToString(", "),
@@ -161,6 +197,9 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
         }
         Spacer(Modifier.height(32.dp))
 
+        // Under the first screen; at once if a shared comment has to be found in it.
+        val shared by SharedLink.comment.collectAsStateWithLifecycle()
+        if (!rememberArrived(now = shared != null)) return@Column
         DishBlock(t.rating) {
             if (ui.ratingsUnavailable) {
                 Text(t.ratingNotSaved, style = webText(15f), color = colors.textSecondary)
@@ -179,7 +218,9 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
 
         var order by rememberSaveable { mutableStateOf(CommentOrder.Likes) }
         val blocked by viewModel.blockedPeople.collectAsStateWithLifecycle(emptySet())
-        DishBlock(strings().common.comments, action = if (ui.comments.size < 2) null else { { CommentSort(order, { order = it }, Modifier.offset(x = 10.dp)) } }) {
+        // From the start where there will be something to sort: the thread keeps its place once it is read.
+        val said = if (ui.commentsLoading && ui.comments.isEmpty()) dish.commentCount ?: 0 else ui.comments.size
+        DishBlock(strings().common.comments, action = if (said < 2) null else { { CommentSort(order, { order = it }, Modifier.offset(x = 10.dp)) } }) {
             CommentSection(
                 title = null,
                 comments = ui.comments,
@@ -197,6 +238,8 @@ private fun DishArticle(dish: Dish, ui: DishDetailViewModel.UiState, viewModel: 
                 onBlock = viewModel::blockPerson,
                 isAdmin = ui.isAdmin,
                 loading = ui.commentsLoading,
+                expected = dish.commentCount,
+                unread = ui.commentsUnread,
                 canWrite = ui.canComment,
                 reportWhere = dev.plattnericus.pokyh.data.network.Config.Site.dish(dish.id),
                 shareText = dish.name,

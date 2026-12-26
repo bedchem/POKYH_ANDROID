@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.clean
 
+import android.os.Looper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
@@ -54,6 +55,8 @@ private object Pictures {
         canvas.translate(-left, -top)
         canvas.scale(scale, scale)
         CleanPainter(dark, pictures = false).draw(canvas, still.children)
+        // Painted ahead: the graphics chip gets it now, between two frames, and not when it is first shown.
+        if (Looper.myLooper() != Looper.getMainLooper()) image.prepareToDraw()
         return Picture(image, left, top, scale).also { kept.put(key, it) }
     }
 }

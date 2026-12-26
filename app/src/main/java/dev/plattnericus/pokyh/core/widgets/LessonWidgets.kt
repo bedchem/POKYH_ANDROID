@@ -7,7 +7,6 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -73,7 +72,7 @@ class NextLessonWidget : PokyhWidget<TimetableSnapshot>() {
     }
 }
 
-class NextLessonWidgetReceiver : GlanceAppWidgetReceiver() {
+class NextLessonWidgetReceiver : PokyhWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NextLessonWidget()
 }
 
@@ -224,7 +223,7 @@ class TodayWidget : PokyhWidget<TimetableSnapshot>() {
     }
 }
 
-class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
+class TodayWidgetReceiver : PokyhWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodayWidget()
 }
 

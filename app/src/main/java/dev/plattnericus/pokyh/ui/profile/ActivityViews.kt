@@ -2,6 +2,14 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
+import java.time.temporal.ChronoUnit
+import dev.plattnericus.pokyh.ui.components.Beside
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import dev.plattnericus.pokyh.ui.components.onTapElsewhere
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.pixel.rememberReducedMotion
 import androidx.compose.ui.graphics.lerp
@@ -30,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -61,7 +68,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
 import dev.plattnericus.pokyh.ui.components.StatCardSkeleton
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -119,7 +125,7 @@ fun ActivitySection(viewModel: ProfileViewModel, onOpenStats: () -> Unit, onOpen
     if (state is ProfileViewModel.ActivityState.Unavailable) return
     val t = I18n.s.profile
 
-    PokyhSection(title = t.activity, modifier = modifier, onOpen = if (state is ProfileViewModel.ActivityState.Loaded) onOpenStats else null, openLabel = t.moreStats) {
+    PokyhSection(title = t.activity, modifier = modifier, onOpen = if (state is ProfileViewModel.ActivityState.Failed) null else onOpenStats, openLabel = t.moreStats) {
         when (val s = state) {
             is ProfileViewModel.ActivityState.Failed -> PokyhCard(padding = 0.dp) {
                 PixelState(
@@ -216,10 +222,14 @@ private fun GridLegend() {
     }
 }
 
-/** The days before anything is known about them: the grid stands there blank, in its final size. */
+/**
+ * The days before anything is known about them: the grid stands there blank, in its final size. As
+ * the server counts them, from 1 August, where a school year begins there.
+ */
 private fun blankDays(): List<ApiActivityDay> {
     val today = LocalDate.now()
-    return List(91) { ApiActivityDay(date = today.minusDays(90L - it).toString()) }
+    val start = LocalDate.of(if (today.monthValue >= 8) today.year else today.year - 1, 8, 1)
+    return List(ChronoUnit.DAYS.between(start, today).toInt() + 1) { ApiActivityDay(date = start.plusDays(it.toLong()).toString()) }
 }
 
 /** The tooltip over a square: centred above it, kept inside the window. */
@@ -239,6 +249,9 @@ private class AbovePosition(private val gap: Int) : PopupPositionProvider {
  *
  * Without [days] it stands there blank. When they arrive nothing moves: the colour comes into the
  * squares, all of them together.
+ *
+ * All squares are one drawing: a hundred and more things to touch, each by itself, made the profile
+ * slow to open, and were as many nameless buttons for who has the page read out.
  */
 @Composable
 fun ActivityGrid(days: List<ApiActivityDay>?) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -259,8 +272,10 @@ fun ActivityGrid(days: List<ApiActivityDay>?) = androidx.compose.foundation.layo
     val names = 30.dp
     val gap = if (dense) 3.dp else 4.dp
     // Today's ring reaches a little past the last square.
-    val cell = if (dense) 13.dp else ((room - names - 10.dp - gap * (weeks.size - 1)) / weeks.size).coerceIn(10.dp, 24.dp)
-    val radius = if (dense) 4.dp else cell * 0.3f
+    val share = (room - names - 10.dp - gap * (weeks.size - 1)) / weeks.size
+    // Many weeks scroll at 13dp on a phone and fill the card where there is room for all of them.
+    val cell = if (dense) share.coerceIn(13.dp, 24.dp) else share.coerceIn(10.dp, 24.dp)
+    val radius = if (dense && cell == 13.dp) 4.dp else cell * 0.3f
     var selected by remember(days) { mutableStateOf<LocalDate?>(null) }
     LaunchedEffect(selected) {
         if (selected != null) {
@@ -312,64 +327,63 @@ fun ActivityGrid(days: List<ApiActivityDay>?) = androidx.compose.foundation.layo
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                weeks.forEach { week ->
-                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                        week.forEach { entry ->
-                            if (entry == null) {
-                                Spacer(Modifier.size(cell))
-                            } else {
-                                val (date, day) = entry
-                                val isToday = entry === cells.last()
-                                val shape = RoundedCornerShape(radius)
-                                Box(
-                                    Modifier
-                                        .size(cell)
-                                        .drawBehind {
-                                            if (isToday) {
-                                                val out = with(density) { 2.75.dp.toPx() }
-                                                drawRoundRect(
-                                                    color = canvas,
-                                                    topLeft = Offset(-out + 1f, -out + 1f),
-                                                    size = Size(size.width + 2 * out - 2f, size.height + 2 * out - 2f),
-                                                    cornerRadius = CornerRadius(radius.toPx() + out),
-                                                    style = Stroke(with(density) { 2.dp.toPx() }),
-                                                )
-                                                drawRoundRect(
-                                                    color = ring,
-                                                    topLeft = Offset(-out, -out),
-                                                    size = Size(size.width + 2 * out, size.height + 2 * out),
-                                                    cornerRadius = CornerRadius(radius.toPx() + out),
-                                                    style = Stroke(with(density) { 1.5.dp.toPx() }),
-                                                )
-                                            }
-                                        }
-                                        .clip(shape)
-                                        .drawBehind {
-                                            val level = levelOf(day)
-                                            drawRect(if (level == 0) levels[0] else lerp(levels[0], levels[level], tint.value))
-                                        }
-                                        .clickable(enabled = known) { selected = if (selected == date) null else date },
-                                ) {
-                                    if (selected == date) {
-                                        Popup(
-                                            popupPositionProvider = remember { AbovePosition(with(density) { 6.dp.roundToPx() }) },
-                                            onDismissRequest = { selected = null },
-                                            properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
-                                        ) {
-                                            Text(
-                                                describeDay(date, day),
-                                                style = PokyhType.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-                                                color = if (colors.isDark) colors.textPrimary else colors.bg,
-                                                modifier = Modifier
-                                                    .shadow(6.dp, PokyhShapes.xs)
-                                                    .background(if (colors.isDark) Color(0xFF2E2E34) else colors.textPrimary, PokyhShapes.xs)
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            )
-                                        }
-                                    }
-                                }
+            val today = parsed.last()
+            val spoken = if (known) "${I18n.s.profile.activity}: ${describeDay(today.first, today.second)}" else I18n.s.profile.activity
+            Box(
+                Modifier
+                    .size(pitch * weeks.size - gap, pitch * 7 - gap)
+                    .semantics { contentDescription = spoken }
+                    .onTapElsewhere(selected != null) { selected = null }
+                    .pointerInput(cells, known, pitch) {
+                        if (known) detectTapGestures { at ->
+                            val step = pitch.toPx()
+                            val day = cells.getOrNull((at.x / step).toInt() * 7 + (at.y / step).toInt().coerceIn(0, 6)) ?: return@detectTapGestures
+                            selected = if (selected == day.first) null else day.first
+                        }
+                    }
+                    .drawBehind {
+                        val step = pitch.toPx()
+                        val side = Size(cell.toPx(), cell.toPx())
+                        val corner = CornerRadius(radius.toPx())
+                        val inks = levels.map { lerp(levels[0], it, tint.value) }
+                        cells.forEachIndexed { i, entry ->
+                            if (entry == null) return@forEachIndexed
+                            val at = Offset(i / 7 * step, i % 7 * step)
+                            if (i == cells.lastIndex) {
+                                val out = 2.75.dp.toPx()
+                                drawRoundRect(
+                                    color = canvas,
+                                    topLeft = at - Offset(out - 1f, out - 1f),
+                                    size = Size(side.width + 2 * out - 2f, side.height + 2 * out - 2f),
+                                    cornerRadius = CornerRadius(radius.toPx() + out),
+                                    style = Stroke(2.dp.toPx()),
+                                )
+                                drawRoundRect(
+                                    color = ring,
+                                    topLeft = at - Offset(out, out),
+                                    size = Size(side.width + 2 * out, side.height + 2 * out),
+                                    cornerRadius = CornerRadius(radius.toPx() + out),
+                                    style = Stroke(1.5.dp.toPx()),
+                                )
                             }
+                            drawRoundRect(inks[levelOf(entry.second)], at, side, corner)
+                        }
+                    },
+            ) {
+                val chosen = cells.indexOfFirst { it != null && it.first == selected }
+                if (selected != null && chosen >= 0) {
+                    // Stands where the square is: the tooltip's place.
+                    Box(Modifier.offset(pitch * (chosen / 7), pitch * (chosen % 7)).size(cell)) {
+                        Beside(remember(density) { AbovePosition(with(density) { 6.dp.roundToPx() }) }, onDismiss = null) {
+                            Text(
+                                cells[chosen]!!.let { (date, day) -> describeDay(date, day) },
+                                style = PokyhType.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+                                color = if (colors.isDark) colors.textPrimary else colors.bg,
+                                modifier = Modifier
+                                    .shadow(6.dp, PokyhShapes.xs)
+                                    .background(if (colors.isDark) Color(0xFF2E2E34) else colors.textPrimary, PokyhShapes.xs)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
                         }
                     }
                 }
@@ -675,13 +689,9 @@ fun ChangePasswordSheet(viewModel: ProfileViewModel, onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(
+    PokyhSheet(
         onDismissRequest = ::dismiss,
-        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.surface,
-        shape = PokyhShapes.sheet,
-        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier

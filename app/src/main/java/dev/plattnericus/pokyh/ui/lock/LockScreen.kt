@@ -1,5 +1,10 @@
 package dev.plattnericus.pokyh.ui.lock
 
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.runtime.mutableIntStateOf
 import dev.plattnericus.pokyh.ui.theme.rememberHaptics
 import dev.plattnericus.pokyh.ui.login.calm
 import dev.plattnericus.pokyh.ui.login.LoginViewModel
@@ -97,7 +102,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The lock screen, on the same stage as the sign-in: the mascot is glad about whoever comes back and
- * the sheet has the saved accounts. Asks for biometrics by itself, once; the one button asks again,
+ * the sheet has the saved accounts. Asks for biometrics by itself, each time one comes to it; the one button asks again,
  * a tap on an account opens that one. The password always gets in, too.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -109,7 +114,6 @@ internal fun LockScreen(stage: Stage, viewModel: LockViewModel = hiltViewModel()
     val defaultUsername by viewModel.defaultUsername.collectAsStateWithLifecycle()
     val recent by viewModel.recentUsernames.collectAsStateWithLifecycle()
 
-    var appeared by rememberSaveable { mutableStateOf(false) }
     val sheetOpen by viewModel.showAddAccount.collectAsStateWithLifecycle()
     val withPassword by viewModel.accountsWithPassword.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +133,8 @@ internal fun LockScreen(stage: Stage, viewModel: LockViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current.findFragmentActivity()
     val biometricAuthenticator = remember(activity) { activity?.let { BiometricAuthenticator(it) } }
-    val biometricAvailable = viewModel.biometricAvailable && biometricAuthenticator != null
+    val canAsk by viewModel.biometricAvailable.collectAsStateWithLifecycle()
+    val biometricAvailable = canAsk && biometricAuthenticator != null
     val t = strings().login
     val cancelLabel = strings().common.cancel
     val target = (listOf(defaultUsername) + recent).firstOrNull { name -> accounts.any { it.username == name } } ?: accounts.firstOrNull()?.username
@@ -146,35 +151,41 @@ internal fun LockScreen(stage: Stage, viewModel: LockViewModel = hiltViewModel()
         } else if (authenticator != null && biometricAvailable) {
             if (promptOpen || busy) return
             promptOpen = true
-            authenticator.authenticate(
-                title = t.lockTitle,
-                subtitle = t.lockSubtitle,
-                cancelLabel = cancelLabel,
-                onSuccess = {
-                    promptOpen = false
-                    problem = null
-                    passwordAccount = null
-                    scope.launch {
-                        val ok = viewModel.unlock(username)
-                        // The identity check passed — anything failing now is the login, and the
-                        // message says so instead of blaming the fingerprint.
-                        if (!ok && !viewModel.showAddAccount.value) {
-                            problem = viewModel.error.value ?: t.lockFailed
-                            passwordAccount = target
+            scope.launch {
+                if (authenticator.stuck) {
+                    authenticator.forget()
+                    delay(FORGOTTEN_MS)
+                }
+                authenticator.authenticate(
+                    title = t.lockTitle,
+                    subtitle = t.lockSubtitle,
+                    cancelLabel = cancelLabel,
+                    onSuccess = {
+                        promptOpen = false
+                        problem = null
+                        passwordAccount = null
+                        scope.launch {
+                            val ok = viewModel.unlock(username)
+                            // The identity check passed — anything failing now is the login, and the
+                            // message says so instead of blaming the fingerprint.
+                            if (!ok && !viewModel.showAddAccount.value) {
+                                problem = viewModel.error.value ?: t.lockFailed
+                                passwordAccount = target
+                            }
                         }
-                    }
-                },
-                onError = { message ->
-                    promptOpen = false
-                    problem = message.ifBlank { t.lockNoBiometric }
-                    passwordAccount = target
-                },
-                onFailed = {},
-                onCancel = {
-                    promptOpen = false
-                    passwordAccount = target
-                },
-            )
+                    },
+                    onError = { message ->
+                        promptOpen = false
+                        problem = message.ifBlank { t.lockNoBiometric }
+                        passwordAccount = target
+                    },
+                    onFailed = {},
+                    onCancel = {
+                        promptOpen = false
+                        passwordAccount = target
+                    },
+                )
+            }
         } else {
             // **No usable biometric is a dead end, not a failed attempt.** Counting a failure and
             // stopping is what this used to do, and on a device with no enrolled fingerprint — or
@@ -187,20 +198,41 @@ internal fun LockScreen(stage: Stage, viewModel: LockViewModel = hiltViewModel()
     }
 
     val currentTarget by rememberUpdatedState(target)
-    LaunchedEffect(Unit) {
-        if (!appeared) {
-            appeared = true
-            // After a crash its report comes first: were the prompt itself the crash, the report
-            // could otherwise never be sent. A tap on an account still unlocks right away.
-            dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.first { !it }
-            // The phone's own question comes over the lock screen, not over the logo.
-            snapshotFlow { stage.starting }.first { !it }
-            // Behind a tapped notification: the account it is about.
-            val wanted = dev.plattnericus.pokyh.core.notifications.NotificationRoute.account.value
-            val asked = wanted?.let { name -> viewModel.accounts.value.firstOrNull { it.username.equals(name, ignoreCase = true) }?.username } ?: currentTarget
-            // By itself it only asks for a finger that opens something, never for a password.
-            if (asked in viewModel.accountsWithPassword.value) attemptUnlock(asked)
+    // Each time the app leaves the screen the system takes the prompt away: come back to, it asks anew.
+    var returns by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LifecycleStartEffect(Unit) {
+        viewModel.lookAgain()
+        onStopOrDispose { returns++ }
+    }
+    LaunchedEffect(returns) {
+        // After a crash its report comes first: were the prompt itself the crash, the report
+        // could otherwise never be sent. A tap on an account still unlocks right away.
+        dev.plattnericus.pokyh.core.diagnostics.CrashLog.waiting.first { !it }
+        // The phone's own question comes over the lock screen, not over the logo.
+        snapshotFlow { stage.starting }.first { !it }
+        // And only once the app is on screen: asked for any earlier, it never comes.
+        lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+        if (returns > 0) {
+            // Whatever the old prompt still had to say has been said by then.
+            delay(FORGOTTEN_MS)
+            promptOpen = false
         }
+        // Something else is being done here.
+        if (viewModel.showAddAccount.value || viewModel.busy.value || editing || showsAll || accountToRemove != null) return@LaunchedEffect
+        // Behind a tapped notification: the account it is about.
+        val wanted = dev.plattnericus.pokyh.core.notifications.NotificationRoute.account.value
+        val asked = wanted?.let { name -> viewModel.accounts.value.firstOrNull { it.username.equals(name, ignoreCase = true) }?.username } ?: currentTarget
+        // By itself it only asks for a finger that opens something, never for a password.
+        if (asked in viewModel.accountsWithPassword.value) attemptUnlock(asked)
+    }
+    // With the prompt open the app does not have the focus. Has it, there is none: it never came or went
+    // without an answer, and the button has to work again.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(promptOpen, focused) {
+        if (!promptOpen || !focused) return@LaunchedEffect
+        delay(PROMPT_COMES_MS)
+        promptOpen = false
     }
     // Signing in by hand: the failed unlock's message no longer applies.
     LaunchedEffect(sheetOpen) {
@@ -487,3 +519,9 @@ private fun Context.findFragmentActivity(): FragmentActivity? {
     }
     return null
 }
+
+/** What a prompt taken away still has to say arrives within this. */
+private const val FORGOTTEN_MS = 300L
+
+/** By then the prompt lies over the app, on the slowest phone too. */
+private const val PROMPT_COMES_MS = 2_500L

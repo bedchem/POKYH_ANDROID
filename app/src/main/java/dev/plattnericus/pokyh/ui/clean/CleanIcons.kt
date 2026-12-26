@@ -143,6 +143,8 @@ private val MEAL by lazy {
                 group(y = 0.6f) { fill(BUN, tone(0xE9963F)) }
                 stroke("M4.1 3.4L4.5 3.1M6.9 2.5H7.3M9.7 3.2L10 3.5M5.6 4.4L6 4.3M8.4 4.2L8.8 4.4M2.9 4.9L3.1 4.6M11.1 4.8L11.3 5", tone(0xFFF0CF), 0.62f)
             }
+            // Over all of it, in the icon's own units: as wide and as fast as on the others.
+            group(clip = BUN + SALAD + MEAT + BASE) { group(sx = 1 / 3.05f) { sweep() } }
         }
     }
 }

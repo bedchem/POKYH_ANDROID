@@ -2,8 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
-import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +43,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.openOrShareFile
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -89,14 +88,26 @@ fun MessageDetailScreen(
     PokyhPage(
         topBar = {
             PokyhTopBar(
-                title = detail?.subject ?: strings().messages.message,
+                title = detail?.subject ?: ui.preview?.subject ?: strings().messages.message,
                 eyebrow = strings().messages.message,
                 nav = TopBarNav.Back(onNavigateBack),
             )
         },
     ) { innerPadding ->
         when {
-            ui.loading -> ArticleSkeleton(Modifier.fillMaxSize().padding(innerPadding))
+            ui.loading -> ui.preview?.let { row ->
+                Column(
+                    Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = PokyhSpacing.screenH),
+                    verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
+                ) {
+                    MessageHead(row.senderName, row.sentDate)
+                    PokyhCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
+                            for (part in listOf(1f, 0.92f, 0.97f, 0.6f)) dev.plattnericus.pokyh.ui.components.SkeletonBlock(modifier = Modifier.fillMaxWidth(part), height = 14.dp)
+                        }
+                    }
+                }
+            } ?: ArticleSkeleton(Modifier.fillMaxSize().padding(innerPadding))
             ui.error != null -> ErrorStateView(
                 message = ui.error!!,
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -111,25 +122,7 @@ fun MessageDetailScreen(
                     .padding(bottom = PokyhSpacing.xxxl),
                 verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().fadeIn(),
-                    horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.iconText),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    InitialAvatar(name = detail.senderName, size = 44.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
-                        Text(
-                            text = detail.senderName,
-                            style = PokyhType.headline,
-                            color = PokyhTheme.colors.textPrimary,
-                        )
-                        Text(
-                            text = MessageFormat.fullDate(detail.sentDate),
-                            style = PokyhType.footnote,
-                            color = PokyhTheme.colors.textSecondary,
-                        )
-                    }
-                }
+                MessageHead(detail.senderName, detail.sentDate)
 
                 // Taken back: the recipients no longer see it.
                 if (detail.isRevoked) {
@@ -229,7 +222,7 @@ fun MessageDetailScreen(
                     }
                 }
 
-                PokyhCard(modifier = Modifier.fadeIn(delayMillis = 40)) {
+                PokyhCard {
                     SelectionContainer {
                         LinkedBody(detail.body, onLink = { linkWarning = it })
                     }
@@ -443,6 +436,8 @@ private fun AttachmentRow(
     )
 }
 
+private val HtmlLink = Regex("<a\\s[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val AnyTag = Regex("<[^>]+>")
 private val UrlRegex = Regex("(https?://[^\\s<>\"{}|\\\\^`\\[\\]]+)|(www\\.[^\\s<>\"]+)")
 
 /** The message text with its links tappable (web: linkified, opened after a warning). */
@@ -451,8 +446,7 @@ private fun LinkedBody(raw: String, onLink: (String) -> Unit) {
     val accent = PokyhTheme.colors.accentText
     val text = androidx.compose.runtime.remember(raw) {
         // An HTML link keeps its address: "text (address)" unless the text is the address.
-        val withHrefs = Regex("<a\\s[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-            .replace(raw) { m -> val href = m.groupValues[1]; val label = m.groupValues[2].replace(Regex("<[^>]+>"), "").trim(); if (label.isEmpty() || label == href) href else "$label ($href)" }
+        val withHrefs = HtmlLink.replace(raw) { m -> val href = m.groupValues[1]; val label = m.groupValues[2].replace(AnyTag, "").trim(); if (label.isEmpty() || label == href) href else "$label ($href)" }
         MessageFormat.plainText(withHrefs)
     }
     val annotated = androidx.compose.runtime.remember(text, accent) {
@@ -478,17 +472,29 @@ private fun LinkedBody(raw: String, onLink: (String) -> Unit) {
     Text(text = annotated, style = PokyhType.body, color = PokyhTheme.colors.textPrimary, modifier = Modifier.fillMaxWidth())
 }
 
+/** Who wrote it and when. */
+@Composable
+private fun MessageHead(name: String, sent: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.iconText),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        InitialAvatar(name = name, size = 44.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xxs)) {
+            Text(text = name, style = PokyhType.headline, color = PokyhTheme.colors.textPrimary)
+            Text(text = MessageFormat.fullDate(sent), style = PokyhType.footnote, color = PokyhTheme.colors.textSecondary)
+        }
+    }
+}
+
 /** Who of the recipients confirmed reading (a class: per person). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ReadStatusSheet(list: List<dev.plattnericus.pokyh.data.model.ReadStatusRecipient>, loading: Boolean, failed: Boolean, onDismiss: () -> Unit) {
     val t = strings().messages
-    androidx.compose.material3.ModalBottomSheet(
+    PokyhSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.sheetBelowStatusBar(),
-        containerColor = PokyhTheme.colors.surface,
-        shape = dev.plattnericus.pokyh.ui.theme.PokyhShapes.sheet,
-        dragHandle = { SheetHandle() },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
             Text(t.readStatusTitle, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)

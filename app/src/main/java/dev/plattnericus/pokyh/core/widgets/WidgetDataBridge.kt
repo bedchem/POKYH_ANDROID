@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.core.widgets
 
+import kotlinx.coroutines.delay
+import android.content.ComponentName
+import android.appwidget.AppWidgetManager
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import dev.plattnericus.pokyh.core.diagnostics.CrashLog
+import dev.plattnericus.pokyh.core.calm.Work
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -40,8 +47,8 @@ import kotlinx.datetime.toInstant
 
 /**
  * `WidgetBridge.swift`, ported — publishes a trimmed snapshot for the home-screen widgets to
- * [DiskCache] and immediately nudges Glance to redraw, so a widget reflects what's on screen
- * within the app rather than waiting for its own periodic update tick.
+ * [DiskCache] and has Glance draw them again as soon as they can be seen: at once from the
+ * background, else when the app leaves the screen ([Unseen]).
  */
 @Singleton
 class WidgetDataBridge @Inject constructor(
@@ -91,20 +98,55 @@ class WidgetDataBridge @Inject constructor(
         lessonNotice.refresh(snapshot)
     }
 
+    private enum class Kind(val widget: () -> GlanceAppWidget, val receiver: Class<out PokyhWidgetReceiver>) {
+        NextLesson(::NextLessonWidget, NextLessonWidgetReceiver::class.java),
+        Today(::TodayWidget, TodayWidgetReceiver::class.java),
+        Overview(::OverviewWidget, OverviewWidgetReceiver::class.java),
+        Grades(::GradesWidget, GradesWidgetReceiver::class.java),
+        Messages(::MessagesWidget, MessagesWidgetReceiver::class.java),
+        Todos(::TodosWidget, TodosWidgetReceiver::class.java),
+        Mensa(::MensaWidget, MensaWidgetReceiver::class.java),
+    }
+
+    /** These show something new. */
+    private suspend fun redraw(vararg which: Kind) = draw(unseen.due(which.asList()))
+
     /**
-     * Asks the launcher to redraw a widget. Never fatal: this runs as the timetable and the grades
-     * load — right after signing in — and some launchers (Honor's, Huawei's) answer the widget
-     * service with errors where others don't. The data is stored either way; the widget picks it
-     * up on its next update.
+     * Asks the launcher to redraw widgets. Never fatal: some launchers (Honor's, Huawei's) answer the
+     * widget service with errors where others don't. The data is stored either way; the widget picks
+     * it up on its next update.
      */
-    private suspend fun redraw(which: String, update: suspend () -> Unit) {
+    private suspend fun draw(which: List<Kind>) {
+        if (which.isEmpty()) return
         _turn.update { it + 1 }
-        try {
-            update()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            android.util.Log.w("POKYH", "Widget ($which) could not be redrawn", e)
+        for (kind in which) {
+            // The app is back meanwhile: the rest waits once more.
+            if (unseen.holds(kind)) continue
+            try {
+                if (putOff.remove(kind)) askAgain(kind) else kind.widget().updateAll(context)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                android.util.Log.w("POKYH", "Widget ($kind) could not be redrawn", e)
+            }
+        }
+    }
+
+    /** What Android asked for while the app was on the screen, as it asked for it: only its own way makes a widget that is new known. */
+    private fun askAgain(kind: Kind) {
+        val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, kind.receiver))
+        if (ids.isEmpty()) return
+        context.sendBroadcast(
+            Intent(context, kind.receiver).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
+        )
+    }
+
+    /** The app has left the screen: the widgets are seen again, once the way home has been drawn. */
+    fun appHidden() {
+        val which = unseen.hidden()
+        if (which.isNotEmpty()) CoroutineScope(Work.reading + CrashLog.background).launch {
+            delay(WAY_HOME)
+            draw(which)
         }
     }
 
@@ -129,16 +171,14 @@ class WidgetDataBridge @Inject constructor(
             recent = recent,
         )
         diskCache.write(GRADES_KEY, snapshot, GradesSnapshot.serializer())
-        redraw("grades") { GradesWidget().updateAll(context) }
-        redraw("overview") { OverviewWidget().updateAll(context) }
+        redraw(Kind.Grades, Kind.Overview)
     }
 
     suspend fun publishMessages(inbox: List<MessagePreview>, owner: String) {
         if (!shows(owner)) return
         val recent = inbox.sortedBy { it.isRead }.take(RECENT).map { MessageSnapshot(it.id, it.senderName, it.subject, it.isRead) }
         diskCache.write(MESSAGES_KEY, MessagesSnapshot(System.currentTimeMillis(), owner, inbox.count { !it.isRead }, recent), MessagesSnapshot.serializer())
-        redraw("messages") { MessagesWidget().updateAll(context) }
-        redraw("overview") { OverviewWidget().updateAll(context) }
+        redraw(Kind.Messages, Kind.Overview)
     }
 
     suspend fun publishTodos(todos: List<ApiTodo>, owner: String) {
@@ -163,8 +203,7 @@ class WidgetDataBridge @Inject constructor(
 
     private suspend fun changeTodos(change: (TodosSnapshot) -> TodosSnapshot) {
         lock.withLock { diskCache.write(TODOS_KEY, change(readTodos()), TodosSnapshot.serializer()) }
-        redraw("to-dos") { TodosWidget().updateAll(context) }
-        redraw("overview") { OverviewWidget().updateAll(context) }
+        redraw(Kind.Todos, Kind.Overview)
     }
 
     /** The days one eats at school, as Home has them: not those on which the school is closed. */
@@ -184,8 +223,7 @@ class WidgetDataBridge @Inject constructor(
         val before = readMenu()
         if (before.generatedAtEpochMs > 0L && before.owner == owner && before.days == days) return
         diskCache.write(MENU_KEY, MenuSnapshot(System.currentTimeMillis(), owner, days), MenuSnapshot.serializer())
-        redraw("Mensa") { MensaWidget().updateAll(context) }
-        redraw("overview") { OverviewWidget().updateAll(context) }
+        redraw(Kind.Mensa, Kind.Overview)
     }
 
     /** A removed account: nothing of it stays on the home screen. */
@@ -204,18 +242,13 @@ class WidgetDataBridge @Inject constructor(
 
     /** Everything again from what is stored: time went on, or the app's language changed. */
     suspend fun redrawAll() {
-        redrawLessons()
-        redraw("grades") { GradesWidget().updateAll(context) }
-        redraw("messages") { MessagesWidget().updateAll(context) }
-        redraw("to-dos") { TodosWidget().updateAll(context) }
-        redraw("Mensa") { MensaWidget().updateAll(context) }
+        redraw(*Kind.entries.toTypedArray())
+        keepTime()
         lessonNotice.refresh(readTimetable())
     }
 
     private suspend fun redrawLessons() {
-        redraw("next lesson") { NextLessonWidget().updateAll(context) }
-        redraw("today") { TodayWidget().updateAll(context) }
-        redraw("overview") { OverviewWidget().updateAll(context) }
+        redraw(Kind.NextLesson, Kind.Today, Kind.Overview)
         keepTime()
     }
 
@@ -264,19 +297,37 @@ class WidgetDataBridge @Inject constructor(
         return ldt.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
     }
 
-    private companion object {
-        const val TIMETABLE_KEY = "widget-timetable"
-        const val GRADES_KEY = "widget-grades"
-        const val MESSAGES_KEY = "widget-messages"
-        const val TODOS_KEY = "widget-todos"
-        const val MENU_KEY = "widget-menu"
+    companion object {
+        /** Of the whole process: the app is on the screen before anything of it is built. */
+        private val unseen = Unseen<Kind>()
+
+        /** Those of them Android itself asked for. */
+        private val putOff: MutableSet<Kind> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        /** The app comes to the screen; [appHidden] when it leaves. */
+        fun appShown() = unseen.shown()
+
+        /** Whether the widgets of [receiver] are only drawn when the app has left the screen. */
+        internal fun putOff(receiver: Class<out PokyhWidgetReceiver>): Boolean {
+            val kind = Kind.entries.first { it.receiver == receiver }
+            return unseen.holds(kind).also { if (it) putOff += kind }
+        }
+
+        /** How long the launcher takes to come back (ms): its own animation should not stutter either. */
+        private const val WAY_HOME = 700L
+
+        private const val TIMETABLE_KEY = "widget-timetable"
+        private const val GRADES_KEY = "widget-grades"
+        private const val MESSAGES_KEY = "widget-messages"
+        private const val TODOS_KEY = "widget-todos"
+        private const val MENU_KEY = "widget-menu"
 
         /** A full day and the next one. */
-        const val LESSONS = 24
-        const val RECENT = 6
-        const val DAYS = 10
+        private const val LESSONS = 24
+        private const val RECENT = 6
+        private const val DAYS = 10
 
         /** Its own alarm, beside the lesson notice's. */
-        const val CLOCK = 4711
+        private const val CLOCK = 4711
     }
 }

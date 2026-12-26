@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.usage
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.os.SystemClock
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.state.AppState
@@ -126,7 +127,7 @@ class UsageReporter @Inject constructor(
 
         // Eigener Job statt [ticker]: der letzte Ping beim Wechsel in den Hintergrund darf
         // nicht mit dem Ticker abgebrochen werden.
-        scope.launch(Dispatchers.IO) {
+        scope.launch(Work.waiting) {
             backendClient.usagePing(id, seconds, screens, token)
         }
     }

@@ -1,8 +1,8 @@
 # POKYH for Android
 
-POKYH is a school app for students of the Landesberufsschule Brixen (LBS Brixen). It puts
-everything from WebUntis in one place (timetable, grades, absences, messages) and adds what
-WebUntis does not have: the Mensa menu, to-dos, class reminders and an overview of your own
+POKYH is a school app for students and parents at schools with WebUntis or the Digitales
+Register. It puts everything from there in one place (timetable, grades, absences, messages) and
+adds what is missing there: the Mensa menu, to-dos, class reminders and an overview of your own
 activity. POKYH exists as a website ([pokyh.com](https://pokyh.com)), an iOS app and this
 Android app. All three use the same account and look and work the same way.
 
@@ -16,7 +16,7 @@ This repository is the native Android app, written in Kotlin with Jetpack Compos
 - **Messages:** read WebUntis messages and write to teachers.
 - **Mensa:** the menu of the day, with ratings and comments. Without a menu at the school: a form
   to suggest one, and an end-to-end encrypted chat with the team (`core/mensa`, `core/chat`).
-- **To-dos and class reminders:** shared with your class.
+- **To-dos and class reminders:** to-dos for yourself, reminders shared with your class.
 - **Notifications:** for messages, grades, cancelled lessons, class register entries, to-dos,
   reminders, comments and announcements, each with its own switch. Tapping one opens it in the app.
   For accounts whose owner agreed (`core/consent/Consents.kt`), the server pushes messages, grades,
@@ -127,7 +127,7 @@ The certificate SHA-256 of a published APK is printed by
 ## Related
 
 - Website: [pokyh.com](https://pokyh.com)
-- Web app: [bedchem/pokyh-frontend](https://github.com/bedchem/pokyh-frontend)
-- iOS app: [bedchem/POKYH_IOS](https://github.com/bedchem/POKYH_IOS)
+- Web app (`pokyh-frontend`), server (`pokyh-backend`) and iOS app (`POKYH_IOS`): repositories of
+  their own, not public at the moment
 
 POKYH is a student project and is not officially connected to LBS Brixen or Untis.

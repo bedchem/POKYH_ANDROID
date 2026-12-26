@@ -224,6 +224,15 @@ object RecapTerrain {
     /** The contour lines of one page: segments as x1, y1, x2, y2; plain ones and every fifth level's stronger ones. */
     class Lines(val plain: FloatArray, val plainSize: Int, val strong: FloatArray, val strongSize: Int)
 
+    /** The room [lines] works in, kept from one frame to the next: what it gave last is overwritten by the next. */
+    class Room {
+        internal var heights = FloatArray(0)
+        internal var sines = FloatArray(0)
+        internal var cosines = FloatArray(0)
+        internal var plain = FloatArray(0)
+        internal var strong = FloatArray(0)
+    }
+
     // For each case of the four corners above the level, the edges a line crosses
     // (0 top, 1 right, 2 bottom, 3 left).
     private val CASES: Array<IntArray> = arrayOf(
@@ -234,15 +243,17 @@ object RecapTerrain {
     private fun nonZero(x: Double) = if (x == 0.0) 1.0 else x
 
     /** Page [index]'s stretch of the landscape at moment [t] (seconds), bent by [warp]. */
-    fun lines(waves: List<Wave>, width: Double, height: Double, index: Int, t: Double, warp: Warp? = null): Lines {
+    fun lines(waves: List<Wave>, width: Double, height: Double, index: Int, t: Double, warp: Warp? = null, room: Room = Room()): Lines {
         val cols = ceil(width / CELL).toInt() + 1
         val rows = ceil(height / CELL).toInt() + 1
         val stride = cols + 1
         val unit = max(width, height * 1.6) / 160
         val top = index * height
         val total = waves.sumOf { it.a }
-        val v = FloatArray(stride * (rows + 1)) { 0.5f }
-        val sx = FloatArray(stride); val cx = FloatArray(stride)
+        if (room.heights.size < stride * (rows + 1)) room.heights = FloatArray(stride * (rows + 1))
+        if (room.sines.size < stride) { room.sines = FloatArray(stride); room.cosines = FloatArray(stride) }
+        val v = room.heights.also { it.fill(0.5f) }
+        val sx = room.sines; val cx = room.cosines
         for (w in waves) {
             val amp = w.a / (2 * total)
             val phase = w.phase + w.speed * t
@@ -277,8 +288,8 @@ object RecapTerrain {
                 }
             }
         }
-        var plain = FloatArray(cols * rows * 2); var np = 0
-        var strong = FloatArray(cols * rows); var ns = 0
+        var plain = room.plain.takeIf { it.isNotEmpty() } ?: FloatArray(cols * rows * 2); var np = 0
+        var strong = room.strong.takeIf { it.isNotEmpty() } ?: FloatArray(cols * rows); var ns = 0
         for (y in 0 until rows) {
             for (x in 0 until cols) {
                 val o = y * stride + x
@@ -305,6 +316,8 @@ object RecapTerrain {
                 }
             }
         }
+        room.plain = plain
+        room.strong = strong
         return Lines(plain, np, strong, ns)
     }
 }

@@ -2,6 +2,11 @@
 
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.core.i18n.strings
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -66,6 +71,9 @@ fun PendingSyncRow(
                     StatusLabel(text = dateLabel, color = Brand.orange, icon = PokyhIcons.timetable)
                 }
                 StatusLabel(text = dev.plattnericus.pokyh.core.i18n.I18n.s.errors.waiting, color = Brand.warning, icon = PokyhIcons.offline)
+            }
+            Box(Modifier.offset(x = 8.dp, y = (-3).dp).height(38.dp).wrapContentHeight(unbounded = true)) {
+                PokyhIconButton(PokyhIcons.commentDelete, strings().common.delete, onDelete, tint = colors.textTertiary, iconSize = 17.dp)
             }
         }
     }

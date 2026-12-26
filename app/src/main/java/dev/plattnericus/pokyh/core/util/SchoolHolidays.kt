@@ -34,9 +34,12 @@ object SchoolHolidays {
     private fun isPlaceholder(name: String): Boolean {
         val n = name.trim()
         return n.isEmpty() ||
-            Regex("^(ferien|feiertag|holiday|vacanz[ae]|frei)\\s*\\d*$", RegexOption.IGNORE_CASE).matches(n) ||
-            Regex("^[\\d./\\s-]+$").matches(n)
+            Unnamed.matches(n) ||
+            OnlyDate.matches(n)
     }
+
+    private val Unnamed = Regex("^(ferien|feiertag|holiday|vacanz[ae]|frei)\\s*\\d*$", RegexOption.IGNORE_CASE)
+    private val OnlyDate = Regex("^[\\d./\\s-]+$")
 
     private fun ymd(n: Int?): String? {
         val s = n?.toString() ?: return null

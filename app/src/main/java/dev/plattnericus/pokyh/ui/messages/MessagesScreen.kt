@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.HeaderIcon
 import dev.plattnericus.pokyh.ui.components.LoadingFade
@@ -39,7 +41,7 @@ import dev.plattnericus.pokyh.ui.components.EmptyStateView
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
 import dev.plattnericus.pokyh.ui.components.InitialAvatar
 import dev.plattnericus.pokyh.ui.components.ListSkeleton
-import dev.plattnericus.pokyh.ui.components.PokyhListCard
+import dev.plattnericus.pokyh.ui.components.pokyhListCard
 import dev.plattnericus.pokyh.ui.components.PokyhSegmentedControl
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
@@ -169,7 +171,8 @@ fun MessagesScreen(
                         ui.error?.let { message ->
                             item(key = "error") { Text(message, style = PokyhType.footnote, color = Brand.danger, modifier = Modifier.padding(bottom = PokyhSpacing.md)) }
                         }
-                        val groups = ui.messages.groupBy { MessageFormat.group(it.sentDate) }.toSortedMap()
+                        // A list knows its rows by their number, which must not come twice.
+                        val groups = ui.messages.distinctBy { it.id }.groupBy { MessageFormat.group(it.sentDate) }.toSortedMap()
                         groups.forEach { (group, list) ->
                             item(key = "g$group") {
                                 dev.plattnericus.pokyh.ui.components.PokyhLabel(
@@ -181,35 +184,43 @@ fun MessagesScreen(
                                     Modifier.padding(top = if (group == groups.firstKey()) 0.dp else PokyhSpacing.lg, bottom = PokyhSpacing.sm),
                                 )
                             }
-                            item(key = "l$group") {
-                                PokyhListCard(items = list, modifier = Modifier.fadeIn()) { msg ->
-                                    MessageRow(
-                                        msg = msg,
-                                        selected = msg.id in ui.selected,
-                                        onLongClick = { viewModel.toggleSelected(msg.id) },
-                                        onClick = {
-                                            when {
-                                                ui.selecting -> viewModel.toggleSelected(msg.id)
-                                                // A draft opens in the form again, to go on with it.
-                                                ui.folder == MessageFolder.Drafts -> viewModel.openDraft(msg.id)
-                                                else -> {
-                                                    viewModel.markRead(msg)
-                                                    onMessageClick(msg.id, ui.folder == MessageFolder.Inbox)
-                                                }
+                            pokyhListCard(list, key = { it.id }) { msg ->
+                                MessageRow(
+                                    msg = msg,
+                                    selected = msg.id in ui.selected,
+                                    onLongClick = { viewModel.toggleSelected(msg.id) },
+                                    onClick = {
+                                        when {
+                                            ui.selecting -> viewModel.toggleSelected(msg.id)
+                                            // A draft opens in the form again, to go on with it.
+                                            ui.folder == MessageFolder.Drafts -> viewModel.openDraft(msg.id)
+                                            else -> {
+                                                viewModel.markRead(msg)
+                                                onMessageClick(msg.id, ui.folder == MessageFolder.Inbox)
                                             }
-                                        },
-                                    )
-                                }
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
                 }
-                if (isLoading && !ui.firstLoad && !refreshing) {
+                // The list is there already: only a reload that takes its time is worth a sign.
+                val reading = isLoading && !ui.firstLoad && !refreshing
+                var slow by remember { mutableStateOf(false) }
+                LaunchedEffect(reading) {
+                    slow = false
+                    if (reading) {
+                        kotlinx.coroutines.delay(1_200)
+                        slow = true
+                    }
+                }
+                if (slow) {
                     CircularProgressIndicator(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(PokyhSpacing.sm)
-                            .size(20.dp),
+                            .align(Alignment.TopEnd)
+                            .padding(end = PokyhSpacing.screenH + PokyhSpacing.xs)
+                            .size(18.dp),
                         color = Brand.accent,
                         strokeWidth = 2.dp,
                     )
@@ -335,6 +346,12 @@ private fun MessageRow(msg: MessagePreview, onClick: () -> Unit, selected: Boole
 
 /** `MessageFormat`, ported with kotlinx.datetime instead of Foundation `Calendar`/`DateFormatter`. */
 object MessageFormat {
+    private val Break = Regex("<\\s*br\\s*/?\\s*>", RegexOption.IGNORE_CASE)
+    private val Paragraph = Regex("</\\s*p\\s*>", RegexOption.IGNORE_CASE)
+    private val BlockEnd = Regex("</\\s*(div|li|h\\d|tr)\\s*>", RegexOption.IGNORE_CASE)
+    private val Tag = Regex("<[a-zA-Z/!][^>]*>")
+    private val BlankLines = Regex("\n{3,}")
+    private val Offset = Regex("(Z|[+-]\\d{2}:?\\d{2})$")
 
     fun dateLabel(dateStr: String): String {
         val dt = parse(dateStr) ?: return ""
@@ -364,27 +381,31 @@ object MessageFormat {
         return I18n.s.messages.at(c.dateLong(dt.date.day, dt.date.month.number, dt.date.year), "%02d:%02d".format(dt.hour, dt.minute))
     }
 
-    /** Entfernt HTML-Tags grob (entspricht sanitize -> plaintext). */
+    /** A message's text without its HTML (the backend's `htmlToText`): lines and paragraphs stay apart. */
     fun plainText(raw: String): String {
-        if (raw.isEmpty()) return ""
-        var s = raw
-            .replace("<br>", "\n")
-            .replace("<br/>", "\n")
-            .replace("<br />", "\n")
-            .replace("</p>", "\n")
-        s = Regex("<[^>]+>").replace(s, "")
-        s = s.replace("&amp;", "&")
+        if ('<' !in raw && '&' !in raw) return raw.trim()
+        return raw
+            .replace(Break, "\n")
+            .replace(Paragraph, "\n\n")
+            .replace(BlockEnd, "\n")
+            .replace(Tag, "")
+            .replace("&nbsp;", " ")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
-            .replace("&nbsp;", " ")
-        return s.trim()
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&quot;", "\"")
+            // Last, or "&amp;lt;" would become a bracket.
+            .replace("&amp;", "&")
+            .replace(BlankLines, "\n\n")
+            .trim()
     }
 
     /** Accepts ISO-8601 (with or without a trailing `Z`/offset, which is stripped — display only
      * needs local wall-clock fields, same as the calendar-day comparisons above) plus a few
      * common backend timestamp shapes. No `Instant`/timezone conversion needed for that. */
     private fun parse(raw: String): LocalDateTime? {
-        val normalized = Regex("(Z|[+-]\\d{2}:?\\d{2})$").replace(raw.trim(), "").replace(' ', 'T')
+        val normalized = Offset.replace(raw.trim(), "").replace(' ', 'T')
         runCatching { return LocalDateTime.parse(normalized) }
         runCatching { return LocalDate.parse(normalized).atTime(0, 0) }
         return null

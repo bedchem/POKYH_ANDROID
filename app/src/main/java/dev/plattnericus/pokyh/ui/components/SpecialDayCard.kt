@@ -56,6 +56,8 @@ fun SpecialDayCard(
     spec: SpecialDaySpec,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    /** How much larger the words are in a wide column of the grid. */
+    letters: Float = 1f,
     plate: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
@@ -106,8 +108,8 @@ fun SpecialDayCard(
             }
             if (compact) {
                 // A column of the grid is narrower than some words: smaller there, never broken inside one.
-                PokyhFittedText(spec.title, PokyhType.caption.copy(textAlign = TextAlign.Center), maxLines = 2, minScale = 0.7f)
-                PokyhFittedText(spec.subtitle, PokyhType.caption2.copy(textAlign = TextAlign.Center), color = PokyhTheme.colors.textSecondary, maxLines = 2, minScale = 0.7f)
+                PokyhFittedText(spec.title, PokyhType.caption.let { it.copy(textAlign = TextAlign.Center, fontSize = it.fontSize * letters, lineHeight = it.lineHeight * letters) }, maxLines = 2, minScale = 0.7f)
+                PokyhFittedText(spec.subtitle, PokyhType.caption2.let { it.copy(textAlign = TextAlign.Center, fontSize = it.fontSize * letters, lineHeight = it.lineHeight * letters) }, color = PokyhTheme.colors.textSecondary, maxLines = 2, minScale = 0.7f)
             } else {
                 Text(spec.title, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary, textAlign = TextAlign.Center)
                 Text(spec.subtitle, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary, textAlign = TextAlign.Center)

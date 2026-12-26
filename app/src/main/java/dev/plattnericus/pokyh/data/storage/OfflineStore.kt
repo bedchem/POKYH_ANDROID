@@ -1,5 +1,17 @@
 package dev.plattnericus.pokyh.data.storage
 
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import dev.plattnericus.pokyh.core.diagnostics.CrashLog
+import dev.plattnericus.pokyh.core.calm.Work
+import android.util.LruCache
 import dev.plattnericus.pokyh.data.model.AppError
 import kotlinx.serialization.KSerializer
 import javax.inject.Inject
@@ -41,6 +53,47 @@ class OfflineStore @Inject constructor(
     private val diskCache: DiskCache,
 ) {
 
+    /**
+     * What was read or stored since the app started: a page opened again, or one whose data was
+     * loaded ahead, has it in its first frame. Reading it from the disk takes a few frames, in which
+     * the page would show its placeholder.
+     */
+    private class Kept(val value: Any?, val savedAt: Long)
+    private val memory = LruCache<String, Kept>(120)
+    /** Bumped when stored copies are deleted: what was on its way to the disk then stays away. */
+    private var era = 0
+
+    init {
+        diskCache.onForget { synchronized(memory) { era++; memory.evictAll() } }
+    }
+
+    private val _changed = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** The keys whose value turned out to be another one than before. */
+    val changed: SharedFlow<String> = _changed.asSharedFlow()
+
+    // One after the other, so the newest copy of a key is the one that stays.
+    private val writing = CoroutineScope(SupervisorJob() + Work.waiting.limitedParallelism(1) + CrashLog.background)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> kept(key: String): CachedValue<T>? = memory[key]?.let { CachedValue(it.value as T, it.savedAt, stale = true) }
+
+    /** Keeps [value] and returns it, or the equal one that was there: a page then sees that nothing changed. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> keep(key: String, value: T, serializer: KSerializer<T>): T {
+        val now = System.currentTimeMillis()
+        val before = memory[key]
+        val same = before != null && before.value == value
+        val result = if (same) before.value as T else value
+        val written = synchronized(memory) { memory.put(key, Kept(result, now)); era }
+        if (!same) _changed.tryEmit(key)
+        writing.launch {
+            if (written != era) return@launch
+            if (!same || !diskCache.touch(key)) diskCache.write(key, value, serializer)
+        }
+        return result
+    }
+
     suspend fun <T> load(
         key: String,
         serializer: KSerializer<T>,
@@ -48,12 +101,12 @@ class OfflineStore @Inject constructor(
     ): CachedValue<T> {
         try {
             val fresh = fetch()
-            diskCache.write(key, fresh, serializer)
-            return CachedValue(fresh, System.currentTimeMillis(), stale = false)
+            val value = withContext(Work.reading) { keep(key, fresh, serializer) }
+            return CachedValue(value, System.currentTimeMillis(), stale = false)
         } catch (e: Throwable) {
             if (e is AppError && e.isSessionExpired) throw e
-            val cached = diskCache.read(key, serializer) ?: throw e
-            return CachedValue(cached, diskCache.savedAt(key) ?: 0L, stale = true)
+            if (e is CancellationException) throw e
+            return peek(key, serializer) ?: throw e
         }
     }
 
@@ -66,11 +119,27 @@ class OfflineStore @Inject constructor(
     /** Store a value that arrived some other way than [load] — an SSE push, say — so the offline
      * copy is as current as what was last on screen. */
     suspend fun <T> save(key: String, value: T, serializer: KSerializer<T>) {
-        runCatching { diskCache.write(key, value, serializer) }
+        withContext(Work.reading) { keep(key, value, serializer) }
     }
 
     suspend fun <T> peek(key: String, serializer: KSerializer<T>): CachedValue<T>? {
+        kept<T>(key)?.let { return it }
+        val then = era
         val cached = diskCache.read(key, serializer) ?: return null
-        return CachedValue(cached, diskCache.savedAt(key) ?: 0L, stale = true)
+        val savedAt = diskCache.savedAt(key) ?: 0L
+        // Something newer may have come while this was read.
+        synchronized(memory) { if (then == era && memory[key] == null) memory.put(key, Kept(cached, savedAt)) }
+        return kept(key) ?: CachedValue(cached, savedAt, stale = true)
     }
+
+    /** Where an account's activity is kept: the bell reads it, the profile shows it. */
+    fun activityKey(username: String) = "activity-${username.trim().lowercase()}"
+
+    /** Keeps [value] only for as long as the app runs, never on the disk; gone with the account like the rest. */
+    fun remember(key: String, value: Any) {
+        synchronized(memory) { memory.put(key, Kept(value, System.currentTimeMillis())) }
+    }
+
+    /** What is in memory already, for a page's first frame. */
+    fun <T> now(key: String): CachedValue<T>? = kept(key)
 }

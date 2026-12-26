@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.home
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import dev.plattnericus.pokyh.ui.theme.pressable
 import androidx.compose.foundation.background
@@ -74,7 +75,7 @@ private fun Modifier.rowPress(onClick: () -> Unit): Modifier {
 @Composable
 internal fun HomeActions(canReport: Boolean, wide: Boolean, onWrite: () -> Unit, onReport: () -> Unit) {
     val t = strings().home
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+    Row(if (wide) Modifier else Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
         val share = if (wide) Modifier else Modifier.weight(1f)
         HomeActionButton(t.writeMessage, PokyhIcons.compose, tone = true, onClick = onWrite, modifier = share)
         if (canReport) HomeActionButton(t.reportAbsence, PokyhIcons.notAStudent, tone = false, onClick = onReport, modifier = share)
@@ -118,12 +119,13 @@ private fun HomeActionButton(text: String, icon: androidx.compose.ui.graphics.ve
  * set large, the subject underlined, the time and the room. Without one, a tick and the sentence.
  */
 @Composable
-internal fun ExamBlock(exam: TimetableEntry?, loaded: Boolean, unknown: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ExamBlock(exam: TimetableEntry?, loaded: Boolean, unknown: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier, paired: Boolean = false) {
     val t = strings().home
     val c = strings().common
     val tone = PokyhDecorative.butter(PokyhTheme.colors.isDark)
-    PokyhSection(modifier = modifier, title = t.sectionExam) {
+    PokyhSection(modifier = modifier, title = t.sectionExam, paired = paired) {
         val block = Modifier
+            .then(if (paired) Modifier.fillMaxHeight() else Modifier)
             .fillMaxWidth()
             .defaultMinSize(minHeight = 220.dp)
             .clip(BlockShape)
@@ -201,14 +203,16 @@ internal fun MessagesBlock(
     onAll: () -> Unit,
     onOpen: (MessagePreview) -> Unit,
     modifier: Modifier = Modifier,
+    paired: Boolean = false,
 ) {
     val t = strings().home
     val colors = PokyhTheme.colors
-    PokyhSection(modifier = modifier, title = strings().nav.messages, onOpen = onAll) {
+    val tall = if (paired) Modifier.fillMaxHeight() else Modifier
+    PokyhSection(modifier = modifier, title = strings().nav.messages, onOpen = onAll, paired = paired) {
         when {
             loading && messages.isEmpty() -> TileRowSkeleton(rows = 3)
-            messages.isEmpty() -> HomeStateCard(if (unavailable) PixelSprite.Unplugged else PixelSprite.Mail, if (unavailable) t.loadFailed else t.noMessages)
-            else -> PokyhCard(padding = PokyhSpacing.sm) {
+            messages.isEmpty() -> HomeStateCard(if (unavailable) PixelSprite.Unplugged else PixelSprite.Mail, if (unavailable) t.loadFailed else t.noMessages, tall)
+            else -> PokyhCard(tall, padding = PokyhSpacing.sm) {
                 messages.take(4).forEach { m ->
                     Row(
                         Modifier.fillMaxWidth().rowPress { onOpen(m) }.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -251,6 +255,7 @@ internal fun MensaBlock(
     onAll: () -> Unit,
     onOpen: (Dish) -> Unit,
     modifier: Modifier = Modifier,
+    paired: Boolean = false,
 ) {
     val t = strings().home
     val colors = PokyhTheme.colors
@@ -258,18 +263,24 @@ internal fun MensaBlock(
     if (!loading && day == null) return
     val title = when {
         day == null || day.isToday -> t.mensaToday
-        else -> "${t.mensaNext} · ${strings().common.weekdays[day.date.dayOfWeek.ordinal]}"
+        else -> {
+            // Beside the messages on an upright tablet there is room for the short day only.
+            val narrow = paired && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 1000
+            val names = if (narrow) strings().common.weekdaysShort else strings().common.weekdays
+            "${t.mensaNext} · ${names[day.date.dayOfWeek.ordinal]}"
+        }
     }
-    PokyhSection(modifier = modifier, title = title, onOpen = onAll, openLabel = strings().nav.mensa) {
+    PokyhSection(modifier = modifier, title = title, onOpen = onAll, openLabel = strings().nav.mensa, paired = paired) {
         if (day == null) {
             TileRowSkeleton(rows = 1)
             return@PokyhSection
         }
         val dishes = day.dishes.take(3)
         val lead = dishes.first()
-        PokyhCard(padding = PokyhSpacing.sm) {
+        PokyhCard(if (paired) Modifier.fillMaxHeight() else Modifier, padding = PokyhSpacing.sm) {
+            // Alone beside the longer messages the dish stands in the middle of its card.
             Row(
-                Modifier.fillMaxWidth().rowPress { onOpen(lead) }.padding(8.dp),
+                Modifier.then(if (paired && dishes.size == 1) Modifier.weight(1f) else Modifier).fillMaxWidth().rowPress { onOpen(lead) }.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {

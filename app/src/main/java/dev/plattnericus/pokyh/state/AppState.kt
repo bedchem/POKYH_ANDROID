@@ -1,5 +1,10 @@
 package dev.plattnericus.pokyh.state
 
+import kotlinx.coroutines.flow.update
+import dev.plattnericus.pokyh.core.util.SchoolDay
+import dev.plattnericus.pokyh.data.untis.SessionRenewal
+import dev.plattnericus.pokyh.core.calm.Calm
+import dev.plattnericus.pokyh.core.calm.Work
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.drop
@@ -90,6 +95,7 @@ class AppState @Inject constructor(
     private val chatKeys: dev.plattnericus.pokyh.data.storage.ChatKeyStore,
     private val artStyles: ArtStyles,
     private val pushes: PushRegistrar,
+    @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
     /** `AppState.Phase` (Store.swift) — which top-level screen currently owns the UI. */
     sealed interface Phase {
@@ -172,6 +178,10 @@ class AppState @Inject constructor(
     /** Offline mode active (cached data shown, real login didn't make it in time). */
     private val _isOffline = MutableStateFlow(false)
     val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
+
+    /** Why the sign-in behind the stored copy did not work, where it is neither the connection nor WebUntis being away. */
+    private val _offlineReason = MutableStateFlow<String?>(null)
+    val offlineReason: StateFlow<String?> = _offlineReason.asStateFlow()
 
     /**
      * The app is open with what this phone keeps while the sign-in runs behind it. Nothing is wrong
@@ -342,7 +352,7 @@ class AppState @Inject constructor(
     /** A page is on the screen, just opened or come back to: its notifications have done their work. */
     fun pageOpened(page: String) {
         val name = _session.value?.username ?: return
-        scope.launch(Dispatchers.Default) { notifications.pageOpened(page, name) }
+        scope.launch(Work.reading) { notifications.pageOpened(page, name) }
     }
 
     /** Allowed just now: the server's push can start. */
@@ -353,6 +363,7 @@ class AppState @Inject constructor(
         backendClient.tokenRenewal = { expired -> renewBackendToken(expired) }
         // A page that opened before the sign-in was through reads as soon as it is.
         untisClient.signedIn = { asked -> awaitSignedIn(asked.username) }
+        untisClient.renewal = SessionRenewal(SystemClock::elapsedRealtime, ::signInAgain)
         registerClient.signedIn = { asked -> awaitSignedIn(asked.username) }
         // The menu follows the account's school.
         scope.launch {
@@ -643,6 +654,11 @@ class AppState @Inject constructor(
                     offlineLogin = OfflineLogin(snap.username, password, save)
                 } else if (!fresh && storedPasswordRefused(e, username, password)) {
                     // The sheet asks for the current password, with the reason.
+                } else if (!fresh) {
+                    // As when the answer comes a moment later, behind the open app ([catchUp]).
+                    openStored(snap, viaSheet)
+                    goOffline(snap.username, startedAt, why = signInError(e, username, password))
+                    offlineLogin = OfflineLogin(snap.username, password, save)
                 } else {
                     _error.value = signInError(e, username, password)
                 }
@@ -843,6 +859,7 @@ class AppState @Inject constructor(
     /** The session on screen is a real one, or none: nothing stored is shown any more. */
     private fun settled() {
         _isOffline.value = false
+        _offlineReason.value = null
         _catchingUp.value = false
     }
 
@@ -970,7 +987,13 @@ class AppState @Inject constructor(
     // Store.swift `onAuthenticated()` — bewusst erst NACH dem Login (UI bereits aktiv), nicht
     // beim App-Start.
     private fun onAuthenticated() {
-        scope.launch { syncNotifications() }
+        scope.launch {
+            // Nobody sees this work, and most of it asks again for what the page being opened asks for:
+            // it begins once the app has opened and what is on the screen is there.
+            delay(OPENED_MS)
+            Calm.awaitLong(1_000)
+            syncNotifications()
+        }
     }
 
     /** Store.swift `syncNotifications()` — messages + reminders on every call (throttled to at
@@ -993,7 +1016,10 @@ class AppState @Inject constructor(
         }
         if (lastNotifSync > 0 && now - lastNotifSync <= NOTIF_SYNC_THROTTLE_MS) return
         lastNotifSync = now
+        withContext(Work.reading) { syncNotifications(s, now) }
+    }
 
+    private suspend fun syncNotifications(s: UserSession, now: Long) {
         // Each step on its own: this runs right after signing in, and what it hands to the system
         // (notifications, alarms, widgets) throws on some phones where it doesn't on others —
         // a failure there skips that step, never the others, never the app.
@@ -1041,16 +1067,35 @@ class AppState @Inject constructor(
         android.util.Log.w("POKYH", "Notification sync: $step failed", error)
     }
 
-    /** A WebUntis call came back with an expired/invalid session (`AppError.sessionExpired`,
-     * detected by [dev.plattnericus.pokyh.data.untis.UntisClient]'s HTML/auth-error sniffing) —
-     * drop the live session and bounce to Lock (saved accounts exist → biometric re-login) or
-     * Login (none saved). Store.swift `handleSessionExpired()`, called from every screen's
-     * WebUntis load catch block the same way. */
+    /**
+     * A page was told that the WebUntis session has ended (`AppError.sessionExpired`). Reading has
+     * tried to renew it by then ([SessionRenewal]); after a write that is done here, so the next try
+     * goes through. The app is locked only if the session *on screen* can't be renewed: a late
+     * answer to a session from before says nothing about this one.
+     */
     fun handleSessionExpired() {
+        val s = _session.value ?: return
+        if (_phase.value != Phase.Authed || onStoredCopy || s.isStored) return
+        // The Digitales Register has renewed its own by now, where that is possible (RegisterClient).
+        if (s.isRegister) return lock()
+        scope.launch {
+            val over = untisClient.renewal?.renew(s) is SessionRenewal.Outcome.Ended
+            if (over && _phase.value == Phase.Authed && _session.value?.sessionId == s.sessionId) lock()
+        }
+    }
+
+    /**
+     * Back behind the lock. Nothing asks in the account's name any more, and nothing of its sign-in
+     * stays in memory; what the pages held goes with them (ui/OpenPages.kt).
+     */
+    private fun lock() {
+        reconnectJob?.cancel()
         offlineLogin = null
+        // A sheet that was open over the app would lie over the lock screen, in place of the fingerprint.
+        closeAddAccount()
+        _phase.value = if (_accounts.value.isEmpty()) Phase.Login else Phase.Lock
         _session.value = null
         settled()
-        _phase.value = if (_accounts.value.isEmpty()) Phase.Login else Phase.Lock
     }
 
     // ── Am Computer anmelden (QR-Code der Website) ───────────────────────────
@@ -1142,7 +1187,14 @@ class AppState @Inject constructor(
         _catchingUp.first { !it }
         if (_session.value?.apiToken == null) return device()
         return try {
-            withFreshApiToken(backend)
+            try {
+                withFreshApiToken(backend)
+            } catch (e: AppError) {
+                // The backend asks WebUntis about the session before it does anything: renewed, it is asked once more.
+                val s = _session.value
+                if (!e.isSessionExpired || s == null || untisClient.renewal?.renew(s) !is SessionRenewal.Outcome.Renewed) throw e
+                withFreshApiToken(backend)
+            }
         } catch (e: dev.plattnericus.pokyh.data.backend.UntisViaBackend.Unsupported) {
             device()
         } catch (e: AppError) {
@@ -1205,7 +1257,7 @@ class AppState @Inject constructor(
             // The WebUntis session has ended: sign in to WebUntis again with the saved password,
             // then once more at the backend.
             if (outcome is BackendClient.UntisLoginResult.UntisSessionExpired) {
-                renewedUntisSession(now)?.let { renewed ->
+                (untisClient.renewal?.renew(now) as? SessionRenewal.Outcome.Renewed)?.session?.let { renewed ->
                     outcome = backendClient.loginWithUntis(now.username, renewed.sessionId, role, renewal = true, school = now.school)
                 }
             }
@@ -1236,14 +1288,23 @@ class AppState @Inject constructor(
         return (again.apiToken ?: return null) to (again.apiRefresh ?: return null)
     }
 
-    /** A new WebUntis session for [s], signed in with the saved password; the active session takes it over. */
-    private suspend fun renewedUntisSession(s: UserSession): UserSession? {
-        val password = credentialStore.getCredentials(s.username)?.second ?: return null
-        // A code from the authenticator app can't be asked for here: no renewal then.
-        val renewed = runCatching { untisClient.login(s.username, password, school = s.schoolRef) }.getOrNull() ?: return null
-        val current = _session.value
-        if (current?.username == s.username) _session.value = current.copy(sessionId = renewed.sessionId, bearerToken = renewed.bearerToken)
-        return renewed
+    /**
+     * [SessionRenewal]: a new WebUntis session for the open account, signed in with the saved
+     * password; the open session takes it over. Without a saved password, or with a code from the
+     * authenticator app to ask for, there is none: that is the end of the session.
+     */
+    private suspend fun signInAgain(ended: UserSession): UserSession {
+        // Locked, signed out or changed over meanwhile: nobody waits for this any more.
+        val s = _session.value?.takeIf { it.username == ended.username } ?: throw AppError.sessionExpired
+        // The sign-in behind the stored copy is on its way.
+        if (s.isStored) throw AppError.noConnection()
+        if (s.sessionId != ended.sessionId) return s
+        val password = credentialStore.getCredentials(s.username)?.second ?: throw AppError.sessionExpired
+        val again = untisClient.login(s.username, password, school = s.schoolRef)
+        _session.update { open ->
+            if (open?.username == s.username && open.sessionId == s.sessionId) open.copy(sessionId = again.sessionId, bearerToken = again.bearerToken) else open
+        }
+        return again
     }
 
     /** Opens the app with the stored (token-less) session; the sign-in behind it is still on its way. */
@@ -1272,7 +1333,7 @@ class AppState @Inject constructor(
         untisAnswered: java.util.concurrent.atomic.AtomicBoolean,
         startedAt: Long,
     ) {
-        reconnectJob = backgroundScope.launch {
+        reconnectJob = backgroundScope.launch(Work.waiting) {
             // **WebUntis answering means the connection is fine**, so a slow POKYH backend (a cold
             // server, a long token exchange) gets extra time instead of dropping a working phone into
             // offline mode — that is how "Offline angemeldet" used to appear on good Wi-Fi.
@@ -1287,30 +1348,32 @@ class AppState @Inject constructor(
                     val code = askForCode(e, username, password, save)
                     if (!code) explainOutage(e, username)
                     withContext(Dispatchers.Main) {
-                        if (code || e.isUntisFault() || inTime == null) goOffline(username, startedAt)
-                        // Turned down for a reason of its own (a locked account, say): as if at the lock.
-                        else if (_session.value?.username == username) {
-                            offlineLogin = null
-                            _session.value = null
-                            settled()
-                            _phase.value = Phase.Lock
-                            _error.value = signInError(e, username, password)
-                        }
+                        // Whoever is in stays in. Only a password that is wrong now, or being signed out from
+                        // elsewhere, leads back to the lock ([refusedBehind]); anything else (an answer nobody
+                        // expected, a school the server can't reach) is said on the banner and tried again.
+                        // It used to lock the app again without a word, seconds after the fingerprint.
+                        goOffline(username, startedAt, why = if (code) null else reasonFor(e, username, password))
                     }
                 },
             )
         }
     }
 
-    /** No sign-in for now: what is on screen stays the stored copy, and the banner says so. */
-    private fun goOffline(username: String, loginStartedAt: Long) {
+    /** What a failed sign-in is put down to when it is neither the connection nor WebUntis being away. */
+    private fun reasonFor(e: Throwable, username: String, password: String): String? =
+        if (e.isUntisFault() || (e is AppError && e.isSessionExpired)) null else signInError(e, username, password)
+
+    /** No sign-in for now: what is on screen stays the stored copy, and the banner says so, and [why]. */
+    private fun goOffline(username: String, loginStartedAt: Long, why: String? = null) {
         val s = _session.value?.takeIf { it.username == username && it.isStored }
         if (s == null || _isOffline.value) return
         // The snapshot carries no backend token, so without this every POKYH feature fell through
         // to "benötigt ein POKYH-Konto" — true of no account that has ever signed in online.
         _backendStatus.value = if (s.isStudent || s.isParent) BackendStatus.Offline else BackendStatus.NotStudent
+        _offlineReason.value = why
         _isOffline.value = true
         _catchingUp.value = false
+        if (why != null) return keepReconnecting(TURNED_DOWN_MS)
         // Reaching this line *means* WebUntis did not answer the login — either it failed or it
         // ran past the offline timeout. Say so straight away instead of waiting for the
         // interceptor's second strike, which offline may never arrive: the banner explaining why
@@ -1329,13 +1392,13 @@ class AppState @Inject constructor(
      * slow wake from Doze, a stale DNS answer, a server hiccup) had no change left to wait for,
      * so the app sat in "Offline angemeldet" on working Wi-Fi until it was closed and reopened.
      */
-    private fun keepReconnecting() {
+    private fun keepReconnecting(first: Long = RECONNECT_FIRST_MS) {
         if (healJob?.isActive == true) return
         healJob = scope.launch {
-            var wait = RECONNECT_FIRST_MS
+            var wait = first
             while (_isOffline.value) {
                 delay(wait)
-                wait = (wait * 2).coerceAtMost(RECONNECT_MAX_MS)
+                wait = (wait * 2).coerceAtMost(maxOf(first, RECONNECT_MAX_MS))
                 if (backgroundedAt != null || !networkMonitor.usableNow()) continue
                 retryOfflineLogin()
                 reconnectJob?.join()
@@ -1363,7 +1426,7 @@ class AppState @Inject constructor(
         val login = offlineLogin ?: return
         if (_session.value?.username != login.username) return
         if (reconnectJob?.isActive == true) return
-        reconnectJob = backgroundScope.launch {
+        reconnectJob = backgroundScope.launch(Work.waiting) {
             runCatching { buildSession(login.username, login.password) }
                 .onFailure {
                     // Needs the authenticator app's code: ask once instead of retrying forever.
@@ -1614,7 +1677,10 @@ class AppState @Inject constructor(
             chatKeys.forget(username)
             notifications.forget(username)
             // Nothing of the account stays: its timetable, grades and messages either.
-            val studentId = diskCache.read(sessionKey(username), UserSession.serializer())?.studentId?.takeIf { it > 0 }
+            val stored = diskCache.read(sessionKey(username), UserSession.serializer())
+            val studentId = stored?.studentId?.takeIf { it > 0 }
+            studentId?.let { dev.plattnericus.pokyh.ui.absences.AbsenceCalc.forget(context, it) }
+            stored?.let { dev.plattnericus.pokyh.core.recap.RecapStore.forget(context, it) }
             diskCache.forget(listOfNotNull(username, studentId?.toString()))
             widgetDataBridge.forget(username)
             prefsStore.forgetAccount(username)
@@ -1842,7 +1908,7 @@ class AppState @Inject constructor(
     /** A tapped notification is about another account of this phone: it is unlocked first. False when it isn't here. */
     fun lockFor(username: String): Boolean {
         if (_accounts.value.none { it.username.equals(username, ignoreCase = true) }) return false
-        _phase.value = Phase.Lock
+        lock()
         return true
     }
 
@@ -1855,10 +1921,35 @@ class AppState @Inject constructor(
     private val _resumeSignal = MutableStateFlow(0)
     val resumeSignal: StateFlow<Int> = _resumeSignal.asStateFlow()
 
+    private val _shown = MutableStateFlow(false)
+
+    /** Whether the app is on screen; live connections end with it (DishRatingsLive). */
+    val shown: StateFlow<Boolean> = _shown.asStateFlow()
+
+    private val _day = MutableStateFlow(SchoolDay.now())
+
+    /** The day and the school week it is, also in an app that stays open past midnight or the weekend. */
+    val day: StateFlow<SchoolDay> = _day.asStateFlow()
+
+    init {
+        scope.launch {
+            _shown.collectLatest { shown ->
+                while (shown) {
+                    _day.value = SchoolDay.now()
+                    delay(DAY_LOOK_MS)
+                }
+            }
+        }
+        // A new day: what is on screen is read again.
+        scope.launch { _day.drop(1).collect { if (_phase.value == Phase.Authed) _resumeSignal.value += 1 } }
+    }
+
     /** Wired to `ON_STOP` by MainActivity via `ProcessLifecycleOwner`. */
     fun onAppBackgrounded() {
+        _shown.value = false
         networkMonitor.onBackgrounded()
-        backgroundedAt = if (_phase.value == Phase.Authed) SystemClock.elapsedRealtime() else null
+        // At the lock as well: a sign-in under way may open the app while nobody looks.
+        backgroundedAt = SystemClock.elapsedRealtime()
     }
 
     /** Wired to `ON_START`. Force-locks if the app spent >= [AUTO_LOCK_INTERVAL_MS] backgrounded,
@@ -1867,9 +1958,10 @@ class AppState @Inject constructor(
         networkMonitor.onForegrounded()
         val since = backgroundedAt
         backgroundedAt = null
+        _shown.value = true
         if (since == null || _phase.value != Phase.Authed) return
         if (SystemClock.elapsedRealtime() - since >= AUTO_LOCK_INTERVAL_MS) {
-            _phase.value = Phase.Lock
+            lock()
         } else {
             // Android releases a backgrounded app's network a moment after it is back on screen;
             // reloading before that just fails and leaves the old data (and a banner) up.
@@ -1885,6 +1977,9 @@ class AppState @Inject constructor(
     }
 
     private companion object {
+        /** How often the clock is looked at for a new day. */
+        const val DAY_LOOK_MS = 30_000L
+
         /** How often the style of the drawings is asked for again. */
         const val ART_REFRESH_MS = 60_000L
 
@@ -1893,6 +1988,9 @@ class AppState @Inject constructor(
 
         /** Time without a login answer before the stored copy is all there is for now. */
         const val OFFLINE_TIMEOUT_MS = 5_000L
+
+        /** Between two tries of a sign-in that was turned down: soon enough, and no hammering at a locked account. */
+        const val TURNED_DOWN_MS = 5 * 60_000L
 
         /** Extra wait once WebUntis has answered but the POKYH backend has not yet. */
         const val BACKEND_GRACE_MS = 15_000L
@@ -1915,6 +2013,9 @@ class AppState @Inject constructor(
 
         /** [syncNotifications] throttle — at most once/minute, same as iOS's `lastNotifSync`. */
         const val NOTIF_SYNC_THROTTLE_MS = 60_000L
+
+        /** By then the app has opened after signing in, and its first page has asked for what it shows. */
+        const val OPENED_MS = 2_500L
 
         /** Grades/cancelled-lesson check throttle within [syncNotifications] — every 30 min,
          * same as iOS's `heavySyncInterval` (grades load per-subject, too heavy for the 60-s tick). */

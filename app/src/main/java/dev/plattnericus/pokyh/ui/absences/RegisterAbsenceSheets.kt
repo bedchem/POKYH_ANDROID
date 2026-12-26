@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.fieldSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.insetSurface
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 // The Digitales Register's own absence forms, laid out like WebUntis' (AbsenceSheets.kt), as the
 // website's components/absences/register: the reason is a text the register requires, a
@@ -207,11 +207,11 @@ fun RegisterReportSheet(viewModel: AbsencesViewModel, onDismiss: () -> Unit) {
         }
     }
 
-    val fmt = remember { DateTimeFormatter.ofPattern("EEE d.M.", dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
+    val fmt = remember { dateFormat("EEE d.M.", dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
     val reportedRange = run {
         val f = startTime ?: return@run null
         val e = endTime ?: return@run null
-        val hm = DateTimeFormatter.ofPattern("HH:mm")
+        val hm = dateFormat("HH:mm")
         if (startDate == endDate) "${startDate.format(fmt)} ${f.format(hm)} – ${e.format(hm)}" else "${startDate.format(fmt)} ${f.format(hm)} – ${endDate.format(fmt)} ${e.format(hm)}"
     }
     AbsenceSheetFrame(

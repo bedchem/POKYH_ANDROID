@@ -1,6 +1,8 @@
 package dev.plattnericus.pokyh.ui.settings
 
-import dev.plattnericus.pokyh.ui.components.SheetHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.plattnericus.pokyh.ui.components.PokyhMenu
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.content.Intent
@@ -16,9 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Stable
 import dev.plattnericus.pokyh.core.i18n.I18n
@@ -54,7 +53,6 @@ import dev.plattnericus.pokyh.ui.components.StatusPill
 import dev.plattnericus.pokyh.ui.components.WebButton
 import dev.plattnericus.pokyh.ui.components.WebButtonVariant
 import dev.plattnericus.pokyh.ui.components.WebSwitch
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.pixel.PixelIconName
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +88,7 @@ internal sealed interface UntisAccountLoad {
  */
 @Stable
 internal class UntisAccountHolder(private val appState: AppState, val untis: UntisClient, private val scope: CoroutineScope) {
-    var load by mutableStateOf<UntisAccountLoad>(UntisAccountLoad.Loading)
+    var load by mutableStateOf(known() ?: UntisAccountLoad.Loading)
         private set
     /** Which setting is being saved ("forward", "language"), so the others wait. */
     var saving by mutableStateOf<String?>(null)
@@ -103,16 +101,31 @@ internal class UntisAccountHolder(private val appState: AppState, val untis: Unt
     /** The Digitales Register: the e-mail address (it wants the password) and two-factor stay in the register. */
     val register: Boolean get() = appState.session.value?.isRegister == true
 
+    /** What was read before stays there while it is read again. */
     fun reload() {
-        load = UntisAccountLoad.Loading
+        val before = known()
+        load = before ?: UntisAccountLoad.Loading
         scope.launch {
             val s = appState.session.value ?: run { load = UntisAccountLoad.Failed; return@launch }
-            load = runCatching { untis.untisAccount(s) }.fold({ UntisAccountLoad.Ready(it) }, { UntisAccountLoad.Failed })
+            show(runCatching { untis.untisAccount(s) }.fold({ UntisAccountLoad.Ready(it) }, { before ?: UntisAccountLoad.Failed }))
         }
     }
 
     fun update(change: (UntisClient.UntisAccount) -> UntisClient.UntisAccount) {
-        account?.let { load = UntisAccountLoad.Ready(change(it)) }
+        account?.let { show(UntisAccountLoad.Ready(change(it))) }
+    }
+
+    private fun known(): UntisAccountLoad.Ready? = lastRead?.takeIf { it.first == appState.session.value?.username }?.second
+
+    private fun show(now: UntisAccountLoad) {
+        load = now
+        val who = appState.session.value?.username
+        if (now is UntisAccountLoad.Ready && who != null) lastRead = who to now
+    }
+
+    private companion object {
+        /** Whose account was read last: only for as long as the app runs, never on the disk. */
+        var lastRead: Pair<String, UntisAccountLoad.Ready>? = null
     }
 
     /** Saves one setting; on a failure the row goes back and the reason shows under the group. */
@@ -126,11 +139,31 @@ internal class UntisAccountHolder(private val appState: AppState, val untis: Unt
             val ok = s != null && runCatching { call(s) }
                 .onFailure { e -> error = e.message?.takeIf { it.isNotBlank() && it != "session_expired" } ?: I18n.s.settings.saveError }
                 .isSuccess
-            if (!ok) load = UntisAccountLoad.Ready(before)
+            if (!ok) show(UntisAccountLoad.Ready(before))
             saving = null
         }
     }
 }
+
+/** On how many devices the account is signed in; what was read last until it is read again. */
+@Composable
+internal fun rememberDeviceCount(appState: AppState): Int? {
+    val context = LocalContext.current
+    val session by appState.session.collectAsStateWithLifecycle()
+    val who = session?.username
+    var count by remember(who) { mutableStateOf(lastDevices?.takeIf { it.first == who }?.second) }
+    LaunchedEffect(who, session?.apiToken != null) {
+        if (who == null || session?.apiToken == null) return@LaunchedEffect
+        val backend = dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, PrivacyEntryPoint::class.java).backendClient()
+        runCatching { appState.withFreshApiToken { backend.deviceSessions(it) }.size }.getOrNull()?.let {
+            count = it
+            lastDevices = who to it
+        }
+    }
+    return count
+}
+
+private var lastDevices: Pair<String, Int>? = null
 
 @Composable
 internal fun rememberUntisAccount(appState: AppState, enabled: Boolean): UntisAccountHolder {
@@ -160,7 +193,11 @@ internal fun UntisEmailRow(holder: UntisAccountHolder, appState: AppState) {
                 SkeletonBlock(height = 48.dp, width = 48.dp, shape = PokyhShapes.sm)
                 Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkeletonBlock(height = 16.dp, width = 128.dp)
+                    // As tall as the row that comes: nothing below it moves then.
                     SkeletonBlock(height = 14.dp, modifier = Modifier.fillMaxWidth(0.6f))
+                    SkeletonBlock(height = 14.dp)
+                    SkeletonBlock(height = 14.dp, modifier = Modifier.fillMaxWidth(0.5f))
+                    SkeletonBlock(height = 38.dp, width = 112.dp, shape = PokyhShapes.pill)
                 }
             }
         }
@@ -301,7 +338,7 @@ internal fun UntisAccountItems(holder: UntisAccountHolder) {
                         trailingIcon = PokyhIcons.expandMenu,
                         enabled = holder.saving == null,
                     )
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    PokyhMenu(expanded = open, onDismissRequest = { open = false }) {
                         a.languages.forEach { (key, name) ->
                             DropdownMenuItem(
                                 text = { Text(name, style = PokyhType.body) },
@@ -332,7 +369,7 @@ private fun EmailSheet(current: String, onDismiss: () -> Unit, onSave: (String, 
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.surface, shape = PokyhShapes.sheet) {
+    PokyhSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(t.acctEmail, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             Text(t.acctEmailLead, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
@@ -384,7 +421,7 @@ private fun TwoFactorSheet(disable: Boolean, appState: AppState, untis: UntisCli
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.sheetBelowStatusBar(), dragHandle = { SheetHandle() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PokyhTheme.colors.surface, shape = PokyhShapes.sheet) {
+    PokyhSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PokyhSpacing.screenH).padding(bottom = PokyhSpacing.xxl), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
             Text(if (step == "disable") t.tfDisableTitle else if (step == "done") t.tfDoneTitle else t.tfTitle, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             when (step) {

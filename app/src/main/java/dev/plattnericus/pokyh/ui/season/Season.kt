@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.season
 
+import dev.plattnericus.pokyh.ui.theme.untilSlowFrame
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import android.app.ActivityManager
@@ -108,8 +109,8 @@ fun Snowfall(modifier: Modifier = Modifier) {
         var asked = 0L
         while (true) {
             withFrameNanos { now ->
-                // Twice as long as asked for, again and again: this phone has better things to do.
-                if (last != 0L && now - last in 90_000_000L..1_000_000_000L) late++ else if (late > 0) late--
+                // Later than asked for, again and again: this phone has better things to do.
+                if (last != 0L && now - last in 55_000_000L..1_000_000_000L) late++ else if (late > 0) late--
                 last = now
                 clock.longValue = now
             }
@@ -119,12 +120,15 @@ fun Snowfall(modifier: Modifier = Modifier) {
                 asked = last
                 if (!context.spare()) { falls = false; break }
             }
-            delay(22)
+            untilSlowFrame(last)
         }
     }
-    val drawn = remember { longArrayOf(0L) }
+    val drawn = remember { longArrayOf(0L, 0L) }
     Canvas(modifier.fillMaxSize().ownLayer()) {
         val now = clock.longValue
+        if (drawn[1] == 0L) drawn[1] = now
+        // It begins to snow; the flakes are not all there at once.
+        val begun = ((now - drawn[1]) / 9e8f).coerceIn(0f, 1f)
         val dt = if (drawn[0] == 0L) 0f else ((now - drawn[0]) / 1e9f).coerceIn(0f, 0.08f)
         drawn[0] = now
         val w = size.width / density
@@ -143,7 +147,7 @@ fun Snowfall(modifier: Modifier = Modifier) {
             f.y += f.speed * dt
             f.phase += dt * 0.9f
             if (f.y - 3 * P > h) flakes[i] = spawn(anywhere = false)
-            val color = tone.copy(alpha = if (dark) f.alpha else (f.alpha * 1.15f).coerceAtMost(1f))
+            val color = tone.copy(alpha = begun * if (dark) f.alpha else (f.alpha * 1.15f).coerceAtMost(1f))
             val x = f.x + sin(f.phase) * f.sway
             if (clean) {
                 drawCircle(color, radius = (0.7f + f.r * 0.9f) * density, center = Offset(x * density, f.y * density))

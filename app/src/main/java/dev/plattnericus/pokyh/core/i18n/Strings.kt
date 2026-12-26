@@ -28,6 +28,7 @@ class Strings(
     val notify: NotifyStrings,
     val consent: ConsentStrings,
     val widget: WidgetStrings,
+    val parentDays: ParentDaysStrings,
 )
 
 val StringsDe = Strings(
@@ -57,6 +58,7 @@ val StringsDe = Strings(
     notify = NotifyDe,
     consent = ConsentDe,
     widget = WidgetDe,
+    parentDays = ParentDaysDe,
 )
 
 val StringsIt = Strings(
@@ -86,6 +88,7 @@ val StringsIt = Strings(
     notify = NotifyIt,
     consent = ConsentIt,
     widget = WidgetIt,
+    parentDays = ParentDaysIt,
 )
 
 val StringsEn = Strings(
@@ -115,4 +118,5 @@ val StringsEn = Strings(
     notify = NotifyEn,
     consent = ConsentEn,
     widget = WidgetEn,
+    parentDays = ParentDaysEn,
 )

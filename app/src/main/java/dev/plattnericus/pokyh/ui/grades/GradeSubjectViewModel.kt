@@ -79,14 +79,14 @@ class GradeSubjectViewModel @Inject constructor(
     private fun load(): Job? {
         val session = appState.session.value ?: run { _loading.value = false; return null }
         return viewModelScope.launch {
+            // Same key as the Noten tab: the stored year is there at once, also offline.
+            val key = "grades-${session.studentId}-$year"
+            val serializer = ListSerializer(SubjectGrades.serializer())
+            if (_subject.value == null) _subject.value = offlineStore.peek(key, serializer)?.value?.firstOrNull { it.lessonId == subjectId }
             _loading.value = _subject.value == null
             _error.value = null
             try {
-                // Same key as the Noten tab, so a subject opened offline reads the stored year.
-                val all = offlineStore.load(
-                    key = "grades-${session.studentId}-$year",
-                    serializer = ListSerializer(SubjectGrades.serializer()),
-                ) { untisClient.grades(session, session.studentId, year) }.value
+                val all = offlineStore.load(key, serializer) { untisClient.grades(session, session.studentId, year) }.value
                 _subject.value = all.firstOrNull { it.lessonId == subjectId }
                 // The register keeps the current school year only.
                 if (session.isRegister && year == SchoolDates.currentSchoolYear) {

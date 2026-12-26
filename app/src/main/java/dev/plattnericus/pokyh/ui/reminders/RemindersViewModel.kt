@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.reminders
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -150,20 +151,36 @@ class RemindersViewModel @Inject constructor(
         notifications.scheduleReminders(list, appState.session.value?.username ?: return)
     }
 
+    private var aheadJob: Job? = null
+
+    /** The comments of what is due next, before one of them is opened: one after the other, once the list stands. */
+    private fun readCommentsAhead(list: List<ApiReminder>, classId: String, token: String) {
+        aheadJob?.cancel()
+        aheadJob = viewModelScope.launch {
+            delay(AHEAD_WAIT_MS)
+            for (reminder in visibleReminders(list).take(AHEAD)) {
+                runCatching { backendClient.readReminderCommentsAhead(classId, reminder.id, token) }.onFailure { return@launch }
+            }
+        }
+    }
+
     private var adminAsked = false
 
     fun clearAddError() = _ui.update { it.copy(addError = null) }
 
     private suspend fun load(classId: String, token: String) {
-        _ui.update { it.copy(loading = it.reminders.isEmpty(), error = null) }
+        // What this phone kept, at once; the server's list replaces it.
+        val user = session.value?.username
+        val stored = if (user != null && _ui.value.reminders.isEmpty()) offlineStore.peek(cacheKey(user), ListSerializer(ApiReminder.serializer()))?.value else null
+        _ui.update { it.copy(reminders = stored ?: it.reminders, loading = stored == null && it.reminders.isEmpty(), error = null, stableUid = session.value?.stableUid) }
         if (!adminAsked) {
             adminAsked = true
             viewModelScope.launch { runCatching { backendClient.me(token) }.onSuccess { me -> _ui.update { it.copy(isAdmin = me.isAdmin) } } }
         }
-        _ui.update { it.copy(stableUid = session.value?.stableUid) }
         runCatching { backendClient.reminders(classId, token) }
             .onSuccess { list ->
                 _ui.update { it.copy(loading = false, error = null, reminders = list, offlineCopy = false) }
+                readCommentsAhead(list, classId, token)
                 remind(list)
                 store(list)
             }
@@ -242,6 +259,23 @@ class RemindersViewModel @Inject constructor(
         }
     }
 
+    /** Saves a change (its creator, or an admin); the class sees it through the live stream. */
+    fun edit(reminder: ApiReminder, title: String, body: String, remindAt: String, onDone: () -> Unit) {
+        val s = session.value ?: return
+        val token = s.apiToken ?: return
+        val classId = s.classId ?: return
+        viewModelScope.launch {
+            _ui.update { it.copy(submitting = true, addError = null) }
+            runCatching { backendClient.editReminder(classId, reminder.id, title, body, remindAt, token) }
+                .onSuccess { updated ->
+                    _ui.update { it.copy(submitting = false, reminders = it.reminders.map { r -> if (r.id == updated.id) updated else r }) }
+                    onDone()
+                    load(classId, token)
+                }
+                .onFailure { e -> _ui.update { it.copy(submitting = false, addError = e.message?.takeIf { m -> m.isNotBlank() } ?: dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.saveFailed) } }
+        }
+    }
+
     fun delete(reminder: ApiReminder) {
         val s = session.value ?: return
         val token = s.apiToken ?: return
@@ -254,3 +288,7 @@ class RemindersViewModel @Inject constructor(
         }
     }
 }
+
+/** The comments of so many reminders are read ahead, and how long the list stands first. */
+private const val AHEAD = 5
+private const val AHEAD_WAIT_MS = 500L

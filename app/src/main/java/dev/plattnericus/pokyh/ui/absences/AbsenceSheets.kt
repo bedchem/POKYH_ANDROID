@@ -2,8 +2,9 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.fieldSurface
-import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,7 +25,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -52,7 +52,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhRow
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
@@ -110,11 +109,11 @@ fun ReportAbsenceSheet(viewModel: AbsencesViewModel, onDismiss: () -> Unit) {
     }
 
     // What was reported, under "Gemeldet" (web doneDetail).
-    val fmt = remember { DateTimeFormatter.ofPattern("EEE d.M.", dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
+    val fmt = remember { dateFormat("EEE d.M.", dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
     val reportedRange = run {
         val f = startTime ?: return@run null
         val e = endTime ?: return@run null
-        val hm = DateTimeFormatter.ofPattern("HH:mm")
+        val hm = dateFormat("HH:mm")
         if (startDate == endDate) "${startDate.format(fmt)} ${f.format(hm)} – ${e.format(hm)}" else "${startDate.format(fmt)} ${f.format(hm)} – ${endDate.format(fmt)} ${e.format(hm)}"
     }
     AbsenceSheetFrame(
@@ -397,7 +396,7 @@ internal fun AbsenceSheetFrame(
         }
     }
 
-    ModalBottomSheet(
+    PokyhSheet(
         // From a step inside, back leads to the form. The sheet has slid away by now, so it comes up
         // again; without that it stayed open but invisible, over a screen nothing could be tapped on.
         onDismissRequest = {
@@ -408,11 +407,7 @@ internal fun AbsenceSheetFrame(
                 dismiss()
             }
         },
-        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.surface,
-        shape = PokyhShapes.sheet,
-        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -634,7 +629,7 @@ internal fun SheetMessage(text: String, color: androidx.compose.ui.graphics.Colo
     )
 }
 
-private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val TimeFormatter: DateTimeFormatter = dateFormat("HH:mm")
 
 internal fun yyyyMMdd(d: LocalDate): Int = d.year * 10000 + d.monthValue * 100 + d.dayOfMonth
 
@@ -660,7 +655,7 @@ internal fun LessonPicker(viewModel: AbsencesViewModel, initial: LocalDate, onTa
         picked = emptySet()
         lessons = viewModel.lessonsOn(day)
     }
-    val fmt = remember { DateTimeFormatter.ofPattern("EEEE, d. MMMM", dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
+    val fmt = remember { dateFormat("EEEE, d. MMMM", dev.plattnericus.pokyh.core.i18n.I18n.lang.value.locale) }
     Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
         Row(Modifier.fillMaxWidth().nestedSurface(PokyhShapes.lg).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             dev.plattnericus.pokyh.ui.components.PokyhIconButton(icon = PokyhIcons.chevronLeft, contentDescription = t.prevDay, onClick = { day = day.minusDays(1) })

@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.recap
 
+import androidx.compose.runtime.derivedStateOf
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import dev.plattnericus.pokyh.ui.theme.ownLayer
 import android.graphics.BitmapShader
 import android.graphics.Paint
@@ -24,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -306,23 +312,32 @@ internal fun PixelText(text: String, size: Float, color: Color, modifier: Modifi
  * One clock for every page's landscape, so the lines meet at the seams as they flow; and the bend
  * round the finger, kept in the story's own coordinates (the scroll added), so it stays under the
  * finger while the story moves. All in dp.
+ *
+ * The lines are worked out beside the app's own thread, one page after the other, as the website does
+ * in a worker (terrain.worker.ts): neither the scroll nor anything on a page ever waits for them. A
+ * phone too slow for sixty landscapes a second shows fewer of them, and all else as smooth as before.
  */
 internal class TerrainClock {
-    val warp = RecapTerrain.Warp()
+    // From here to [moment] all belongs to the worker; what the page tells it is volatile.
+    private val warp = RecapTerrain.Warp()
     /** How far the story is scrolled. */
-    var top = 0.0
+    @Volatile var top = 0.0
     private var lx = 0.0
     private var ly = 0.0
     private var ls = 0.0
-    private var pointer: Offset? = null
+    @Volatile private var pointer: Offset? = null
     private var last = -1L
     private var t = 0.0
 
     /** The finger, in the story's visible box; null once it is lifted. */
     fun point(at: Offset?) { pointer = at }
 
+    /** Page [index]'s lines at frame time [nanos], or without one as the landscape stands. */
+    suspend fun lines(waves: List<RecapTerrain.Wave>, width: Double, height: Double, index: Int, nanos: Long?, room: RecapTerrain.Room): RecapTerrain.Lines =
+        withContext(WORKER) { RecapTerrain.lines(waves, width, height, index, if (nanos == null) t else moment(nanos, width), warp, room) }
+
     /** The moment to draw at frame time [nanos]; time and the bend move on once per new frame, whichever page asks first. */
-    fun moment(nanos: Long, width: Double): Double {
+    private fun moment(nanos: Long, width: Double): Double {
         if (last < 0) {
             last = nanos
             return t
@@ -351,28 +366,41 @@ internal class TerrainClock {
         return t
     }
 
-    /** The moment as it stands, without moving it on (pages standing still). */
-    val now: Double get() = t
+    private companion object {
+        val WORKER = Dispatchers.Default.limitedParallelism(1)
+    }
 }
 
 /**
  * A page's stretch of the story's landscape: contour lines a shade lighter than the page, every
  * fifth stronger. On the page in place it slowly flows and bends round the finger; while the story
- * is scrolled the pages beside it flow too, so the lines meet at the seam.
+ * is scrolled the pages beside it flow too, so the lines meet at the seam. Nothing is worked out for a
+ * page that is not [seen].
  */
 @Composable
-internal fun TerrainBackdrop(waves: List<RecapTerrain.Wave>, index: Int, color: Color, clock: TerrainClock, flowing: Boolean, modifier: Modifier = Modifier) {
-    val frame = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(flowing) {
-        while (flowing) androidx.compose.runtime.withFrameNanos { frame.longValue = it }
+internal fun TerrainBackdrop(waves: List<RecapTerrain.Wave>, index: Int, color: Color, clock: TerrainClock, flowing: Boolean, modifier: Modifier = Modifier, seen: () -> Boolean = { true }) {
+    var room by remember { mutableStateOf(IntSize.Zero) }
+    val drawn = remember { mutableStateOf<RecapTerrain.Lines?>(null) }
+    // Two, in turn: one is drawn while the next lines are written into the other.
+    val rooms = remember { arrayOf(RecapTerrain.Room(), RecapTerrain.Room()) }
+    val density = LocalDensity.current.density
+    val visible by rememberUpdatedState(seen)
+    LaunchedEffect(flowing, room, waves, index) {
+        if (room == IntSize.Zero) return@LaunchedEffect
+        suspend fun next(nanos: Long?) {
+            rooms.reverse()
+            drawn.value = clock.lines(waves, room.width / density.toDouble(), room.height / density.toDouble(), index, nanos, rooms[0])
+        }
+        if (!flowing) next(null)
+        while (flowing) {
+            val nanos = androidx.compose.runtime.withFrameNanos { it }
+            if (drawn.value == null || visible()) next(nanos)
+        }
     }
     val plain = remember(color) { strokePaint(color.copy(alpha = color.alpha * 0.1f), 1f) }
     val strong = remember(color) { strokePaint(color.copy(alpha = color.alpha * 0.22f), 1.6f) }
-    Canvas(modifier.fillMaxSize().ownLayer()) {
-        val w = size.width / density
-        val h = size.height / density
-        val t = if (flowing) clock.moment(frame.longValue, w.toDouble()) else clock.now
-        val lines = RecapTerrain.lines(waves, w.toDouble(), h.toDouble(), index, t, clock.warp)
+    Canvas(modifier.fillMaxSize().onSizeChanged { room = it }.ownLayer()) {
+        val lines = drawn.value ?: return@Canvas
         drawIntoCanvas { c ->
             val n = c.nativeCanvas
             n.save()
@@ -699,7 +727,15 @@ internal fun StoryBuddy(mood: Mood, id: String, colors: StoryColors, width: Dp, 
             androidx.compose.runtime.key(say) {
                 SpeechBubble(
                     say, maxWidth = min(240f, screenW.value * 0.4f).dp, size = min(22f, max(15f, screenH.value * 0.021f)),
-                    modifier = Modifier.align(Alignment.BottomStart).offset(x = width * 0.86f, y = -(height * 0.58f)),
+                    modifier = Modifier.align(Alignment.BottomStart).layout { measurable, _ ->
+                        val bubble = measurable.measure(Constraints())
+                        // At the mascot's shoulder, or as far in as the screen's edge asks for: the
+                        // further in, the higher, so it never covers the eyes.
+                        val shoulder = (width * 0.86f).roundToPx()
+                        val x = minOf(shoulder, ((screenW + width) / 2 - 12.dp).roundToPx() - bubble.width)
+                        val up = (height * 0.58f).toPx() + (shoulder - x) * 1.3f
+                        layout(0, 0) { bubble.place(x, -up.roundToInt() - bubble.height) }
+                    },
                 )
             }
         }
@@ -754,15 +790,16 @@ internal fun heavy(size: Float, density: Density, tracking: Float = 0f, weight: 
 
 /**
  * Large type as the website sets it: heavy, tight, centred, on at most [lines] lines; shrunk (to
- * 40 % at most) when a word would not fit, never broken inside a word.
+ * 40 % at most) when a word would not fit, never broken inside a word. [fit]: what has to fit, where
+ * the text changes with every picture and must keep its size.
  */
 @Composable
-internal fun DisplayText(text: String, size: Float, color: Color, modifier: Modifier = Modifier, lines: Int = 1, align: TextAlign = TextAlign.Center) {
+internal fun DisplayText(text: String, size: Float, color: Color, modifier: Modifier = Modifier, lines: Int = 1, align: TextAlign = TextAlign.Center, fit: String = text) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val room = constraints.maxWidth
-        val fitted = remember(text, size, room, lines) { fitSize(measurer, text, size, room, lines, density) }
+        val fitted = remember(fit, size, room, lines) { fitSize(measurer, fit, size, room, lines, density) }
         Text(
             text,
             style = heavy(fitted, density, tracking = -0.055f, line = 1.0f).copy(textAlign = align, fontFeatureSettings = "tnum"),
@@ -862,7 +899,8 @@ internal fun CountUp(target: Double, from: Double, size: Float, color: Color, ru
     val t by rememberProgress(0.35, duration, run)
     val eased = if (t >= 1) 1.0 else 1 - 2.0.pow(-10 * t)
     val final = render(target)
-    DisplayText(render(from + (target - from) * eased), size, color, modifier.clearAndSetSemantics { contentDescription = final })
+    val widest = remember(final) { render(from).let { if (it.length > final.length) it else final } }
+    DisplayText(render(from + (target - from) * eased), size, color, modifier.clearAndSetSemantics { contentDescription = final }, fit = widest)
 }
 
 /** A sentence word by word, the part in *stars* marked as with a highlighter; a stop right after it stays with it. */
@@ -912,20 +950,24 @@ internal fun MarkedText(text: String, size: Float, colors: StoryColors, enter: R
     }
 }
 
+/** The arrow at the foot of a page: now and then it bounces. */
+private val BOUNCE = track(at(0.0, 0.0, Ease.EaseInOut), at(0.7, 0.0, Ease.EaseInOut), at(0.8, 5.0, Ease.EaseInOut), at(0.9, -2.0, Ease.EaseInOut), at(1.0, 0.0))
+
 /** A marked word: the highlighter drawn across it (in six strokes; in one go in the clean art style), then its ink. */
 @Composable
 private fun MarkWord(text: String, size: Float, style: TextStyle, colors: StoryColors, index: Int, run: Boolean) {
-    val t by rememberProgress(index * 0.08 + 0.6, 0.45, run)
+    val t = rememberProgress(index * 0.08 + 0.6, 0.45, run)
     val clean = isClean()
-    val stroke = if (clean) MARKER(t) else ceil(t * 6) / 6
+    val marked by remember { derivedStateOf { t.value >= 1 } }
     Text(
         text,
         style = style,
-        color = if (t >= 1) colors.accentInk else Color.White,
+        color = if (marked) colors.accentInk else Color.White,
         softWrap = false,
         modifier = Modifier
             .drawBehind {
                 val u = size.dp.toPx()
+                val stroke = if (clean) MARKER(t.value) else ceil(t.value * 6) / 6
                 drawRoundRect(
                     colors.accent, Offset(-u * 0.02f, u * 0.1f), Size(((this.size.width + u * 0.04f) * stroke).toFloat(), this.size.height - u * 0.12f),
                     CornerRadius(if (clean) u * 0.2f else 0f),
@@ -1187,23 +1229,25 @@ private val SPLIT_D = Ease(0.25, 0.75, 0.2, 1.0)
 @Composable
 internal fun CueBar(durationMs: Double, colors: StoryColors, label: String, onNext: () -> Unit, shareLabel: String? = null, onShare: (() -> Unit)? = null) {
     val reduced = rememberReducedMotion()
-    val clock by rememberSeconds()
+    // It is laid out anew only while it changes its shape, for a second once the time is up. Before that
+    // it fills and after it the arrow bounces: both are only drawn.
+    val clock = rememberSeconds(!reduced)
     val wait = 0.3 + durationMs / 1000
-    val done = reduced || clock >= wait
-    val since = if (reduced) 10.0 else clock - wait
+    val since by remember(wait, reduced) { derivedStateOf { if (reduced) 1.0 else (clock.value - wait).coerceIn(-1.0, 1.0).let { if (it < 0) -1.0 else it } } }
+    val done = since >= 0
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val pillStyle = heavy(15f, density, line = 1.2f)
     Row(Modifier.height(64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        val fill = if (reduced) 1.0 else ((clock - 0.3) / (durationMs / 1000)).coerceIn(0.0, 1.0)
         val k = if (!done) 0.0 else if (reduced) 1.0 else Ease.Spring(min(1.0, since / 0.55))
         val tint = if (!done) 0.0 else if (reduced) 1.0 else min(1.0, since / 0.3)
         val arrowIn = if (!done) 0.0 else if (reduced) 1.0 else ((since - 0.2) / 0.3).coerceIn(0.0, 1.0)
         val arrowDrop = if (!done) 0.0 else if (reduced) 1.0 else Ease.Spring(((since - 0.2) / 0.5).coerceIn(0.0, 1.0))
         // Once the arrow is there it bounces now and then: from 1.4 s, every 2.4 s.
-        val bounce = if (!done || reduced || since <= 1.4) 0.0 else {
-            val q = ((since - 1.4) % 2.4) / 2.4
-            track(at(0.0, 0.0, Ease.EaseInOut), at(0.7, 0.0, Ease.EaseInOut), at(0.8, 5.0, Ease.EaseInOut), at(0.9, -2.0, Ease.EaseInOut), at(1.0, 0.0))(q)
+        fun bounce(): Double {
+            if (since < 1.0 || reduced) return 0.0
+            val rest = clock.value - wait - 1.4
+            return if (rest <= 0) 0.0 else BOUNCE((rest % 2.4) / 2.4)
         }
         val source = remember { MutableInteractionSource() }
         val pressed by source.collectIsPressedAsState()
@@ -1218,10 +1262,11 @@ internal fun CueBar(durationMs: Double, colors: StoryColors, label: String, onNe
         ) {
             Box(
                 Modifier
-                    .offset(y = bounce.toFloat().dp)
+                    .graphicsLayer { translationY = bounce().toFloat().dp.toPx() }
                     .size((72 + (52 - 72) * k).dp, (6 + 46 * k).dp)
                     .clip(CircleShape)
                     .drawBehind {
+                        val fill = if (done) 1.0 else ((clock.value - 0.3) / (durationMs / 1000)).coerceIn(0.0, 1.0)
                         drawRect(Color.White.copy(alpha = 0.22f))
                         drawRect(colors.accent.copy(alpha = tint.toFloat()))
                         drawRect(Color.White.copy(alpha = if (done) (1 - tint).toFloat() else 1f), size = Size(size.width * fill.toFloat(), size.height))

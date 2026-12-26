@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.shortcuts
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -17,7 +18,6 @@ import dev.plattnericus.pokyh.core.i18n.WidgetStrings
 import dev.plattnericus.pokyh.core.notifications.NotificationRoute
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -35,7 +35,7 @@ enum class AppPage(val route: String, @param:DrawableRes val icon: Int, val titl
 object AppShortcuts {
     /** Published now and again whenever the app's language changes; off the main thread, it is a call to the system. */
     fun follow(context: Context) {
-        CoroutineScope(SupervisorJob() + Dispatchers.Default + CrashLog.background).launch {
+        CoroutineScope(SupervisorJob() + Work.reading + CrashLog.background).launch {
             I18n.lang.collect { runCatching { publish(context) } }
         }
     }

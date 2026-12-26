@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.absences
 
+import kotlinx.coroutines.withContext
+import dev.plattnericus.pokyh.core.calm.Work
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -149,11 +151,6 @@ class AbsencesViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    init {
-        load()
-        viewModelScope.launch { schoolYears.load() }
-    }
-
     // ── Melden, entschuldigen, Entschuldigungsschreiben ─────────────────────
     // Like WebUntis: only who may report absences (guardians, students of age) reports and
     // excuses them, decided by WebUntis' own flag (UntisClient.canReportAbsence).
@@ -200,6 +197,8 @@ class AbsencesViewModel @Inject constructor(
 
     // After the flows above: init blocks run in declaration order.
     init {
+        load()
+        viewModelScope.launch { schoolYears.load() }
         checkCanReport()
         loadExcuses()
         // A server that gave no answer does again.
@@ -226,9 +225,7 @@ class AbsencesViewModel @Inject constructor(
     private fun checkCanReport() {
         val session = appState.session.value ?: return
         if (!session.hasUntis || appState.isOffline.value) return
-        viewModelScope.launch {
-            _canReport.value = runCatching { untisClient.canReportAbsence(session) }.getOrDefault(false)
-        }
+        viewModelScope.launch { offlineStore.mayReportAbsence(session, untisClient) { _canReport.value = it } }
     }
 
     /** Not needed for the list itself, so it never holds it up; without it the buttons simply stay. */
@@ -501,8 +498,48 @@ class AbsencesViewModel @Inject constructor(
         if (whole && !AbsenceCalc.hasWholeYear(calendar, _year.value, whole = true)) refreshCalendar()
     }
 
+    private var reckoning: kotlinx.coroutines.Job? = null
+
     private fun recompute() {
-        _figures.value = AbsenceCalc.figures(_absences.value, calendar, official, _year.value, whole = _wholeYear.value && canWhole())
+        val list = _absences.value
+        reckoning?.cancel()
+        reckoning = viewModelScope.launch { _figures.value = figuresOf(list) }
+    }
+
+    /** A year of lessons against every absence: worked out beside the drawing. */
+    private suspend fun figuresOf(list: List<AbsenceEntry>): AbsenceCalc.Figures {
+        val cal = calendar
+        val minutes = official
+        val y = _year.value
+        val whole = _wholeYear.value && canWhole()
+        val id = appState.session.value?.studentId
+        return Work.read {
+            AbsenceCalc.figures(list, cal, minutes, y, whole = whole).also {
+                if (!whole && id != null) AbsenceCalc.known = AbsenceCalc.Known(id, y, list, minutes, cal, it)
+            }
+        }
+    }
+
+    /** What Start or this page worked out before stands there from the first frame on. */
+    private fun showKnown(session: UserSession, y: Int): Boolean {
+        val known = AbsenceCalc.known?.takeIf { it.studentId == session.studentId && it.year == y } ?: return false
+        if (offlineStore.now<List<AbsenceEntry>>("absences-${session.studentId}-$y")?.value !== known.absences) return false
+        calendar = known.calendar
+        official = known.official
+        _absences.value = known.absences
+        _figures.value = known.figures
+        _loading.value = false
+        return true
+    }
+
+    /** The absences together with what they add up to: never one without the other. */
+    private suspend fun show(list: List<AbsenceEntry>, y: Int) {
+        val figures = figuresOf(list)
+        if (y != _year.value) return
+        reckoning?.cancel()
+        _absences.value = list
+        _figures.value = figures
+        _loading.value = false
     }
 
     /** The weeks of the timetable not kept yet, or due again; a few at a time. */
@@ -532,11 +569,12 @@ class AbsencesViewModel @Inject constructor(
         }
     }
 
-    private fun loadOfficial(session: UserSession, y: Int) {
+    private suspend fun loadOfficial(session: UserSession, y: Int) {
         val key = "abstimes-${session.studentId}-$y"
         val serializer = ListSerializer(AbsenceCalc.OfficialMinute.serializer())
+        val stored = runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.value
+        if (y == _year.value) official = stored
         viewModelScope.launch {
-            runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { if (y == _year.value) { official = it.value; recompute() } }
             runCatching {
                 offlineStore.load(key, serializer) {
                     untisClient.absenceTimes(session, session.studentId, SchoolDates.yearStart(y).toString(), SchoolDates.yearEnd(y).toString())
@@ -550,25 +588,24 @@ class AbsencesViewModel @Inject constructor(
         return viewModelScope.launch {
             // An answer for a year no longer picked is dropped.
             val y = _year.value
-            if (!_refreshing.value) _loading.value = true
+            val shown = !_refreshing.value && !_wholeYear.value && showKnown(session, y)
+            if (!_refreshing.value && !shown) _loading.value = true
             _error.value = null
+            // Until every week was looked for, none is missing.
+            _calcBusy.value = true
+            var weeksNext = false
             try {
-                calendar = AbsenceCalc.readCalendar(context, session.studentId, y)
-                official = null
+                val lessons = withContext(Work.reading) { AbsenceCalc.readCalendar(context, session.studentId, y) }
+                if (y != _year.value) return@launch
+                calendar = lessons
                 loadOfficial(session, y)
                 // On screen straight away from the last copy; the request replaces it when it lands.
-                runCatching {
+                if (!shown) runCatching {
                     offlineStore.peek(
                         key = "absences-${session.studentId}-$y",
                         serializer = ListSerializer(AbsenceEntry.serializer()),
                     )
-                }.getOrNull()?.let { cached ->
-                    if (y == _year.value && cached.value.isNotEmpty()) {
-                        _absences.value = cached.value
-                        recompute()
-                        _loading.value = false
-                    }
-                }
+                }.getOrNull()?.let { cached -> if (y == _year.value && cached.value.isNotEmpty()) show(cached.value, y) }
                 val parsed = offlineStore.load(
                     key = "absences-${session.studentId}-$y",
                     serializer = ListSerializer(AbsenceEntry.serializer()),
@@ -581,10 +618,9 @@ class AbsencesViewModel @Inject constructor(
                     )
                 }.value
                 if (y != _year.value) return@launch
-                _absences.value = parsed
-                recompute()
-                _loading.value = false
+                show(parsed, y)
                 // The rate's whole: the year's lessons from the timetable, kept per week.
+                weeksNext = true
                 refreshCalendar()
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
@@ -592,7 +628,10 @@ class AbsencesViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (y == _year.value) _error.value = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError
             } finally {
-                if (y == _year.value) _loading.value = false
+                if (y == _year.value) {
+                    _loading.value = false
+                    if (!weeksNext) _calcBusy.value = false
+                }
             }
         }
     }

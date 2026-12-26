@@ -134,6 +134,8 @@ class MensaViewModel @Inject constructor(
         val photos = groups.flatMap { g -> g.dishes }.mapNotNull { it.imageUrl }
         imagePrefetcher.prefetch(photos.mapNotNull { dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.PLATE) })
         groups.firstOrNull()?.dishes?.mapNotNull { dev.plattnericus.pokyh.core.images.DishImages.url(it.imageUrl, dev.plattnericus.pokyh.core.images.DishImages.TABLE) }?.let { imagePrefetcher.prefetch(it) }
+        // And those of the other days, for the page of a dish.
+        imagePrefetcher.prefetch(photos.mapNotNull { dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.TABLE) }, large = true)
     }
     val mensaAvailable: StateFlow<Boolean?> = backendClient.mensaAvailable
 
@@ -341,12 +343,25 @@ class DishDetailViewModel @Inject constructor(
         val canComment: Boolean = true,
         val comments: List<CommentUiItem> = emptyList(),
         val commentsLoading: Boolean = true,
+        /** They could not be read and nothing is known of them. */
+        val commentsUnread: Boolean = false,
         /** May delete anyone's comment (moderation). */
         val isAdmin: Boolean = false,
         val error: String? = null,
     )
 
-    private val _ui = MutableStateFlow(UiState())
+    // The dish and its stars as the list has shown them a moment ago, from the first frame on.
+    private val _ui = MutableStateFlow(
+        UiState().let { blank ->
+            val dish = backendClient.knownDish(dishId)
+            val said = backendClient.knownComments(dishId)
+            blank.copy(
+                loading = dish == null, dish = dish,
+                ratings = backendClient.cachedRatings(listOf(dishId))[dishId] ?: blank.ratings,
+                comments = said.orEmpty().map { it.toUi() }, commentsLoading = said == null,
+            )
+        },
+    )
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
     /** [dev.plattnericus.pokyh.ui.components.CommentSection]'s `currentUserId` — the POKYH
@@ -375,17 +390,18 @@ class DishDetailViewModel @Inject constructor(
                             ratingsUnavailable = offline && stored == null,
                             canInteract = false,
                             canComment = connecting,
-                            commentsLoading = connecting && it.comments.isEmpty(),
+                            commentsLoading = connecting && it.commentsLoading && it.comments.isEmpty(),
+                            commentsUnread = !connecting && (it.commentsLoading || it.commentsUnread) && it.comments.isEmpty(),
                         )
                     }
                     if (connecting) {
                         // Ends when the session changes; else the spinner does not turn forever.
                         appState.awaitApiToken()
-                        _ui.update { it.copy(commentsLoading = false) }
+                        _ui.update { it.copy(commentsLoading = false, commentsUnread = it.commentsLoading && it.comments.isEmpty()) }
                     }
                     return@collectLatest
                 }
-                _ui.update { it.copy(ratingsUnavailable = false, canInteract = true, canComment = true, commentsLoading = it.comments.isEmpty()) }
+                _ui.update { it.copy(ratingsUnavailable = false, canInteract = true, canComment = true, commentsLoading = (it.commentsLoading || it.commentsUnread) && it.comments.isEmpty(), commentsUnread = false) }
                 liveJob = launch { runLive(token) }
             }
         }
@@ -402,7 +418,7 @@ class DishDetailViewModel @Inject constructor(
             launch {
                 sseClient.sseDishComments(dishId, token)
                     .catch { }
-                    .collect { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
+                    .collect { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }, commentsLoading = false, commentsUnread = false) } }
             }
         }
     }
@@ -417,6 +433,11 @@ class DishDetailViewModel @Inject constructor(
 
     private suspend fun loadDish(force: Boolean = false) {
         _ui.update { it.copy(loading = it.dish == null, error = null) }
+        // Opened from a notification: the menu this phone kept, before the server answers.
+        if (_ui.value.dish == null) {
+            val kept = runCatching { backendClient.cachedDishesOrNull() }.getOrNull()?.firstOrNull { it.id == dishId }
+            if (kept != null) _ui.update { it.copy(loading = false, dish = kept) }
+        }
         runCatching { backendClient.dishes(force) }
             .onSuccess { list ->
                 val dish = list.firstOrNull { it.id == dishId }
@@ -430,8 +451,8 @@ class DishDetailViewModel @Inject constructor(
         launch { runCatching { backendClient.dishRatings(dishId, token, force = true) }.onSuccess { r -> applyServerRatings(r) } }
         launch {
             runCatching { backendClient.dishComments(dishId, token) }
-                .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
-            _ui.update { it.copy(commentsLoading = false) }
+                .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }, commentsLoading = false, commentsUnread = false) } }
+                .onFailure { e -> if (e !is kotlin.coroutines.cancellation.CancellationException) _ui.update { it.copy(commentsLoading = false, commentsUnread = it.commentsLoading && it.comments.isEmpty()) } }
         }
         // Admins may remove anyone's comment, as on the web.
         launch { runCatching { backendClient.me(token) }.onSuccess { me -> _ui.update { it.copy(isAdmin = me.isAdmin) } } }

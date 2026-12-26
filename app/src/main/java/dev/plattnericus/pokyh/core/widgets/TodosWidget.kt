@@ -13,7 +13,6 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.layout.Alignment
@@ -95,7 +94,7 @@ private fun TodoLine(todo: TodoSnapshot, now: Long, tone: Tone, width: Dp, heigh
     }
 }
 
-class TodosWidgetReceiver : GlanceAppWidgetReceiver() {
+class TodosWidgetReceiver : PokyhWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodosWidget()
 }
 

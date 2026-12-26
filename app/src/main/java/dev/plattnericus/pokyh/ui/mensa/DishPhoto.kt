@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalConfiguration
+import dev.plattnericus.pokyh.ui.theme.PokyhShapes
+import dev.plattnericus.pokyh.ui.components.SkeletonBlock
+import coil3.request.ImageRequest
+import coil3.compose.LocalPlatformContext
+import coil3.SingletonImageLoader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,19 +41,61 @@ private object PhotoCorner : CornerSize {
 
 private val PhotoShape = RoundedCornerShape(PhotoCorner)
 
+/** Whether a large photo stands beside its words, as on the website, instead of above them. */
+@Composable
+internal fun photoBeside(): Boolean = LocalConfiguration.current.screenWidthDp >= 720
+
+/**
+ * As large as a large photo gets. Phones are narrower than that; above its words on a small tablet it
+ * would fill the screen, and beside them on a phone on its side it would be taller than the bar leaves.
+ */
+@Composable
+internal fun photoMost(): Dp {
+    val window = LocalConfiguration.current
+    return when {
+        photoBeside() -> (window.screenHeightDp - 120).coerceAtLeast(200).dp
+        window.screenWidthDp >= 600 -> minOf(440f, window.screenHeightDp * 0.42f).dp
+        else -> 440.dp
+    }
+}
+
+/** The name beside or below a large photo: larger where there is room, as on the website. */
+@Composable
+internal fun photoTitle(): Float = (LocalConfiguration.current.screenWidthDp * 0.043f).coerceIn(32f, 56f)
+
 /**
  * A dish's photo, whole and centred in a square, everywhere in the app (the web's
  * `components/mensa/DishPhoto.tsx`). Its corners are rounded: that shows on a photo with a
  * background of its own, while POKYH's plates on a transparent ground stay clear of the corners
  * and keep their shape. Wide and tall photos keep their shape, small ones are scaled up. Without
  * a photo, or when it can't be loaded, a quiet tile. The width comes from [modifier]; [px] is
- * the size it is loaded at ([DishImages]).
+ * the size it is loaded at ([DishImages]). Until it is in, a smaller copy that was drawn before (the
+ * one on the card tapped) stands in its place, as large; without one a large photo shows its plate.
+ * That smaller copy also stays when the large one can't be loaded.
  */
 @Composable
 fun DishPhoto(url: String?, modifier: Modifier = Modifier, px: Int = DishImages.PLATE, contentDescription: String? = null) {
     var failed by remember(url) { mutableStateOf(false) }
     // Width by height, known once the photo is there.
     var shape by remember(url) { mutableFloatStateOf(1f) }
+    fun measure(size: Size?) {
+        if (size != null && size.isSpecified && size.width > 0f && size.height > 0f) shape = size.width / size.height
+    }
+    val context = LocalPlatformContext.current
+    val address = DishImages.url(url, px)
+    val drawn = remember(address) {
+        val memory = SingletonImageLoader.get(context).memoryCache
+        val keys = memory?.keys.orEmpty()
+        // A key may outlive its picture: only one that still has it counts.
+        listOfNotNull(address).plus(url?.let { DishImages.smaller(it, px) }.orEmpty())
+            .firstNotNullOfOrNull { a -> keys.firstOrNull { it.key == a && memory?.get(it) != null } }
+    }
+    val request = remember(address) {
+        ImageRequest.Builder(context).data(address).placeholderMemoryCacheKey(drawn)
+            .error { drawn?.let { key -> SingletonImageLoader.get(context).memoryCache?.get(key)?.image } }
+            .build()
+    }
+    var plate by remember(address) { mutableStateOf(px >= DishImages.TABLE && drawn == null) }
     Box(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         if (url.isNullOrBlank() || failed) {
             Box(
@@ -56,15 +105,14 @@ fun DishPhoto(url: String?, modifier: Modifier = Modifier, px: Int = DishImages.
                 Icon(PokyhIcons.mensa, contentDescription = null, tint = PokyhTheme.colors.textTertiary, modifier = Modifier.fillMaxSize(0.36f))
             }
         } else {
+            if (plate) Box(Modifier.fillMaxSize().clip(PokyhShapes.pill)) { SkeletonBlock(height = 900.dp, shape = PokyhShapes.pill) }
             AsyncImage(
-                model = DishImages.url(url, px),
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Fit,
-                onSuccess = {
-                    val size = it.painter.intrinsicSize
-                    if (size.isSpecified && size.width > 0f && size.height > 0f) shape = size.width / size.height
-                },
-                onError = { failed = true },
+                onLoading = { measure(it.painter?.intrinsicSize) },
+                onSuccess = { measure(it.painter.intrinsicSize); plate = false },
+                onError = { if (it.painter == null) failed = true },
                 // The image takes its own shape inside the square, so the rounding sits on its real corners.
                 modifier = Modifier.aspectRatio(shape).clip(PhotoShape),
             )

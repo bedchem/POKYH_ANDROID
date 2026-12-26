@@ -12,7 +12,6 @@ import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -107,7 +106,7 @@ private val AIR = 8.dp
 private val ROW = 52.dp
 private val LEAST = 40.dp
 
-class MensaWidgetReceiver : GlanceAppWidgetReceiver() {
+class MensaWidgetReceiver : PokyhWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MensaWidget()
 }
 

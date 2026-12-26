@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.clean
 
+import dev.plattnericus.pokyh.ui.theme.untilSlowFrame
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
@@ -51,6 +52,8 @@ internal fun CleanArt(
     clip: Boolean = true,
     keepAspect: Boolean = true,
     animate: Boolean = true,
+    /** It only moves slowly: every other frame is enough, and leaves the phone the rest for what it does. */
+    slow: Boolean = false,
 ) {
     val dark = PokyhTheme.colors.isDark
     val running = animate && !rememberReducedMotion()
@@ -70,6 +73,7 @@ internal fun CleanArt(
                     val wait = pace.next - now
                     if (wait < NAP) {
                         clock.longValue = now
+                        if (slow) untilSlowFrame(now)
                     } else {
                         pace.asleep = true
                         if (pace.next == Long.MAX_VALUE) break

@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import dev.plattnericus.pokyh.ui.theme.onePicture
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.core.notifications.NotificationRoute
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -70,6 +72,7 @@ fun PokyhApp(appState: AppState) {
     val phase by appState.phase.collectAsStateWithLifecycle()
     val busy by appState.busy.collectAsStateWithLifecycle()
     val isOffline by appState.isOffline.collectAsStateWithLifecycle()
+    val offlineReason by appState.offlineReason.collectAsStateWithLifecycle()
     val statusText by appState.statusText.collectAsStateWithLifecycle()
     val serviceStates by appState.serviceStates.collectAsStateWithLifecycle()
     val deviceOnline by appState.deviceOnline.collectAsStateWithLifecycle()
@@ -142,7 +145,11 @@ fun PokyhApp(appState: AppState) {
             when (phase) {
                 AppState.Phase.Login -> dev.plattnericus.pokyh.ui.login.LoginScreen(stage)
                 AppState.Phase.Lock -> dev.plattnericus.pokyh.ui.lock.LockScreen(stage)
-                AppState.Phase.Authed -> if (built) AuthedShell(appState)
+                AppState.Phase.Authed -> if (built) Box(
+                    Modifier.onePicture { opening.value != null }
+                        // Beneath the sign-in of another account nothing of it is read out.
+                        .then(if (adding) Modifier.clearAndSetSemantics {} else Modifier),
+                ) { WhileOpen({ appState.phase.value == AppState.Phase.Authed }) { AuthedShell(appState, open = { opening.value == null }) } }
             }
         }
 
@@ -158,6 +165,7 @@ fun PokyhApp(appState: AppState) {
                 states = serviceStates,
                 isOffline = isOffline,
                 deviceOnline = deviceOnline,
+                reason = offlineReason,
                 // Only the app's opening holds it back, and only for the 1-2s it is on
                 // screen. It used to wait on `busy` as well, which couples the one thing
                 // the user has to be told to a flag set in half a dozen places — if any of
@@ -297,6 +305,12 @@ fun PokyhApp(appState: AppState) {
 }
 
 
+/** Not while the app opens: every flake would paint the picture anew that opens. By itself, so its coming builds nothing else anew. */
+@Composable
+private fun SnowOnceOpen(open: () -> Boolean) {
+    if (open()) dev.plattnericus.pokyh.ui.season.Snowfall()
+}
+
 /**
  * The authed tab shell. One shared [PokyhNavHost] whose start destination follows the selected
  * tab — the standard Compose "single NavHost behind a bottom bar" pattern.
@@ -304,7 +318,7 @@ fun PokyhApp(appState: AppState) {
  * Back goes one step back, over the tabs as well: [dev.plattnericus.pokyh.ui.navigation.TabTrail].
  */
 @Composable
-private fun AuthedShell(appState: AppState) {
+private fun AuthedShell(appState: AppState, open: () -> Boolean) {
     val session by appState.session.collectAsStateWithLifecycle()
     val selectedTab by appState.selectedTab.collectAsStateWithLifecycle()
     val hasUntis = session?.hasUntis ?: true
@@ -316,6 +330,9 @@ private fun AuthedShell(appState: AppState) {
     } else {
         selectedTab
     }
+
+    // Before anyone asks for it: the timetable takes longest to get ready.
+    dev.plattnericus.pokyh.ui.timetable.KeepWeeksReady(session)
 
     val navController = rememberNavController()
 
@@ -424,9 +441,9 @@ private fun AuthedShell(appState: AppState) {
         if (hasUntis) add(PokyhNavItem(AppTab.Grades, PokyhIcons.tabGrades, nav.grades))
         if (mensaAvailable != false) add(PokyhNavItem(AppTab.Mensa, PokyhIcons.tabMensa, nav.mensa))
     }
-    // The tabs follow the window, as the web's frame does: a bar along the bottom on phones, a
-    // floating one on mid-size windows, a side bar on wide ones (tablets on their side).
-    val width = dev.plattnericus.pokyh.ui.theme.widthClass()
+    // The tabs follow the window, as on iOS: a bar along the bottom on phones, at the left edge on
+    // tablets, upright or on their side.
+    val sideBar = dev.plattnericus.pokyh.ui.theme.widthClass() != dev.plattnericus.pokyh.ui.theme.WidthClass.Compact
     // The open tab tapped again: from a page opened in it back to its first page, there to its top.
     val onSelect: (AppTab) -> Unit = { tab ->
         if (tab == effectiveTab) {
@@ -436,9 +453,9 @@ private fun AuthedShell(appState: AppState) {
         }
         appState.selectTab(tab)
     }
-    dev.plattnericus.pokyh.ui.season.Snowfall()
+    SnowOnceOpen(open)
     Row(Modifier.fillMaxSize()) {
-        if (width == dev.plattnericus.pokyh.ui.theme.WidthClass.Expanded) {
+        if (sideBar) {
             dev.plattnericus.pokyh.ui.navigation.PokyhSideNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
         }
         Scaffold(
@@ -446,13 +463,7 @@ private fun AuthedShell(appState: AppState) {
             containerColor = Color.Transparent,
             contentColor = PokyhTheme.colors.textPrimary,
             bottomBar = {
-                when (width) {
-                    dev.plattnericus.pokyh.ui.theme.WidthClass.Compact ->
-                        PokyhBottomNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
-                    dev.plattnericus.pokyh.ui.theme.WidthClass.Medium ->
-                        dev.plattnericus.pokyh.ui.navigation.PokyhFloatingNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
-                    dev.plattnericus.pokyh.ui.theme.WidthClass.Expanded -> Unit
-                }
+                if (!sideBar) PokyhBottomNav(items = navItems, selected = effectiveTab, onSelect = onSelect)
             },
         ) { innerPadding ->
             val direction = LocalLayoutDirection.current

@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.core.widgets
 
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +59,16 @@ abstract class PokyhWidget<T : Any> : GlanceAppWidget() {
             LaunchedEffect(turn) { if (turn != from) now = shown() }
             Widget(now.look) { Content(now.data, now.now) }
         }
+    }
+}
+
+/**
+ * Android wants its widgets drawn: after an update of the app, after it was stopped, every now and
+ * then. While the app is on the screen that waits until it isn't ([WidgetDataBridge.putOff]).
+ */
+abstract class PokyhWidgetReceiver : GlanceAppWidgetReceiver() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        if (!WidgetDataBridge.putOff(javaClass)) super.onUpdate(context, appWidgetManager, appWidgetIds)
     }
 }
 

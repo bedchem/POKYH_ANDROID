@@ -1,8 +1,8 @@
 package dev.plattnericus.pokyh.data.storage
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -30,7 +30,7 @@ class ImageDiskCache @Inject constructor(
         return File(dir, "$name.img")
     }
 
-    suspend fun get(url: String): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun get(url: String): ByteArray? = withContext(Work.waiting) {
         val file = fileFor(url)
         if (!file.exists()) return@withContext null
         try {
@@ -40,7 +40,7 @@ class ImageDiskCache @Inject constructor(
         }
     }
 
-    suspend fun put(url: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+    suspend fun put(url: String, bytes: ByteArray) = withContext(Work.waiting) {
         try {
             val target = fileFor(url)
             val tmp = File(dir, "${target.name}.tmp")

@@ -55,6 +55,8 @@ fun PokyhFittedText(
      * far enough to rescue a long compound, close enough that the text still reads as its
      * token. */
     minScale: Float = 0.78f,
+    /** Instead of [color] where it changes from frame to frame: asked while drawing, so nothing is composed anew. */
+    ink: (() -> Color)? = null,
 ) {
     val base: TextUnit = if (style.fontSize.isSpecified) style.fontSize else 14.sp
     val autoSize = remember(base, minScale) {
@@ -64,7 +66,7 @@ fun PokyhFittedText(
         text = text,
         modifier = modifier,
         style = style.copy(color = Color.Unspecified),
-        color = { color },
+        color = { ink?.invoke() ?: color },
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         autoSize = autoSize,

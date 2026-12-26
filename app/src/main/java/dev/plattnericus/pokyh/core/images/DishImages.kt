@@ -23,6 +23,10 @@ object DishImages {
     /** The next dish, the dish page. */
     const val TABLE = 768
 
+    /** The addresses of the photo's smaller copies than [px], the largest first: what a page may have drawn already. */
+    fun smaller(url: String, px: Int): List<String> =
+        if (own.containsMatchIn(url)) widths.filter { it < px }.asReversed().mapNotNull { url(url, it) } else emptyList()
+
     /** The photo at least [px] wide, as small as the API has it; the original past 768. */
     fun url(url: String?, px: Int): String? {
         if (url.isNullOrBlank() || !own.containsMatchIn(url)) return url

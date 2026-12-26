@@ -47,6 +47,14 @@ fun schoolWeekMonday(now: java.time.LocalDateTime = java.time.LocalDateTime.now(
     return if (over) monday.plus(7, DateTimeUnit.DAY) else monday
 }
 
+/** The day it is, and the Monday of what counts as "this week" ([schoolWeekMonday]). */
+data class SchoolDay(val date: LocalDate, val week: LocalDate) {
+    companion object {
+        fun now(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): SchoolDay =
+            SchoolDay(LocalDate(now.year, now.monthValue, now.dayOfMonth), schoolWeekMonday(now))
+    }
+}
+
 /** Whether "this week" is already the coming calendar week (Saturday evening, Sunday). */
 fun weekRolledOver(): Boolean = schoolWeekMonday() != mondayOfWeek(todayLocalDate())
 

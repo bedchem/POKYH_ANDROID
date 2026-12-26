@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh
 
+import dev.plattnericus.pokyh.core.images.CalmPictures
+import dev.plattnericus.pokyh.core.calm.Work
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -41,9 +43,17 @@ class PokyhApplication : Application(), Configuration.Provider, SingletonImageLo
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
-    /** Pictures fade in when they arrive; one that is in memory already is simply there. */
+    /**
+     * Pictures fade in when they arrive; one that is in memory already is simply there. They are
+     * fetched and unpacked behind the drawing ([Work]) and never during a motion ([CalmPictures]).
+     */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
-        ImageLoader.Builder(context).crossfade(180).build()
+        ImageLoader.Builder(context)
+            .fetcherCoroutineContext(Work.waiting)
+            .decoderCoroutineContext(Work.reading)
+            .components { add(CalmPictures) }
+            .crossfade(180)
+            .build()
 
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
@@ -69,20 +79,21 @@ class PokyhApplication : Application(), Configuration.Provider, SingletonImageLo
         CrashLog.optional("outbox") { outbox.start() }
 
         // The manifest's WorkManagerInitializer removal (see AndroidManifest.xml) means nothing
-        // else initializes WorkManager — do it here, explicitly, with the Hilt-aware config, so
-        // NotificationSyncWorker's @AssistedInject constructor actually gets resolved. Should
-        // anything have asked for it first, it already runs with this same configuration
-        // (Configuration.Provider) and initializing again would throw.
-        CrashLog.optional("work manager") {
-            if (!WorkManager.isInitialized()) WorkManager.initialize(this, workManagerConfiguration)
-            val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build()
-            WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-                NotificationSyncWorker.UNIQUE_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request,
-            )
-        }
+        // else initializes WorkManager: whoever asks for it first does, with the Hilt-aware config
+        // above (Configuration.Provider), so NotificationSyncWorker's @AssistedInject constructor
+        // actually gets resolved. Not on the main thread: it opens its database, and the first
+        // picture of the app would wait for that.
+        Thread {
+            CrashLog.optional("work manager") {
+                val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(15, TimeUnit.MINUTES)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .build()
+                WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                    NotificationSyncWorker.UNIQUE_NAME,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request,
+                )
+            }
+        }.start()
     }
 }

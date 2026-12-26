@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.widgets
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.content.Context
 import android.graphics.Bitmap
 import coil3.SingletonImageLoader
@@ -11,7 +12,6 @@ import dev.plattnericus.pokyh.core.images.DishImages
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
@@ -40,7 +40,7 @@ internal object DishPhotos {
     }
 
     /** In the size Home shows it, which is often on this phone already; without a network any other one will do. */
-    suspend fun fetch(context: Context, url: String): File? = withContext(Dispatchers.IO) {
+    suspend fun fetch(context: Context, url: String): File? = withContext(Work.waiting) {
         try {
             val image = listOf(DishImages.CARD, DishImages.TABLE, DishImages.PLATE).firstNotNullOfOrNull { px ->
                 val request = ImageRequest.Builder(context).data(DishImages.url(url, px)).allowHardware(false).size(px).build()

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.profile
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,7 +23,6 @@ import java.io.File
 import javax.inject.Inject
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +49,8 @@ class ProfileViewModel @Inject constructor(
     private val untisClient: UntisClient,
     private val backendClient: BackendClient,
     private val secureCredentialStore: SecureCredentialStore,
+    private val diskCache: dev.plattnericus.pokyh.data.storage.DiskCache,
+    private val offlineStore: dev.plattnericus.pokyh.data.storage.OfflineStore,
     private val prefsStore: PreferencesStore,
     private val outbox: Outbox,
     private val appUpdater: AppUpdater,
@@ -224,8 +226,9 @@ class ProfileViewModel @Inject constructor(
             appState.setThemeMode(PokyhThemeMode.System)
             _accountOverrides.value = emptyMap()
             clearDiskCaches(keepSignIn = false)
-            // The recap's stored weeks and the remembered school are kept outside the stores above.
+            // The recap's stored weeks, the lessons behind the absences and the remembered school are kept outside the stores above.
             context.getSharedPreferences("pokyh_recapweeks", Context.MODE_PRIVATE).edit().clear().apply()
+            dev.plattnericus.pokyh.ui.absences.AbsenceCalc.forget(context)
             dev.plattnericus.pokyh.data.storage.SchoolChoice.forget(context)
             _clearing.value = null
             // Last, so nothing above races a screen that is already gone: this swaps the root to
@@ -263,7 +266,7 @@ class ProfileViewModel @Inject constructor(
     fun refreshCacheSize() {
         _cacheCleared.value = false
         viewModelScope.launch {
-            _cacheSize.value = withContext(Dispatchers.IO) {
+            _cacheSize.value = withContext(Work.waiting) {
                 cacheDirs().sumOf { dir -> dir.walkBottomUp().filter { it.isFile && !keepOnCacheClear(it) }.sumOf { it.length() } }
             }
         }
@@ -283,7 +286,8 @@ class ProfileViewModel @Inject constructor(
         file.parentFile?.name == "images" ||
             (file.parentFile?.name == "offline" && (file.name.startsWith("session_") || file.name.startsWith("widget_") || file.name.startsWith("outbox_")))
 
-    private suspend fun clearDiskCaches(keepSignIn: Boolean) = withContext(Dispatchers.IO) {
+    private suspend fun clearDiskCaches(keepSignIn: Boolean) = withContext(Work.waiting) {
+        diskCache.forgotten()
         // DiskCache/ImageDiskCache expose no purge-all of their own — their storage convention
         // (filesDir/"offline", filesDir/"images") is documented on those classes, so it's safe
         // to sweep the directories directly here rather than touching those files.
@@ -415,29 +419,29 @@ class ProfileViewModel @Inject constructor(
 
     fun loadActivity(force: Boolean = false) {
         if (!force && _activity.value is ActivityState.Loaded) return
-        val who = appState.session.value?.username
-        val known = lastActivity?.takeIf { it.first == who }?.second
+        val key = offlineStore.activityKey(appState.session.value?.username.orEmpty())
+        val serializer = ApiAccountActivity.serializer()
+        var known = offlineStore.now<ApiAccountActivity>(key)?.value
         _activity.value = known?.let { ActivityState.Loaded(it) } ?: ActivityState.Loading
         viewModelScope.launch {
+            if (known == null) {
+                known = offlineStore.peek(key, serializer)?.value
+                known?.let { _activity.value = ActivityState.Loaded(it) }
+            }
             // Opened while the sign-in is still on its way: it waits for it.
             val token = appState.awaitApiToken()
             if (token.isNullOrEmpty()) {
-                _activity.value = ActivityState.Unavailable
+                if (known == null) _activity.value = ActivityState.Unavailable
                 return@launch
             }
             try {
                 val now = backendClient.accountActivity(token)
-                lastActivity = who?.let { it to now }
+                offlineStore.save(key, now, serializer)
                 _activity.value = ActivityState.Loaded(now)
             } catch (e: Exception) {
                 if (known == null) _activity.value = ActivityState.Failed(e.message ?: "network_error")
             }
         }
-    }
-
-    private companion object {
-        /** Whose activity was read last, for as long as the app runs. */
-        var lastActivity: Pair<String, ApiAccountActivity>? = null
     }
 }
 

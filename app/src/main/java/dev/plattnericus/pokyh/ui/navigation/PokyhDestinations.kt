@@ -28,6 +28,8 @@ object PokyhDestinations {
     const val MESSAGE_DETAIL = "messages/{id}?reply={reply}"
     const val CLASSREG_EVENTS = "classreg_events"
     const val CLASSROOM = "classroom"
+    /** Sprechtage: listed only while the school has one coming up. */
+    const val PARENT_DAYS = "parent-days"
     /** The Digitales Register's own places (only its accounts reach them). */
     const val REGISTER_NOTEBOOK = "register/notebook"
     const val REGISTER_DOCUMENTS = "register/documents"

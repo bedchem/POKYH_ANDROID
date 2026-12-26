@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.classroom
 
+import kotlinx.serialization.KSerializer
+import dev.plattnericus.pokyh.data.storage.CachedValue
+import dev.plattnericus.pokyh.data.model.UserSession
 import dev.plattnericus.pokyh.state.Pull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
@@ -63,7 +66,7 @@ class ClassViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private val _overview = MutableStateFlow(ClassOverview())
+    private val _overview = MutableStateFlow(if (appState.session.value?.hasUntis == true) ClassOverview.Unread else ClassOverview())
     val overview: StateFlow<ClassOverview> = _overview.asStateFlow()
 
     private var overviewRead = false
@@ -104,6 +107,7 @@ class ClassViewModel @Inject constructor(
         val session = appState.session.value ?: return null
         val token = session.apiToken ?: return null
         return viewModelScope.launch {
+            if (_klass.value == null) _klass.value = offlineStore.peek(classKey(session.username), ApiClass.serializer())?.value
             _loading.value = _klass.value == null
             _error.value = null
             try {
@@ -129,126 +133,110 @@ class ClassViewModel @Inject constructor(
     private fun loadOverview(): Job? {
         val session = appState.session.value ?: return null
         if (!session.hasUntis) return null
-        val studentId = session.studentId
 
         return viewModelScope.launch {
-            // What is there stays while it is read again.
-            if (!overviewRead) _overview.value = _overview.value.copy(loading = true)
-            val today = todayLocalDate()
-            // The school week: from Saturday 17:00 the coming one, as on the web.
-            val thisMonday = dev.plattnericus.pokyh.core.util.schoolWeekMonday()
-            val nextMonday = thisMonday.plus(7, DateTimeUnit.DAY)
-            val weekAfter = thisMonday.plus(14, DateTimeUnit.DAY)
-            // "Letzte 3 Monate", as a YYYYMMDD threshold.
-            val threeMonthsAgo = today.plus(-3, DateTimeUnit.MONTH).toYyyyMMdd()
-
-            // Each source uses the same disk key as its own screen, so offline this shows whatever
-            // was last loaded there — and a null result means "unknown", never "nothing".
-            val result = coroutineScope {
-                val eventsJob = async {
-                    runCatching {
-                        offlineStore.load(
-                            "classreg-$studentId-$schoolYear",
-                            ListSerializer(ClassregEvent.serializer()),
-                        ) { untisClient.classregEvents(session, studentId, schoolYear) }.value
-                    }.getOrNull()
-                }
-                val absencesJob = async {
-                    runCatching {
-                        offlineStore.load(
-                            "absences-$studentId-$schoolYear",
-                            ListSerializer(AbsenceEntry.serializer()),
-                        ) {
-                            untisClient.absences(
-                                session,
-                                studentId,
-                                SchoolDates.yearStart(schoolYear).toString(),
-                                SchoolDates.yearEnd(schoolYear).toString(),
-                            )
-                        }.value
-                    }.getOrNull()
-                }
-                fun weekJob(monday: kotlinx.datetime.LocalDate) = async {
-                    runCatching {
-                        offlineStore.load(
-                            "tt-$studentId-$monday",
-                            ListSerializer(TimetableEntry.serializer()),
-                        ) { untisClient.timetable(session, studentId, monday.toString()) }
-                    }.getOrNull()?.takeUnless { it.stale && it.value.isEmpty() }?.value
-                }
-                val thisWeekJob = weekJob(thisMonday)
-                val nextWeekJob = weekJob(nextMonday)
-                val servicesJob = async {
-                    runCatching {
-                        offlineStore.load(
-                            "classservices-$studentId-$schoolYear",
-                            ListSerializer(ClassService.serializer()),
-                        ) { untisClient.classServices(session) }.value
-                    }.getOrNull()
-                }
-                // Homework due in this and next week, one request for both.
-                val homeworkJob = async {
-                    runCatching {
-                        offlineStore.load(
-                            "homework-$studentId-$thisMonday",
-                            ListSerializer(HomeworkItem.serializer()),
-                        ) {
-                            untisClient.homeworks(
-                                session,
-                                thisMonday.toYyyyMMdd(),
-                                weekAfter.plus(-1, DateTimeUnit.DAY).toYyyyMMdd(),
-                            )
-                        }.value
-                    }.getOrNull()
-                }
-
-                val eventsResult = eventsJob.await()
-                val events = eventsResult.orEmpty()
-                    .filter { it.createDate >= threeMonthsAgo }
-                    .sortedByDescending { it.createDate }
-                    .take(5)
-
-                val absencesResult = absencesJob.await()
-                val openAbsences = absencesResult.orEmpty()
-                    .filter { !it.isExcused }
-                    .sortedByDescending { it.startDate }
-                val thisWeek = thisWeekJob.await()
-                val nextWeek = nextWeekJob.await()
-
-                fun examsIn(entries: List<TimetableEntry>, fromInclusive: Int, toExclusive: Int) = entries
-                    .filter { it.isExam && it.date >= fromInclusive && it.date < toExclusive }
-                    .distinctBy { it.date to it.startTime to it.subjectName }
-                    .sortedWith(compareBy({ it.date }, { it.startTime }))
-
-                val services = servicesJob.await()
-                val homework = homeworkJob.await()
-                // Open homework only, soonest first (as on the web).
-                val openHomework = homework.orEmpty().filter { !it.completed && it.dueDate > 0 }.sortedBy { it.dueDate }
-                fun homeworkIn(fromInclusive: Int, toExclusive: Int) =
-                    openHomework.filter { it.dueDate >= fromInclusive && it.dueDate < toExclusive }
-
-                ClassOverview(
-                    loading = false,
-                    recentEvents = events,
-                    openAbsences = openAbsences,
-                    examsThisWeek = examsIn(thisWeek.orEmpty(), thisMonday.toYyyyMMdd(), nextMonday.toYyyyMMdd()),
-                    examsNextWeek = examsIn(nextWeek.orEmpty(), nextMonday.toYyyyMMdd(), weekAfter.toYyyyMMdd()),
-                    classServices = services.orEmpty(),
-                    homeworkThisWeek = homeworkIn(thisMonday.toYyyyMMdd(), nextMonday.toYyyyMMdd()),
-                    homeworkNextWeek = homeworkIn(nextMonday.toYyyyMMdd(), weekAfter.toYyyyMMdd()),
-                    eventsUnknown = eventsResult == null,
-                    absencesUnknown = absencesResult == null,
-                    thisWeekUnknown = thisWeek == null,
-                    nextWeekUnknown = nextWeek == null,
-                    servicesUnknown = services == null,
-                    homeworkUnknown = homework == null,
-                )
+            // What this phone kept, at once; what is there stays while it is read again.
+            if (!overviewRead) {
+                val stored = overview(session, stored = true)
+                // Only the parts nothing is known of wait for the answer.
+                _overview.value = stored.copy(loading = !stored.complete)
             }
-            _overview.value = result
+            _overview.value = overview(session, stored = false)
             overviewRead = true
         }
     }
+
+    /** Every part of the page, [stored] on this phone or read anew. */
+    private suspend fun overview(session: UserSession, stored: Boolean): ClassOverview {
+        val studentId = session.studentId
+        suspend fun <T> read(key: String, serializer: KSerializer<T>, fetch: suspend () -> T): CachedValue<T>? =
+            runCatching { if (stored) offlineStore.peek(key, serializer) else offlineStore.load(key, serializer, fetch) }.getOrNull()
+        val today = todayLocalDate()
+        // The school week: from Saturday 17:00 the coming one, as on the web.
+        val thisMonday = dev.plattnericus.pokyh.core.util.schoolWeekMonday()
+        val nextMonday = thisMonday.plus(7, DateTimeUnit.DAY)
+        val weekAfter = thisMonday.plus(14, DateTimeUnit.DAY)
+        // "Letzte 3 Monate", as a YYYYMMDD threshold.
+        val threeMonthsAgo = today.plus(-3, DateTimeUnit.MONTH).toYyyyMMdd()
+
+        // Each source uses the same disk key as its own screen, so offline this shows whatever
+        // was last loaded there — and a null result means "unknown", never "nothing".
+        return coroutineScope {
+            val eventsJob = async {
+                read("classreg-$studentId-$schoolYear", ListSerializer(ClassregEvent.serializer())) {
+                    untisClient.classregEvents(session, studentId, schoolYear)
+                }?.value
+            }
+            val absencesJob = async {
+                read("absences-$studentId-$schoolYear", ListSerializer(AbsenceEntry.serializer())) {
+                    untisClient.absences(session, studentId, SchoolDates.yearStart(schoolYear).toString(), SchoolDates.yearEnd(schoolYear).toString())
+                }?.value
+            }
+            fun weekJob(monday: kotlinx.datetime.LocalDate) = async {
+                read("tt-$studentId-$monday", ListSerializer(TimetableEntry.serializer())) {
+                    untisClient.timetable(session, studentId, monday.toString())
+                }
+                    // An old empty week may have got its lessons since; one of today is a week without any (holidays).
+                    ?.takeUnless { it.stale && it.value.isEmpty() && System.currentTimeMillis() - it.savedAt > DAY_MS }?.value
+            }
+            val thisWeekJob = weekJob(thisMonday)
+            val nextWeekJob = weekJob(nextMonday)
+            val servicesJob = async {
+                read("classservices-$studentId-$schoolYear", ListSerializer(ClassService.serializer())) { untisClient.classServices(session) }?.value
+            }
+            // Homework due in this and next week, one request for both.
+            val homeworkJob = async {
+                read("homework-$studentId-$thisMonday", ListSerializer(HomeworkItem.serializer())) {
+                    untisClient.homeworks(session, thisMonday.toYyyyMMdd(), weekAfter.plus(-1, DateTimeUnit.DAY).toYyyyMMdd())
+                }?.value
+            }
+
+            val eventsResult = eventsJob.await()
+            val events = eventsResult.orEmpty()
+                .filter { it.createDate >= threeMonthsAgo }
+                .sortedByDescending { it.createDate }
+                .take(5)
+
+            val absencesResult = absencesJob.await()
+            val openAbsences = absencesResult.orEmpty()
+                .filter { !it.isExcused }
+                .sortedByDescending { it.startDate }
+            val thisWeek = thisWeekJob.await()
+            val nextWeek = nextWeekJob.await()
+
+            fun examsIn(entries: List<TimetableEntry>, fromInclusive: Int, toExclusive: Int) = entries
+                .filter { it.isExam && it.date >= fromInclusive && it.date < toExclusive }
+                .distinctBy { it.date to it.startTime to it.subjectName }
+                .sortedWith(compareBy({ it.date }, { it.startTime }))
+
+            val services = servicesJob.await()
+            val homework = homeworkJob.await()
+            // Open homework only, soonest first (as on the web).
+            val openHomework = homework.orEmpty().filter { !it.completed && it.dueDate > 0 }.sortedBy { it.dueDate }
+            fun homeworkIn(fromInclusive: Int, toExclusive: Int) =
+                openHomework.filter { it.dueDate >= fromInclusive && it.dueDate < toExclusive }
+
+            ClassOverview(
+                loading = false,
+                recentEvents = events,
+                openAbsences = openAbsences,
+                examsThisWeek = examsIn(thisWeek.orEmpty(), thisMonday.toYyyyMMdd(), nextMonday.toYyyyMMdd()),
+                examsNextWeek = examsIn(nextWeek.orEmpty(), nextMonday.toYyyyMMdd(), weekAfter.toYyyyMMdd()),
+                classServices = services.orEmpty(),
+                homeworkThisWeek = homeworkIn(thisMonday.toYyyyMMdd(), nextMonday.toYyyyMMdd()),
+                homeworkNextWeek = homeworkIn(nextMonday.toYyyyMMdd(), weekAfter.toYyyyMMdd()),
+                eventsUnknown = eventsResult == null,
+                absencesUnknown = absencesResult == null,
+                thisWeekUnknown = thisWeek == null,
+                nextWeekUnknown = nextWeek == null,
+                servicesUnknown = services == null,
+                homeworkUnknown = homework == null,
+            )
+        }
+    }
 }
+
+private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /**
  * The WebUntis-sourced part of the Klasse screen, the same parts as the web frontend's class
@@ -271,4 +259,14 @@ data class ClassOverview(
     val nextWeekUnknown: Boolean = false,
     val servicesUnknown: Boolean = false,
     val homeworkUnknown: Boolean = false,
-)
+) {
+    /** Every source is known. */
+    val complete: Boolean get() = !(eventsUnknown || absencesUnknown || thisWeekUnknown || nextWeekUnknown || servicesUnknown || homeworkUnknown)
+
+    companion object {
+        /** Nothing looked up yet, not even on this phone. */
+        val Unread = ClassOverview(
+            loading = true, eventsUnknown = true, absencesUnknown = true, thisWeekUnknown = true, nextWeekUnknown = true, servicesUnknown = true, homeworkUnknown = true,
+        )
+    }
+}

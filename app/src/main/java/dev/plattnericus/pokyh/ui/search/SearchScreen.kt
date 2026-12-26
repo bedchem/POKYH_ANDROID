@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.search
 
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +92,10 @@ class SearchViewModel @Inject constructor(
     private val untisClient: UntisClient,
     private val backendClient: BackendClient,
     private val offlineStore: OfflineStore,
+    parentDaysStore: dev.plattnericus.pokyh.core.parentdays.ParentDaysStore,
 ) : ViewModel() {
+    val parentDays: StateFlow<dev.plattnericus.pokyh.core.parentdays.ParentDaysStore.State> = parentDaysStore.state
+
     private val _content = MutableStateFlow<Map<String, List<ContentDoc>>>(emptyMap())
     val content: StateFlow<Map<String, List<ContentDoc>>> = _content.asStateFlow()
 
@@ -104,10 +108,12 @@ class SearchViewModel @Inject constructor(
     private fun day(d: Int, pattern: String = "EEE d. MMM"): String = runCatching {
         val l = I18n.lang.value
         java.time.LocalDate.of(d / 10000, d / 100 % 100, d % 100)
-            .format(java.time.format.DateTimeFormatter.ofPattern(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) pattern else pattern.replace(". ", " "), l.locale))
+            .format(dateFormat(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) pattern else pattern.replace(". ", " "), l.locale))
     }.getOrDefault("")
 
-    private fun strip(s: String) = s.replace(Regex("<[^>]*>"), " ").replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim()
+    private val tag = Regex("<[^>]*>")
+    private val gap = Regex("\\s+")
+    private fun strip(s: String) = s.replace(tag, " ").replace("&nbsp;", " ").replace(gap, " ").trim()
 
     init {
         read()
@@ -196,7 +202,10 @@ class SearchViewModel @Inject constructor(
     }
 }
 
-private fun fold(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+private val Accents = Regex("\\p{M}+")
+private val Gaps = Regex("\\s+")
+
+private fun fold(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Accents, "").lowercase()
 
 /** The web's scoring: the title's start counts most, then a word in it, then anywhere in it, then the rest. */
 private fun score(title: String, rest: String, words: List<String>): Int {
@@ -228,6 +237,7 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
     val nav = strings().nav
     val content by viewModel.content.collectAsStateWithLifecycle()
     val session by viewModel.appState.session.collectAsStateWithLifecycle()
+    val parentDays by viewModel.parentDays.collectAsStateWithLifecycle()
     val themeMode by viewModel.appState.themeMode.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
@@ -255,6 +265,7 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
         add(PageItem("todos", strings().school.todos, PokyhIcons.decorTodos, PokyhDecorative.sage(dark), "aufgaben tasks") { go(PokyhDestinations.TODOS) })
         add(PageItem("rem", strings().school.reminders, PokyhIcons.decorReminders, PokyhDecorative.blush(dark), "termine promemoria") { go(PokyhDestinations.REMINDERS) })
         if (untis) add(PageItem("class", strings().school.klasse, PokyhIcons.decorClassMembers, PokyhDecorative.sage(dark), "mitschüler classe klassendienste dienste hausaufgaben") { go(PokyhDestinations.CLASSROOM) })
+        if (parentDays.days.isNotEmpty()) add(PageItem("parentdays", strings().parentDays.title, PokyhIcons.decorParentDays, PokyhDecorative.blush(dark), "elternsprechtag sprechtag eltern lehrer termin udienze colloqui genitori parent teacher day") { go(PokyhDestinations.PARENT_DAYS) })
         add(PageItem("school", nav.school, PokyhIcons.tabSchool, peri, "hub übersicht") { tab(dev.plattnericus.pokyh.ui.navigation.AppTab.School) })
         add(PageItem("profile", strings().profile.title, PokyhIcons.person, peri, "konto account") { go(PokyhDestinations.PROFILE) })
         add(PageItem("stats", t.profileStats, PokyhIcons.decorSubjects, peri, "aktivität activity online tage anmeldungen") { go(PokyhDestinations.PROFILE_STATS) })
@@ -267,7 +278,7 @@ fun SearchScreen(onNavigateBack: () -> Unit, onNavigate: (String) -> Unit, viewM
         if (untis) add(PageItem("password", t.actionPassword, PokyhIcons.password, null, "passwort password reset vergessen") { go(PokyhDestinations.settingsPage(SettingsPage.Account)) })
         add(PageItem("lang", t.actionLanguage, PokyhIcons.language, null, "sprache lingua deutsch italiano english") { go(PokyhDestinations.settingsPage(SettingsPage.Language)) })
     }
-    val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val words = fold(query).split(Gaps).filter { it.isNotEmpty() }
     val pageRows = if (words.isEmpty()) pages else pages.map { it to score(it.title, it.keywords, words) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(6).map { it.first }
     val contentRows = if (words.isEmpty()) emptyList() else content.values.flatten()
         // The rows are keyed by it, and a list with the same key twice crashes.

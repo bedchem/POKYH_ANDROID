@@ -2,7 +2,9 @@
 
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.components.PokyhMenu
 import androidx.compose.ui.graphics.graphicsLayer
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import android.content.ClipData
@@ -34,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -99,7 +100,6 @@ import dev.plattnericus.pokyh.ui.theme.wideContent
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 /**
@@ -266,7 +266,7 @@ private fun Bubble(row: ChatRowItem.Message, waiting: Boolean, editing: Boolean,
                 }
                 Meta(m, s, if (m.mine) Brand.onAccent.copy(alpha = 0.8f) else colors.textTertiary)
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = colors.menu) {
+            PokyhMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = colors.menu) {
                 if (changeable) {
                     DropdownMenuItem(text = { Text(t.chatEdit) }, onClick = {
                         menu = false
@@ -293,7 +293,7 @@ private fun Bubble(row: ChatRowItem.Message, waiting: Boolean, editing: Boolean,
 private fun Meta(m: ChatMessage, s: Strings, ink: Color) {
     val t = s.mensaRequest
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-        val time = m.at.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+        val time = m.at.atZone(ZoneId.systemDefault()).format(dateFormat("HH:mm"))
         Text(if (m.edited) "${t.chatEdited} $time" else time, style = PokyhType.footnote.copy(fontSize = 11.sp), color = ink, maxLines = 1)
         if (m.mine) {
             val (icon, label) = when (m.state) {

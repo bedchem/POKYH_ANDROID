@@ -1,5 +1,14 @@
 package dev.plattnericus.pokyh.ui.home
 
+import dev.plattnericus.pokyh.core.parentdays.ParentDaysStore
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
+import dev.plattnericus.pokyh.ui.absences.mayReportAbsence
+import kotlinx.coroutines.withContext
+import dev.plattnericus.pokyh.core.calm.calmly
+import dev.plattnericus.pokyh.core.calm.Calm
+import dev.plattnericus.pokyh.core.calm.Work
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -69,7 +78,11 @@ class HomeViewModel @Inject constructor(
     private val imagePrefetcher: ImagePrefetcher,
     private val outbox: Outbox,
     private val dishRatingsLive: DishRatingsLive,
+    private val parentDaysStore: ParentDaysStore,
 ) : ViewModel() {
+
+    /** The parent-teacher days coming up, for the notice under the greeting. */
+    val parentDays: StateFlow<ParentDaysStore.State> = parentDaysStore.state
 
     /** A grade for "Letzte Noten": the web's `RecentGrade` (components/dashboard/widgets.tsx). */
     data class RecentGrade(
@@ -136,9 +149,12 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(UiState(session = appState.session.value))
 
     /** Every exam from the sampled weeks; [nextUpcomingExam] picks against the clock. */
-    private var examCandidates: List<TimetableEntry> = emptyList()
+    @Volatile private var examCandidates: List<TimetableEntry> = emptyList()
 
-    val uiState: StateFlow<UiState> = _state.asStateFlow()
+    // Ten answers arrive in the first second: the page is drawn anew for all of them together.
+    /** The day it is, also after midnight in an app that stayed open. */
+    val day = appState.day
+    val uiState: StateFlow<UiState> = _state.calmly().stateIn(viewModelScope, SharingStarted.Eagerly, _state.value)
 
     init {
         viewModelScope.launch { appState.session.collect { s -> _state.update { it.copy(session = s) } } }
@@ -224,7 +240,9 @@ class HomeViewModel @Inject constructor(
      * "Offene Todos" and "Anstehende Erinnerungen" — from the server when there is a token,
      * otherwise from the copy the Todos/Erinnerungen screens stored (same disk keys).
      */
-    private suspend fun loadBackendWidgets() {
+    private suspend fun loadBackendWidgets() = withContext(Work.reading) { readBackendWidgets() }
+
+    private suspend fun readBackendWidgets() {
         val stored = appState.session.value ?: return
         val user = stored.username.lowercase()
         val todoKey = "todos-$user"
@@ -261,8 +279,8 @@ class HomeViewModel @Inject constructor(
         it.copy(openTodos = todos.orEmpty().filter { t -> !t.done }, todosLoaded = true, todosUnavailable = todos == null)
     }
 
-    private var blocked: Set<String> = emptySet()
-    private var readReminders: List<ApiReminder>? = null
+    @Volatile private var blocked: Set<String> = emptySet()
+    @Volatile private var readReminders: List<ApiReminder>? = null
 
     /** Only what is still to come, as on the web's tile, and nothing of blocked people. */
     private fun showReminders(reminders: List<ApiReminder>?) {
@@ -305,7 +323,9 @@ class HomeViewModel @Inject constructor(
     val mensaMissing: StateFlow<Boolean> = combine(backendClient.mensaAvailable, appState.session) { available, s -> available == false && s?.apiToken != null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    private suspend fun loadAll(force: Boolean = false) {
+    private suspend fun loadAll(force: Boolean = false) = withContext(Work.reading) { readAll(force) }
+
+    private suspend fun readAll(force: Boolean) {
         _state.update { it.copy(error = null) }
         val session = appState.session.value
         try {
@@ -323,7 +343,8 @@ class HomeViewModel @Inject constructor(
                     val examsJob = async { loadExams(session) }
                     val absencesJob = async { loadAbsenceNote(session) }
                     val messagesJob = async { loadMessages(session) }
-                    launch { _state.update { it.copy(canReport = runCatching { untisClient.canReportAbsence(session) }.getOrDefault(false)) } }
+                    launch { parentDaysStore.load(force) }
+                    launch { offlineStore.mayReportAbsence(session, untisClient) { may -> _state.update { it.copy(canReport = may) } } }
                     weekJob.await()
                     gradesJob.await()
                     examsJob.await()
@@ -362,38 +383,54 @@ class HomeViewModel @Inject constructor(
     /** The exam's day in the Stundenplan. */
     fun openTimetableAt(dateNum: Int, lessonId: Int? = null) = appState.openTimetableAt(dateNum, lessonId)
 
+    /** What Abwesenheiten reads anew is said here too. */
+    private var absenceNews: Job? = null
+
     private suspend fun loadAbsenceNote(session: UserSession) {
         val year = SchoolDates.currentSchoolYear
         val key = "absences-${session.studentId}-$year"
         val serializer = ListSerializer(AbsenceEntry.serializer())
         val calc = dev.plattnericus.pokyh.ui.absences.AbsenceCalc
-        // The school's own minutes, as Abwesenheiten stored them.
-        val official = runCatching {
-            offlineStore.peek("abstimes-${session.studentId}-$year", ListSerializer(dev.plattnericus.pokyh.ui.absences.AbsenceCalc.OfficialMinute.serializer()))?.value
-        }.getOrNull()
-        fun note(list: List<AbsenceEntry>) {
-            _state.update { it.copy(absenceNote = calc.note(context, session.studentId, year, list, official)) }
+        // The school's own minutes, as Abwesenheiten keeps them too: both say the same number.
+        val minutesKey = "abstimes-${session.studentId}-$year"
+        val minutesSerializer = ListSerializer(dev.plattnericus.pokyh.ui.absences.AbsenceCalc.OfficialMinute.serializer())
+        suspend fun note() {
+            val list = runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.value ?: return
+            val official = runCatching { offlineStore.peek(minutesKey, minutesSerializer) }.getOrNull()?.value
+            val text = calc.note(context, session.studentId, year, list, official)
+            _state.update { it.copy(absenceNote = text) }
         }
-        runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { note(it.value) }
-        runCatching {
-            offlineStore.load(key, serializer) {
-                untisClient.absences(session, session.studentId, SchoolDates.yearStart(year).toString(), SchoolDates.yearEnd(year).toString())
-            }
-        }.getOrNull()?.value?.let { list ->
-            note(list)
+        note()
+        val from = SchoolDates.yearStart(year).toString()
+        val to = SchoolDates.yearEnd(year).toString()
+        coroutineScope {
+            val minutes = async { runCatching { offlineStore.load(minutesKey, minutesSerializer) { untisClient.absenceTimes(session, session.studentId, from, to) } } }
+            val absences = runCatching { offlineStore.load(key, serializer) { untisClient.absences(session, session.studentId, from, to) } }.getOrNull()?.value
+            minutes.await()
+            absences
+        }?.let { list ->
+            note()
+            absenceNews?.cancel()
+            absenceNews = viewModelScope.launch(Work.reading) { offlineStore.changed.filter { it == key || it == minutesKey }.conflate().collect { note() } }
             // Preload the year's lessons (the rate's whole, up to June) in the background, so
             // Abwesenheiten — "Bisher" and "Ganzes Jahr" — has them before it is opened.
-            viewModelScope.launch {
+            viewModelScope.launch(Work.reading) {
+                // Up to forty weeks, and nobody waits for them: after everything else, and only while nothing moves.
+                Calm.awaitLong(5_000)
                 runCatching {
                     calc.refreshCalendar(
                         context = context,
                         studentId = session.studentId,
                         year = year,
-                        fetchWeek = { monday -> untisClient.timetable(session, session.studentId, monday) },
+                        fetchWeek = { monday ->
+                            Calm.awaitLong(400)
+                            untisClient.timetable(session, session.studentId, monday)
+                        },
                         extraWeeks = calc.absenceWeeks(list),
                         whole = true,
+                        atOnce = 2,
                     )
-                }.onSuccess { note(list) }
+                }.onSuccess { note() }
             }
         }
     }
@@ -419,7 +456,7 @@ class HomeViewModel @Inject constructor(
                 serializer = ListSerializer(TimetableEntry.serializer()),
             ) { untisClient.timetable(session, session.studentId, monday) }
         } catch (e: AppError) {
-            if (e.isSessionExpired) appState.handleSessionExpired()
+            if (e.isSessionExpired) withContext(kotlinx.coroutines.Dispatchers.Main) { appState.handleSessionExpired() }
         } catch (_: Exception) {
             // Offline: the Stundenplan says so where it matters.
         }

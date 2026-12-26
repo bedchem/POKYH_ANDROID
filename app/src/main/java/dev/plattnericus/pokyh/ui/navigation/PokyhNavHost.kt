@@ -1,5 +1,14 @@
 package dev.plattnericus.pokyh.ui.navigation
 
+import dev.plattnericus.pokyh.ui.theme.LocalPageArrives
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.EnterExitState
+import dev.plattnericus.pokyh.core.calm.HoldCalm
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Box
@@ -19,10 +28,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
@@ -49,51 +55,65 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boo
     return from in TAB_ROUTES && to in TAB_ROUTES
 }
 
-/** 1 for a tab further right in the bar, -1 for one further left: the way its pill glides. */
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabWay(): Int =
-    if (TAB_ROUTES.indexOf(targetState.destination.route) >= TAB_ROUTES.indexOf(initialState.destination.route)) 1 else -1
-
 /**
- * Page motion: one film for every way in and out, whether it is a tab, the profile or a page deep
- * in the settings.
+ * Page motion: the new page fades in over the old one while that fades out, both at once. There is
+ * never an empty moment between them: one page after the other, with nothing in between, flashed.
  *
- * The old page goes first, then the new one comes, with a short drift towards where it lies: a
- * page opened comes from the right, the one gone back to from the left, a tab from its side of the
- * bar. With the back gesture the page first gives way under the finger ([giveBack]) and then
- * leaves the same way; the arrow in the header plays the same film without the finger.
+ * A tab changes in its place, as the tabs of iOS and Android do: they lie beside nothing, so nothing
+ * slides. A page opened comes a small step from the right, the one gone back to from the left; the
+ * old one stays where it is. With the back gesture the page first gives way under the finger
+ * ([giveBack]) and then leaves the same way.
  */
 private val DriftEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-/** What of the width a tab and a page drift: felt more than seen. */
-private const val TAB_DRIFT = 24
-private const val PAGE_DRIFT = 12
+/** What of the width a page drifts: felt more than seen. */
+private const val PAGE_DRIFT = 22
+private const val DRIFT_MS = 220
+
+/**
+ * The new page is nearly there before the old one is half gone: what both show at the same place (the
+ * header's buttons) then keeps its strength, and two texts lie over each other for a few frames only.
+ */
+private const val IN_MS = 140
 private const val OUT_MS = 80
-private const val IN_MS = 200
+private val InEasing = CubicBezierEasing(0.2f, 0.6f, 0.4f, 1f)
 
 /** Halves: a tap is quick, every way back takes its time. */
 private const val TAPPED = 2
 private const val RETURNED = 3
 
-private fun arrive(way: Int, drift: Int, slow: Int): EnterTransition =
-    slideInHorizontally(tween((OUT_MS + IN_MS) * slow / 2, easing = DriftEasing)) { way * it / drift } +
-        fadeIn(tween(IN_MS * slow / 2, delayMillis = OUT_MS * slow / 2))
+/** The pace of the change that is on: [TAPPED] or [RETURNED]. The pages fade by it ([pageFade]). */
+internal class Pace { var slow = TAPPED }
 
-private fun leave(way: Int, drift: Int, slow: Int): ExitTransition =
-    slideOutHorizontally(tween((OUT_MS + IN_MS) * slow / 2, easing = DriftEasing)) { -way * it / drift } +
-        fadeOut(tween(OUT_MS * slow / 2))
+private val LocalPace = staticCompositionLocalOf { Pace() }
 
-private val NavEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    if (isTabSwitch()) arrive(tabWay(), TAB_DRIFT, TAPPED) else arrive(1, PAGE_DRIFT, TAPPED)
+/**
+ * How a page fades in and out. Not with the library's own fade: that paints both pages in full in
+ * every frame of it. Here each is one picture while they change (as with [onePicture]), and only its
+ * strength changes.
+ */
+@Composable
+private fun Transition<EnterExitState>.pageFade(): Modifier {
+    val pace = LocalPace.current
+    val shown = animateFloat(
+        transitionSpec = {
+            if (targetState == EnterExitState.Visible) tween(IN_MS * pace.slow / 2, easing = InEasing) else tween(OUT_MS * pace.slow / 2, easing = LinearEasing)
+        },
+        label = "page",
+    ) { if (it == EnterExitState.Visible) 1f else 0f }
+    return Modifier.graphicsLayer {
+        alpha = shown.value
+        compositingStrategy = if (isRunning) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }
 }
-private val NavExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    if (isTabSwitch()) leave(tabWay(), TAB_DRIFT, TAPPED) else leave(1, PAGE_DRIFT, TAPPED)
-}
-private val NavPopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    if (isTabSwitch()) arrive(tabWay(), TAB_DRIFT, RETURNED) else arrive(-1, PAGE_DRIFT, RETURNED)
-}
-private val NavPopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    if (isTabSwitch()) leave(tabWay(), TAB_DRIFT, RETURNED) else leave(-1, PAGE_DRIFT, RETURNED)
-}
+
+/** From the right (1) or from the left (-1); a tab stays in its place. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.arrive(way: Int, slow: Int): EnterTransition =
+    if (isTabSwitch()) EnterTransition.None
+    else slideInHorizontally(tween(DRIFT_MS * slow / 2, easing = DriftEasing)) { way * it / PAGE_DRIFT }
+
+/** The old page stays where it is until it has faded ([pageFade]). */
+private val LEAVE = ExitTransition.None
 
 /** The status bar's height: a page reaches up under it, its content starts below. */
 private val LocalPageTop = compositionLocalOf { 0.dp }
@@ -102,12 +122,14 @@ private class TabBack(val nav: NavHostController, val leads: Boolean, val go: ()
 
 private val LocalTabBack = compositionLocalOf<TabBack?> { null }
 
-/** A route's page. The old one is gone before the new one comes, so neither needs a ground of its own. */
+/** A route's page. */
 private fun NavGraphBuilder.page(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable(route, arguments) { entry ->
+    // Two pages move at once here: what the new one still waits for comes when it has arrived.
+    HoldCalm { transition.isRunning }
     val back = LocalTabBack.current
     val give = when {
         back == null -> Modifier
@@ -115,10 +137,13 @@ private fun NavGraphBuilder.page(
         route in TAB_ROUTES -> Modifier.giveBack(back.nav, entry, back.leads, back.go)
         else -> Modifier.giveBack(back.nav, entry, leads = true) { back.nav.popBackStack() }
     }
-    Box(Modifier.fillMaxSize().then(give).padding(top = LocalPageTop.current)) { this@composable.content(entry) }
+    val arrives = remember { transition.isRunning }
+    CompositionLocalProvider(LocalPageArrives provides arrives) {
+        Box(Modifier.fillMaxSize().then(give).then(transition.pageFade()).padding(top = LocalPageTop.current)) { this@composable.content(entry) }
+    }
 }
 
-/** Registers every route from [PokyhDestinations] to its real screen composable. How they change: [arrive] and [leave]. */
+/** Registers every route from [PokyhDestinations] to its real screen composable. How they change: [arrive] and [pageFade]. */
 @Composable
 fun PokyhNavHost(
     navController: NavHostController,
@@ -133,7 +158,7 @@ fun PokyhNavHost(
 ) {
     val goBack by rememberUpdatedState(onTabBack)
     val back = remember(navController, backLeads) { TabBack(navController, backLeads) { goBack() } }
-    CompositionLocalProvider(LocalPageTop provides topInset, LocalTabBack provides back) { Pages(navController, startDestination, modifier, trail, onTab) }
+    CompositionLocalProvider(LocalPageTop provides topInset, LocalTabBack provides back, LocalPace provides remember { Pace() }) { Pages(navController, startDestination, modifier, trail, onTab) }
 }
 
 @Composable
@@ -143,16 +168,25 @@ private fun Pages(navController: NavHostController, startDestination: String, mo
         val tab = AppTab.entries.firstOrNull { it.route == route }
         if (tab != null) onTab(tab) else navController.navigate(route)
     }
+    val pace = LocalPace.current
     NavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
-        enterTransition = { if (targetState.id == trail.returnedTo) NavPopEnter() else NavEnter() },
-        exitTransition = { if (targetState.id == trail.returnedTo) NavPopExit() else NavExit() },
-        popEnterTransition = NavPopEnter,
-        popExitTransition = NavPopExit,
-        predictivePopEnterTransition = { NavPopEnter() },
-        predictivePopExitTransition = { NavPopExit() },
+        enterTransition = {
+            val back = targetState.id == trail.returnedTo
+            pace.slow = if (back) RETURNED else TAPPED
+            arrive(if (back) -1 else 1, pace.slow)
+        },
+        exitTransition = {
+            val back = targetState.id == trail.returnedTo
+            pace.slow = if (back) RETURNED else TAPPED
+            LEAVE
+        },
+        popEnterTransition = { pace.slow = RETURNED; arrive(-1, RETURNED) },
+        popExitTransition = { pace.slow = RETURNED; LEAVE },
+        predictivePopEnterTransition = { pace.slow = RETURNED; arrive(-1, RETURNED) },
+        predictivePopExitTransition = { pace.slow = RETURNED; LEAVE },
     ) {
         page(PokyhDestinations.HOME) {
             dev.plattnericus.pokyh.ui.home.HomeScreen(
@@ -301,6 +335,9 @@ private fun Pages(navController: NavHostController, startDestination: String, mo
                 canReply = entry.arguments?.getBoolean("reply") ?: false,
                 onNavigateBack = { navController.popBackStack() },
             )
+        }
+        page(PokyhDestinations.PARENT_DAYS) {
+            dev.plattnericus.pokyh.ui.parentdays.ParentDaysScreen(onNavigateBack = { navController.popBackStack() })
         }
         page(PokyhDestinations.CLASSREG_EVENTS) {
             dev.plattnericus.pokyh.ui.classreg.ClassregEventsScreen(

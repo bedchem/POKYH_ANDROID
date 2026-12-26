@@ -1,5 +1,10 @@
 package dev.plattnericus.pokyh.ui.lock
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import dev.plattnericus.pokyh.core.calm.Work
+import androidx.lifecycle.viewModelScope
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,13 +25,23 @@ import kotlinx.coroutines.flow.StateFlow
 @HiltViewModel
 class LockViewModel @Inject constructor(
     private val appState: AppState,
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     /** Gates whether the "Entsperren" flow even attempts a biometric prompt — asks for exactly
      * the authenticators [dev.plattnericus.pokyh.core.biometric.BiometricAuthenticator] then
      * requests, so this can never report "available" for a prompt that would be rejected. */
-    val biometricAvailable: Boolean = biometricUnlockAvailable(context)
+    private val _biometricAvailable = MutableStateFlow(biometricUnlockAvailable(context))
+    val biometricAvailable: StateFlow<Boolean> = _biometricAvailable.asStateFlow()
+
+    /**
+     * Asked anew each time the lock screen is looked at. Once for the whole life of the app was
+     * not enough: a sensor that was busy just then, or a finger enrolled since, and only the
+     * password was left until the app was started again.
+     */
+    fun lookAgain() {
+        viewModelScope.launch(Work.reading) { _biometricAvailable.value = biometricUnlockAvailable(context) }
+    }
 
     val busy: StateFlow<Boolean> = appState.busy
     val statusText: StateFlow<String> = appState.statusText

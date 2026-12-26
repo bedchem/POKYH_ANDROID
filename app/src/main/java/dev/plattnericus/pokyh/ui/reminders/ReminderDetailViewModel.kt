@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.reminders
 
+import kotlinx.serialization.builtins.ListSerializer
+import dev.plattnericus.pokyh.data.storage.OfflineStore
 import dev.plattnericus.pokyh.state.Pull
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -43,6 +45,7 @@ class ReminderDetailViewModel @Inject constructor(
     private val appState: AppState,
     private val backendClient: BackendClient,
     private val sseClient: SseClient,
+    private val offlineStore: OfflineStore,
 ) : ViewModel() {
 
     private val reminderId: String = checkNotNull(savedStateHandle["reminderId"])
@@ -52,6 +55,9 @@ class ReminderDetailViewModel @Inject constructor(
         val error: String? = null,
         val reminder: ApiReminder? = null,
         val comments: List<CommentUiItem> = emptyList(),
+        val commentsLoading: Boolean = true,
+        /** They could not be read and nothing is known of them. */
+        val commentsUnread: Boolean = false,
         val currentUserId: String = "",
         val isAdmin: Boolean = false,
     )
@@ -59,10 +65,16 @@ class ReminderDetailViewModel @Inject constructor(
     val session: StateFlow<UserSession?> = appState.session
     val backendStatus: StateFlow<BackendStatus> = appState.backendStatus
 
-    private val _ui = MutableStateFlow(UiState())
+    // What was read of its comments before (the list reads them ahead), from the first frame on.
+    private val _ui = MutableStateFlow(blank(loading = true))
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
     private var streamJob: Job? = null
+
+    private fun blank(loading: Boolean): UiState {
+        val said = backendClient.knownReminderComments(reminderId)
+        return UiState(loading = loading, comments = said.orEmpty().map { it.toCommentUiItem() }, commentsLoading = said == null)
+    }
 
     init {
         viewModelScope.launch {
@@ -72,16 +84,19 @@ class ReminderDetailViewModel @Inject constructor(
                 val classId = s?.classId
                 if (token == null) {
                     // The sign-in is still on its way: the page keeps loading instead of standing empty.
-                    _ui.value = UiState(loading = appState.isConnecting)
+                    _ui.value = blank(loading = appState.isConnecting)
                     appState.awaitApiToken()
-                    _ui.update { it.copy(loading = false) }
+                    _ui.update { it.copy(loading = false, commentsLoading = false, commentsUnread = it.commentsLoading && it.comments.isEmpty()) }
                     return@collectLatest
                 }
                 if (classId == null) {
-                    _ui.value = UiState(loading = false, error = dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.noClassFound)
+                    _ui.value = UiState(loading = false, commentsLoading = false, error = dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.noClassFound)
                     return@collectLatest
                 }
-                _ui.update { it.copy(currentUserId = s.stableUid ?: s.username, loading = it.reminder == null) }
+                // The list's stored copy has it already; the server's replaces it.
+                val stored = if (_ui.value.reminder != null) null
+                else offlineStore.peek("reminders-${s.username.lowercase()}", ListSerializer(ApiReminder.serializer()))?.value?.find { it.id == reminderId }
+                _ui.update { it.copy(reminder = it.reminder ?: stored, currentUserId = s.stableUid ?: s.username, loading = it.reminder == null && stored == null) }
                 streamJob = launch { runFor(classId, token) }
             }
         }
@@ -102,7 +117,7 @@ class ReminderDetailViewModel @Inject constructor(
             loadComments(classId, token)
             sseClient.sseReminderComments(reminderId, token)
                 .catch { /* stream dropped for good — last loaded comments stay on screen */ }
-                .collect { list -> _ui.update { it.copy(comments = list.map { c -> c.toCommentUiItem() }) } }
+                .collect { list -> _ui.update { it.copy(comments = list.map { c -> c.toCommentUiItem() }, commentsLoading = false, commentsUnread = false) } }
         }
     }
 
@@ -119,7 +134,8 @@ class ReminderDetailViewModel @Inject constructor(
 
     private suspend fun loadComments(classId: String, token: String) {
         runCatching { backendClient.reminderComments(classId, reminderId, token) }
-            .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toCommentUiItem() }) } }
+            .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toCommentUiItem() }, commentsLoading = false, commentsUnread = false) } }
+            .onFailure { e -> if (e !is kotlin.coroutines.cancellation.CancellationException) _ui.update { it.copy(commentsLoading = false, commentsUnread = it.commentsLoading && it.comments.isEmpty()) } }
     }
 
     val pull = Pull(viewModelScope, appState) { read() }
@@ -221,35 +237,6 @@ class ReminderDetailViewModel @Inject constructor(
             val saved = runCatching { backendClient.updateReminderComment(classId, reminderId, comment.id, body, token) }
             done(CommentOutcome.of(saved))
             if (saved.isSuccess) loadComments(classId, token)
-        }
-    }
-
-    val saving = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val saveError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-
-    /** Saves a change (its creator, or an admin); the class sees it through the live stream. */
-    fun editReminder(title: String, body: String, remindAt: String, onDone: () -> Unit) {
-        val s = appState.session.value ?: return
-        val token = s.apiToken ?: return
-        val classId = s.classId ?: return
-        saving.value = true
-        saveError.value = null
-        viewModelScope.launch {
-            runCatching { backendClient.editReminder(classId, reminderId, title, body, remindAt, token) }
-                .onSuccess { updated -> _ui.update { it.copy(reminder = updated) }; onDone() }
-                .onFailure { saveError.value = it.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.saveFailed }
-            saving.value = false
-        }
-    }
-
-    /** Deletes the reminder (its creator, or an admin) and leaves the screen. */
-    fun deleteReminder(onDone: () -> Unit) {
-        val s = appState.session.value ?: return
-        val token = s.apiToken ?: return
-        val classId = s.classId ?: return
-        viewModelScope.launch {
-            runCatching { backendClient.deleteReminder(classId, reminderId, token) }
-                .onSuccess { onDone() }
         }
     }
 

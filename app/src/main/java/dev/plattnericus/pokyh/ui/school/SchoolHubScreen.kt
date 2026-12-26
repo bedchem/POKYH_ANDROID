@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.school
 
+import dev.plattnericus.pokyh.ui.theme.isShortWindow
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,8 +55,20 @@ fun SchoolHubScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
+    val parentDays by viewModel.parentDays.collectAsStateWithLifecycle()
     val unread = rememberUnreadMessageCount()
     LaunchedEffect(Unit) { viewModel.onShown() }
+    SchoolHub(state, waiting, unread, parentDays.days.size, onNavigate)
+}
+
+@Composable
+internal fun SchoolHub(
+    state: SchoolHubViewModel.UiState,
+    waiting: dev.plattnericus.pokyh.core.bell.BellStore.Waiting,
+    unread: Int,
+    parentDays: Int,
+    onNavigate: (String) -> Unit,
+) {
 
     val dark = PokyhTheme.colors.isDark
     val s = strings()
@@ -78,6 +91,8 @@ fun SchoolHubScreen(
                 add(HubItem(t.classreg, PokyhIcons.tileClassRegister, PokyhDestinations.CLASSREG_EVENTS))
             }
             add(HubItem(t.klasse, PokyhIcons.tileClass, PokyhDestinations.CLASSROOM))
+            // Only while the school has one coming up.
+            if (parentDays > 0) add(HubItem(s.parentDays.title, PokyhIcons.tileParentDays, PokyhDestinations.PARENT_DAYS, parentDays))
         }
     }
 
@@ -86,9 +101,14 @@ fun SchoolHubScreen(
         modifier = Modifier.wideContent(),
         topBar = { PokyhTabHeader(title = s.nav.school, onNavigate = onNavigate, scrolled = headerScroll(scroll)) },
     ) { innerPadding ->
-        // Two beside each other on a phone, three on a tablet or a phone on its side, four on a large tablet on its side.
-        val window = LocalConfiguration.current.screenWidthDp
-        val columns = if (window >= 1000) 4 else if (window >= 600) 3 else 2
+        // Two beside each other on whatever stands upright, three on whatever lies on its side: six fill
+        // both. Four go in two pairs, or in one row where there is no height for a second.
+        val window = LocalConfiguration.current
+        val columns = when {
+            window.screenWidthDp < 600 || window.screenWidthDp <= window.screenHeightDp -> 2
+            items.size == 4 -> if (isShortWindow()) 4 else 2
+            else -> 3
+        }
         BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
             val rows = (items.size + columns - 1) / columns
             val width = (maxWidth - PokyhSpacing.screenH * 2 - PokyhSpacing.md * (columns - 1)) / columns
@@ -114,7 +134,9 @@ fun SchoolHubScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        repeat(columns - tiles.size) { Spacer(Modifier.weight(1f)) }
+                        // The parent-teacher days take the row when they have no neighbour, as on the website.
+                        val takesRow = columns == 2 && tiles.last().route == PokyhDestinations.PARENT_DAYS
+                        if (!takesRow) repeat(columns - tiles.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

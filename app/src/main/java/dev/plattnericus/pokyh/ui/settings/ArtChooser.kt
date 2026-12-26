@@ -1,5 +1,11 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.ui.theme.PokyhRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import dev.plattnericus.pokyh.ui.theme.pressable
@@ -61,7 +67,7 @@ internal fun ArtChooser(shown: ArtStyle, default: ArtStyle, onSelect: (ArtStyle)
     Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         artOrder(default).forEach { style ->
             val active = shown == style
-            val ring by animateColorAsState(if (active) Brand.accent else Color.Transparent, tween(300), label = "ring")
+            val ring = animateColorAsState(if (active) Brand.accent else Color.Transparent, tween(300), label = "ring")
             val source = remember { MutableInteractionSource() }
             Column(
                 Modifier
@@ -71,7 +77,10 @@ internal fun ArtChooser(shown: ArtStyle, default: ArtStyle, onSelect: (ArtStyle)
                     .semantics { selected = active },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.fillMaxWidth().border(2.5.dp, ring, PokyhShapes.lg).padding(4.dp)) {
+                Box(Modifier.fillMaxWidth().drawBehind {
+                    val line = 2.5.dp.toPx()
+                    drawRoundRect(ring.value, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(PokyhRadius.lg.toPx() - line / 2), Stroke(line))
+                }.padding(4.dp)) {
                     ArtPreview(style, Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(PokyhShapes.md))
                 }
                 Column(Modifier.padding(horizontal = 4.dp)) {

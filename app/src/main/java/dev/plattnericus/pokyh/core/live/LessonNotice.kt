@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.live
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.Manifest
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -25,7 +26,6 @@ import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -101,7 +101,7 @@ class LessonNotice @Inject constructor(
 class LessonNoticeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val done = goAsync()
-        CoroutineScope(Dispatchers.Default + CrashLog.background).launch {
+        CoroutineScope(Work.reading + CrashLog.background).launch {
             try {
                 // The lesson widgets as well: what they show just ended or began.
                 context.widgetGraph().widgetDataBridge().redrawAll()

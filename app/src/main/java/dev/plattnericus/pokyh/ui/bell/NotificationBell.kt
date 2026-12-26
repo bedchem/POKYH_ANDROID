@@ -2,6 +2,10 @@
 
 package dev.plattnericus.pokyh.ui.bell
 
+import androidx.compose.ui.text.style.TextAlign
+import dev.plattnericus.pokyh.ui.theme.PokyhMotion
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -50,6 +54,7 @@ import dev.plattnericus.pokyh.core.bell.BellStore
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.core.util.SchoolDates
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
 import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.SkeletonBlock
@@ -66,7 +71,6 @@ import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
 import dev.plattnericus.pokyh.ui.theme.PokyhType.semibold
 import java.time.Instant
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
@@ -108,6 +112,9 @@ fun NotificationBell(onNavigate: (String) -> Unit, viewModel: BellViewModel = hi
         lastCount = state.newCount
     }
 
+    // Its circle comes and goes with the panel instead of standing there at once.
+    val lit by animateFloatAsState(if (open) 1f else 0f, tween(PokyhMotion.durationFast), label = "bellLit")
+    val circle = PokyhTheme.colors.accentTint
     Box {
         PokyhIconButton(
             icon = if (open) PokyhIcons.topBellOpen else PokyhIcons.topBell,
@@ -116,8 +123,8 @@ fun NotificationBell(onNavigate: (String) -> Unit, viewModel: BellViewModel = hi
                 open = true
                 store.refresh()
             },
-            containerColor = if (open) PokyhTheme.colors.accentTint else null,
-            tint = if (open) PokyhTheme.colors.accentText else PokyhTheme.colors.textPrimary,
+            containerColor = if (lit > 0f) circle.copy(alpha = circle.alpha * lit) else null,
+            tint = lerp(PokyhTheme.colors.textPrimary, PokyhTheme.colors.accentText, lit),
             size = dev.plattnericus.pokyh.ui.components.HeaderControlSize,
             iconSize = 22.dp,
             modifier = Modifier.graphicsLayer { rotationZ = ring.value },
@@ -228,7 +235,7 @@ private fun BellPanel(
                         PixelSpriteArt(PixelSprite.Bell, width = 148.dp)
                         Spacer(Modifier.height(PokyhSpacing.sm))
                         Text(t.emptyTitle, style = PokyhType.headline, color = colors.textPrimary)
-                        Text(t.emptyText, style = PokyhType.footnote, color = colors.textSecondary)
+                        Text(t.emptyText, style = PokyhType.footnote, color = colors.textSecondary, textAlign = TextAlign.Center)
                     }
                     else -> {
                         state.feed.current.forEach { item ->
@@ -397,7 +404,7 @@ private fun whenText(item: BellFeed.Item, now: Long): String {
             else -> dateText()
         }
     }
-    val time = Instant.ofEpochMilli(item.at).atZone(BellFeed.zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+    val time = Instant.ofEpochMilli(item.at).atZone(BellFeed.zone).format(dateFormat("HH:mm"))
     val ahead = item.at - now
     if (ahead > 0) {
         return when {

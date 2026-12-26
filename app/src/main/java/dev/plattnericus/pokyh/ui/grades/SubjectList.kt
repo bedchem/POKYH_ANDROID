@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.grades
 
+import dev.plattnericus.pokyh.ui.components.PokyhMenu
 import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import kotlinx.coroutines.delay
@@ -42,7 +43,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -66,7 +66,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhCard
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
-import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.PokyhType.monospacedDigits
@@ -180,18 +179,16 @@ internal fun SubjectList(
         } else {
             // `.timeline-list`: the surface, 26dp corners, 8dp in; rows of 18dp corners with
             // thin rules between them, inset 14dp.
-            // On a wide window in two columns, read down the first and then the second.
-            val twoColumns = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1000 && sortedSubjects.size > 1
-            val columns = if (twoColumns) sortedSubjects.chunked((sortedSubjects.size + 1) / 2) else listOf(sortedSubjects)
-            Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) { columns.forEach { part -> Column(
+            // One list on every window, as on iOS: two beside each other end at different heights.
+            Column(
                 Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .clip(PokyhShapes.xl)
                     .background(colors.card)
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                part.forEachIndexed { index, (subject, avg) ->
+                sortedSubjects.forEachIndexed { index, (subject, avg) ->
                     if (index > 0) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.separator))
                     }
@@ -206,7 +203,7 @@ internal fun SubjectList(
                         onOpenDetails = { onSubjectClick(subject.lessonId, year) },
                     )
                 }
-            } } }
+            }
         }
     }
 }
@@ -223,7 +220,7 @@ private fun WebSelect(label: String, options: List<Pair<String, Boolean>>, onPic
             modifier = Modifier.widthIn(min = minWidth),
             trailing = { Icon(PokyhIcons.expandMenu, contentDescription = null, tint = PokyhTheme.colors.textPrimary, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = caret }) },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        PokyhMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, (text, selected) ->
                 val tone = dev.plattnericus.pokyh.ui.theme.PokyhDecorative.periwinkle(PokyhTheme.colors.isDark)
                 DropdownMenuItem(

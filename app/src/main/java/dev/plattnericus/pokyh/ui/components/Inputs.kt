@@ -1,5 +1,14 @@
 package dev.plattnericus.pokyh.ui.components
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import dev.plattnericus.pokyh.ui.theme.PokyhRadius
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.tween
@@ -55,6 +64,9 @@ internal val FieldShape = RoundedCornerShape(FieldRadius)
 
 /** As tall as a finger and a line of text need, everywhere. */
 private val FieldHeight = 54.dp
+
+/** The keyboard moves no more once it has kept its height for this long. */
+private const val KEYBOARD_STANDS_MS = 60L
 
 /**
  * What every field stands on, whether it is written in or opens a choice: one tone and one corner on
@@ -114,6 +126,15 @@ fun PokyhTextField(
     if (onFocusChange != null) {
         androidx.compose.runtime.LaunchedEffect(focused) { onFocusChange(focused) }
     }
+    // By itself only the line with the cursor stays above the keyboard, and a tall field is cut in two.
+    val whole = remember { BringIntoViewRequester() }
+    if (!singleLine) {
+        val keyboard = WindowInsets.ime
+        val density = LocalDensity.current
+        LaunchedEffect(focused) {
+            if (focused) snapshotFlow { keyboard.getBottom(density) }.collectLatest { delay(KEYBOARD_STANDS_MS); whole.bringIntoView() }
+        }
+    }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (label != null) {
             Text(label, style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = colors.textSecondary, modifier = Modifier.padding(start = 4.dp))
@@ -122,6 +143,7 @@ fun PokyhTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (onPlaced != null) Modifier.onGloballyPositioned(onPlaced) else Modifier)
+                .bringIntoViewRequester(whole)
                 .fieldSurface(ring = if (error != null) Brand.danger else if (focused) Brand.accent else null)
                 .defaultMinSize(minHeight = FieldHeight)
                 .padding(horizontal = 16.dp, vertical = if (singleLine) 0.dp else 15.dp),
@@ -136,7 +158,8 @@ fun PokyhTextField(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            // In a tall field the hint stands where the writing begins, not in the middle.
+            Box(Modifier.weight(1f), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
                 if (value.isEmpty() && placeholder != null) {
                     Text(placeholder, style = PokyhType.body.copy(fontSize = 16.sp), color = colors.textTertiary, maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }

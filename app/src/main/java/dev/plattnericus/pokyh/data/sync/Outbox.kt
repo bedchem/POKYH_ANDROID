@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.sync
 
+import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.core.status.NetworkMonitor
 import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.data.backend.BackendClient
@@ -11,7 +12,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,7 +69,7 @@ class Outbox @Inject constructor(
     private val widgets: WidgetDataBridge,
 ) {
     // A failure in work started here is logged, never the end of the app.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
+    private val scope = CoroutineScope(SupervisorJob() + Work.waiting + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
     private val mutex = Mutex()
     private val serializer = ListSerializer(OutboxItem.serializer())
 

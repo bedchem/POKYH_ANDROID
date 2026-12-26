@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.home
 
+import dev.plattnericus.pokyh.ui.parentdays.ParentDaysNotice
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import kotlinx.datetime.number
+import kotlinx.datetime.LocalDate
 import dev.plattnericus.pokyh.ui.theme.PokyhType
 import dev.plattnericus.pokyh.ui.theme.Brand
 import androidx.compose.ui.unit.sp
@@ -91,7 +98,7 @@ fun HomeScreen(
 
 /** The greeting, the name in the accent, over the day and the class. */
 @Composable
-private fun HomeGreeting(session: UserSession?, wide: Boolean) {
+private fun HomeGreeting(session: UserSession?, now: LocalDate, wide: Boolean) {
     val t = strings().home
     val c = strings().common
     val colors = PokyhTheme.colors
@@ -103,8 +110,7 @@ private fun HomeGreeting(session: UserSession?, wide: Boolean) {
             withStyle(SpanStyle(color = if (colors.isDark) colors.accentText else Brand.accent)) { append(name) }
         }
     }
-    val now = java.time.LocalDate.now()
-    val day = "${c.weekdays[now.dayOfWeek.ordinal]}, ${c.dayMonth(now.dayOfMonth, now.monthValue)}"
+    val day = "${c.weekdays[now.dayOfWeek.ordinal]}, ${c.dayMonth(now.day, now.month.number)}"
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints {
             val style = if (wide) PokyhType.display.copy(fontSize = 44.sp, lineHeight = 48.sp) else PokyhType.display
@@ -127,36 +133,40 @@ private fun HomeContent(state: HomeViewModel.UiState, list: LazyListState, onNav
     val restricted = ModerationState.restriction(standing, rememberServerNow()) != null
     val mensaMissing by viewModel.mensaMissing.collectAsStateWithLifecycle()
 
-    val exam: @Composable (Modifier) -> Unit = { m ->
+    // The second value: it stands beside another block and is as tall as that one.
+    val exam: @Composable (Modifier, Boolean) -> Unit = { m, paired ->
         ExamBlock(
             exam = state.nextExam,
             loaded = state.examsLoaded,
             unknown = state.examsUnknown,
             onOpen = { state.nextExam?.let { viewModel.openTimetableAt(it.date, it.id) } },
+            paired = paired,
             modifier = m,
         )
     }
-    val grades: @Composable (Modifier) -> Unit = { m ->
+    val grades: @Composable (Modifier, Boolean) -> Unit = { m, paired ->
         GradesSection(
             loading = state.loadingGrades,
             grades = state.recentGrades,
             unavailable = state.gradesUnavailable,
             onAll = viewModel::selectGradesTab,
             onOpen = { onNavigate(PokyhDestinations.gradeSubject(it.lessonId, dev.plattnericus.pokyh.core.util.SchoolDates.currentSchoolYear)) },
+            paired = paired,
             modifier = m,
         )
     }
-    val messages: @Composable (Modifier) -> Unit = { m ->
+    val messages: @Composable (Modifier, Boolean) -> Unit = { m, paired ->
         MessagesBlock(
             loading = state.loadingMessages,
             messages = state.recentMessages,
             unavailable = state.messagesUnavailable,
             onAll = { onNavigate(PokyhDestinations.MESSAGES) },
             onOpen = { onNavigate(PokyhDestinations.messageDetail(it.id, reply = true)) },
+            paired = paired,
             modifier = m,
         )
     }
-    val mensa: @Composable (Modifier) -> Unit = { m ->
+    val mensa: @Composable (Modifier, Boolean) -> Unit = { m, paired ->
         if (mensaMissing) MissingMensaCard(onOpen = viewModel::selectMensaTab, modifier = m)
         else MensaBlock(
             loading = state.loadingMensa,
@@ -166,26 +176,31 @@ private fun HomeContent(state: HomeViewModel.UiState, list: LazyListState, onNav
             ratingsUnavailable = state.dishRatingsUnavailable,
             onAll = viewModel::selectMensaTab,
             onOpen = { onNavigate(PokyhDestinations.dishDetail(it.id)) },
+            paired = paired,
             modifier = m,
         )
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 760.dp
+        // From an upright tablet on, the side bar already taken off.
+        val wide = maxWidth >= 680.dp
+        // The lists are wider than what stands beside them once there is room for it.
+        val roomy = maxWidth >= 860.dp
+        val (small, large) = if (roomy) 5f to 7f else 1f to 1f
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = if (wide) 32.dp else PokyhSpacing.screenH,
-                end = if (wide) 32.dp else PokyhSpacing.screenH,
+                start = PokyhSpacing.screenH,
+                end = PokyhSpacing.screenH,
                 top = PokyhSpacing.sm,
                 bottom = PokyhSpacing.xxxl,
             ),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
         ) {
             item(key = "greeting") {
-                Column(Modifier.fadeIn(0), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
-                    HomeGreeting(state.session, wide)
+                val today by viewModel.day.collectAsStateWithLifecycle()
+                val actions: @Composable () -> Unit = {
                     if (state.session?.hasUntis != false) {
                         HomeActions(
                             canReport = state.canReport,
@@ -193,6 +208,20 @@ private fun HomeContent(state: HomeViewModel.UiState, list: LazyListState, onNav
                             onWrite = { onNavigate(PokyhDestinations.messagesCompose()) },
                             onReport = { onNavigate(PokyhDestinations.absencesReport()) },
                         )
+                    }
+                }
+                // The two actions beside the greeting where there is room, as on iOS, else under it.
+                Column(Modifier.fadeIn(0)) {
+                    if (roomy) {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xxl)) {
+                            Box(Modifier.weight(1f)) { HomeGreeting(state.session, today.date, true) }
+                            actions()
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg)) {
+                            HomeGreeting(state.session, today.date, wide)
+                            actions()
+                        }
                     }
                 }
             }
@@ -207,34 +236,37 @@ private fun HomeContent(state: HomeViewModel.UiState, list: LazyListState, onNav
                         modifier = Modifier.fadeIn(20),
                     )
                 }
-                item(key = "mensa") { mensa(Modifier.fadeIn(60)) }
+                item(key = "mensa") { mensa(Modifier.fadeIn(60), false) }
                 return@LazyColumn
             }
 
             item(key = "places") {
-                Box(Modifier.fadeIn(20)) {
+                Column(Modifier.fadeIn(20)) {
                     PlacesGrid(columns = if (wide) 4 else 2, state = state, onGrades = viewModel::selectGradesTab, onNavigate = onNavigate)
+                    // Part of this item, so what stands below never jumps when it comes or goes.
+                    val parentDays by viewModel.parentDays.collectAsStateWithLifecycle()
+                    ParentDaysNotice(parentDays.days, gap = PokyhSpacing.md) { onNavigate(PokyhDestinations.PARENT_DAYS) }
                 }
             }
             if (wide) {
-                // Side by side in pairs: the exam and the Mensa narrower, the lists wider.
+                // Side by side in pairs, each as tall as the other.
                 item(key = "exam+grades") {
-                    Row(Modifier.fillMaxWidth().fadeIn(60), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        exam(Modifier.weight(5f))
-                        grades(Modifier.weight(7f))
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).fadeIn(60), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        exam(Modifier.weight(small).fillMaxHeight(), true)
+                        grades(Modifier.weight(large).fillMaxHeight(), true)
                     }
                 }
                 item(key = "messages+mensa") {
-                    Row(Modifier.fillMaxWidth().fadeIn(100), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        messages(Modifier.weight(7f))
-                        mensa(Modifier.weight(5f))
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).fadeIn(100), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        messages(Modifier.weight(large).fillMaxHeight(), true)
+                        mensa(Modifier.weight(small).fillMaxHeight(), true)
                     }
                 }
             } else {
-                item(key = "exam") { exam(Modifier.fadeIn(60)) }
-                item(key = "grades") { grades(Modifier.fadeIn(100)) }
-                item(key = "messages") { messages(Modifier.fadeIn(140)) }
-                item(key = "mensa") { mensa(Modifier.fadeIn(180)) }
+                item(key = "exam") { exam(Modifier.fadeIn(60), false) }
+                item(key = "grades") { grades(Modifier.fadeIn(100), false) }
+                item(key = "messages") { messages(Modifier.fadeIn(140), false) }
+                item(key = "mensa") { mensa(Modifier.fadeIn(180), false) }
             }
         }
     }
@@ -261,16 +293,19 @@ private fun currentGreeting(t: HomeStrings): String {
 internal fun firstNameOf(session: UserSession?): String {
     if (session == null || session.isParent) return ""
     if (!session.hasUntis) return session.username
-    val words = session.personName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val words = session.personName.orEmpty().trim().split(NameGaps).filter { it.isNotEmpty() }
     // The Digitales Register names the person "first names, surname" and its login names are
     // codes: the first word is the first name.
     if (session.isRegister) return words.firstOrNull().orEmpty()
-    val parts = session.username.lowercase().split(Regex("[-._\\s]+")).filter { it.length >= 2 }
+    val parts = session.username.lowercase().split(LoginGaps).filter { it.length >= 2 }
     for (part in parts.reversed()) {
         words.firstOrNull { it.lowercase().startsWith(part) }?.let { return it }
     }
     return ""
 }
+
+private val NameGaps = Regex("\\s+")
+private val LoginGaps = Regex("[-._\\s]+")
 
 // ── The four places ─────────────────────────────────────────────────────────
 
@@ -330,16 +365,20 @@ private fun GradesSection(
     onAll: () -> Unit,
     onOpen: (HomeViewModel.RecentGrade) -> Unit,
     modifier: Modifier = Modifier,
+    paired: Boolean = false,
 ) {
     val t = strings().home
-    PokyhSection(modifier = modifier, title = strings().grades.recentTitle, onOpen = onAll) {
+    val tall = if (paired) Modifier.fillMaxHeight() else Modifier
+    PokyhSection(modifier = modifier, title = strings().grades.recentTitle, onOpen = onAll, paired = paired) {
         when {
             loading && grades.isEmpty() -> TileRowSkeleton(rows = 3)
-            unavailable && grades.isEmpty() -> HomeStateCard(PixelSprite.Unplugged, t.gradesOffline)
+            unavailable && grades.isEmpty() -> HomeStateCard(PixelSprite.Unplugged, t.gradesOffline, tall)
             // At the start of a school year there are none for weeks: say so rather than leave a hole.
-            grades.isEmpty() -> HomeStateCard(PixelSprite.Empty, t.noGrades)
-            else -> PokyhCard(padding = PokyhSpacing.sm) {
-                grades.forEach { grade -> MarkRow(grade.subject, Fmt.day(grade.date), grade.value) { onOpen(grade) } }
+            grades.isEmpty() -> HomeStateCard(PixelSprite.Empty, t.noGrades, tall)
+            else -> PokyhCard(tall, padding = PokyhSpacing.sm) {
+                Column(tall, verticalArrangement = Arrangement.SpaceEvenly) {
+                    grades.forEach { grade -> MarkRow(grade.subject, Fmt.day(grade.date), grade.value) { onOpen(grade) } }
+                }
             }
         }
     }

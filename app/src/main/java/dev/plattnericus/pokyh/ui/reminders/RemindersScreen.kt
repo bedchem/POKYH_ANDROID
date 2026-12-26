@@ -2,9 +2,12 @@
 
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.ui.components.deleteInk
+import dev.plattnericus.pokyh.ui.components.RowMenu
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.fieldSurface
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
-import dev.plattnericus.pokyh.ui.components.SheetHandle
 import dev.plattnericus.pokyh.ui.components.LoadingFade
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import androidx.compose.foundation.verticalScroll
@@ -22,15 +25,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -61,10 +60,11 @@ import dev.plattnericus.pokyh.ui.components.CommentMenuItem
 import dev.plattnericus.pokyh.ui.components.CommentOutcome
 import dev.plattnericus.pokyh.ui.components.EmptyStateView
 import dev.plattnericus.pokyh.ui.components.ErrorStateView
-import dev.plattnericus.pokyh.ui.components.ListSkeleton
+import dev.plattnericus.pokyh.ui.components.SkeletonBlock
+import dev.plattnericus.pokyh.ui.components.SkeletonWidth
+import dev.plattnericus.pokyh.ui.components.TileRowSkeleton
 import dev.plattnericus.pokyh.ui.components.PendingSyncRow
 import dev.plattnericus.pokyh.ui.components.PokyhFab
-import dev.plattnericus.pokyh.ui.components.PokyhIconButton
 import dev.plattnericus.pokyh.ui.components.PokyhLabel
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
@@ -76,7 +76,6 @@ import dev.plattnericus.pokyh.ui.components.Reportable
 import dev.plattnericus.pokyh.ui.components.SwipeToDeleteBackground
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.reportByMail
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.profile.PokyhDialog
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
@@ -115,6 +114,7 @@ fun RemindersScreen(
     val context = LocalContext.current
     val hasClass = session?.classId != null
     var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<ApiReminder?>(null) }
     val blocked by viewModel.blockedPeople.collectAsStateWithLifecycle(emptySet())
     val visible = remember(ui.reminders, blocked) { visibleReminders(ui.reminders, blocked) }
     var reporting by remember { mutableStateOf<ApiReminder?>(null) }
@@ -139,7 +139,12 @@ fun RemindersScreen(
     ) { innerPadding ->
         PokyhPullRefresh(refreshing, viewModel::pull, Modifier.padding(innerPadding)) {
             val waiting = (hasBackend || ui.offline || ui.offlineCopy) && ui.loading && ui.reminders.isEmpty()
-            LoadingFade(waiting) { ListSkeleton() }
+            LoadingFade(waiting) {
+                Column(Modifier.padding(horizontal = PokyhSpacing.screenH), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.rowGap)) {
+                    SkeletonBlock(Modifier.padding(top = PokyhSpacing.sm), height = 9.dp, width = SkeletonWidth.subtitle)
+                    TileRowSkeleton(rows = 5)
+                }
+            }
             when {
                 !hasBackend && !ui.offline && !ui.offlineCopy -> BackendUnavailableView(feature = strings().tasks.remindersFeature, status = backendStatus, onRetry = viewModel::refresh)
                 waiting -> Unit
@@ -198,6 +203,8 @@ fun RemindersScreen(
                                 canDelete = mine || ui.isAdmin,
                                 onClick = { onReminderClick(reminder.id) },
                                 onDelete = { viewModel.delete(reminder) },
+                                onEdit = { editing = reminder },
+                                changeable = hasBackend,
                                 reported = reminder.id in reported,
                                 onShare = { shareLink(context, I18n.s.common.shareReminder(reminder.title), Config.Site.reminder(reminder.id)) },
                                 onReport = if (mine || !hasBackend || reminder.id in reported) null else ({ reporting = reminder }),
@@ -251,6 +258,15 @@ fun RemindersScreen(
             onAdd = { title, body, remindAt -> viewModel.addReminder(title, body, remindAt) { showAdd = false } },
         )
     }
+    editing?.let { reminder ->
+        AddReminderSheet(
+            submitting = ui.submitting,
+            error = ui.addError,
+            editing = reminder,
+            onDismiss = { editing = null; viewModel.clearAddError() },
+            onAdd = { title, body, remindAt -> viewModel.edit(reminder, title, body, remindAt) { editing = null } },
+        )
+    }
 }
 
 @Composable
@@ -261,12 +277,16 @@ private fun ReminderSwipeRow(
     canDelete: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    onEdit: () -> Unit,
+    /** Signed in at the server: a stored copy can't be changed. */
+    changeable: Boolean,
     reported: Boolean,
     onShare: () -> Unit,
     onReport: (() -> Unit)?,
     onBlock: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val change = if (canDelete && changeable) RowChange(onEdit, onDelete, moderate = !mine) else null
     if (!canDelete) {
         Box(modifier.fadeIn()) { ReminderRow(reminder, mine, overdue, onClick, onShare, reported, onReport, onBlock) }
         return
@@ -286,11 +306,17 @@ private fun ReminderSwipeRow(
         modifier = modifier.fadeIn(),
         backgroundContent = { SwipeToDeleteBackground(dismissState.dismissDirection) },
     ) {
-        ReminderRow(reminder, mine, overdue, onClick, onShare, reported, onReport, onBlock)
+        ReminderRow(reminder, mine, overdue, onClick, onShare, reported, onReport, onBlock, change)
     }
 }
 
-/** Three dots in the corner, over the countdown: share it ([onShare]); someone else's also report it ([onReport]) or block whoever wrote it ([onBlock]). */
+/** What its creator, or an admin ([moderate]), can do with a reminder. */
+internal class RowChange(val onEdit: () -> Unit, val onDelete: () -> Unit, val moderate: Boolean)
+
+/**
+ * Three dots in the corner, over the countdown: share it ([onShare]); one's own also edit or delete it ([change]);
+ * someone else's report it ([onReport]) or block whoever wrote it ([onBlock]).
+ */
 @Composable
 internal fun ReminderRow(
     reminder: ApiReminder,
@@ -301,6 +327,7 @@ internal fun ReminderRow(
     reported: Boolean = false,
     onReport: (() -> Unit)? = null,
     onBlock: (() -> Unit)? = null,
+    change: RowChange? = null,
 ) {
     val colors = PokyhTheme.colors
     val at = parseRemindAt(reminder.remindAt)
@@ -325,45 +352,31 @@ internal fun ReminderRow(
                 )
             }
             Text(
-                if (mine) strings().common.you else strings().tasks.by(reminder.createdByUsername.ifEmpty { reminder.createdByName }),
+                if (mine) strings().tasks.byYou else strings().tasks.by(reminder.createdByUsername.ifEmpty { reminder.createdByName }),
                 style = PokyhType.caption,
                 color = colors.textTertiary,
             )
             if (reported) Text(strings().common.reported, style = PokyhType.caption, color = colors.textSecondary)
         }
         Column(horizontalAlignment = Alignment.End) {
-            ReminderMenu(onShare, onReport, onBlock)
+            ReminderMenu(onShare, onReport, onBlock, change)
             if (at != null) CountdownPill(at, overdue)
         }
     }
 }
 
 @Composable
-private fun ReminderMenu(onShare: () -> Unit, onReport: (() -> Unit)?, onBlock: (() -> Unit)?) {
+private fun ReminderMenu(onShare: () -> Unit, onReport: (() -> Unit)?, onBlock: (() -> Unit)?, change: RowChange?) {
     val colors = PokyhTheme.colors
     val c = strings().common
-    var open by remember { mutableStateOf(false) }
-    // In the row's corner, level with the title: the button's own margin reaches into the row's padding.
-    Box(Modifier.offset(x = 8.dp, y = (-3).dp).height(30.dp).wrapContentHeight(unbounded = true)) {
-        PokyhIconButton(
-            icon = PokyhIcons.commentMore,
-            contentDescription = c.commentActions,
-            onClick = { open = true },
-            tint = if (open) colors.textPrimary else colors.textTertiary,
-            containerColor = colors.cardAlt.takeIf { open },
-            size = 40.dp,
-            iconSize = 22.dp,
-        )
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = PokyhShapes.md,
-            containerColor = colors.menu,
-            modifier = Modifier.widthIn(min = 180.dp),
-        ) {
-            CommentMenuItem(c.shareComment, PokyhIcons.commentShare, colors.textPrimary) { open = false; onShare() }
-            if (onReport != null) CommentMenuItem(c.reportSend, PokyhIcons.commentReport, colors.textPrimary) { open = false; onReport() }
-            if (onBlock != null) CommentMenuItem(c.blockPerson, PokyhIcons.commentBlock, colors.textPrimary) { open = false; onBlock() }
+    val t = strings().tasks
+    RowMenu { close ->
+        CommentMenuItem(c.shareComment, PokyhIcons.commentShare, colors.textPrimary) { close(); onShare() }
+        if (change != null) CommentMenuItem(t.edit, PokyhIcons.commentEdit, colors.textPrimary) { close(); change.onEdit() }
+        if (onReport != null) CommentMenuItem(c.reportSend, PokyhIcons.commentReport, colors.textPrimary) { close(); onReport() }
+        if (onBlock != null) CommentMenuItem(c.blockPerson, PokyhIcons.commentBlock, colors.textPrimary) { close(); onBlock() }
+        if (change != null) {
+            CommentMenuItem(if (change.moderate) t.deleteAsAdmin else t.deleteItem, PokyhIcons.commentDelete, deleteInk(change.moderate)) { close(); change.onDelete() }
         }
     }
 }
@@ -400,7 +413,7 @@ internal fun CountdownPill(at: Instant, overdue: Boolean) {
 /** "Heute · Mittwoch, 29. Oktober", "Morgen · …" or the date alone. */
 private fun reminderDayTitle(date: LocalDate): String {
     val l = dev.plattnericus.pokyh.core.i18n.I18n.lang.value
-    val long = DateTimeFormatter.ofPattern(dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.dayLong, l.locale).format(date)
+    val long = dateFormat(dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.dayLong, l.locale).format(date)
         .replaceFirstChar { it.titlecase(l.locale) }
     val today = LocalDate.now()
     return when (date) {
@@ -437,13 +450,9 @@ internal fun AddReminderSheet(
 
     val pickedDate = remember(dateMillis) { Instant.ofEpochMilli(dateMillis).atZone(ZoneOffset.UTC).toLocalDate() }
 
-    ModalBottomSheet(
+    PokyhSheet(
         onDismissRequest = ::dismiss,
-        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.surface,
-        shape = PokyhShapes.sheet,
-        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -581,9 +590,9 @@ internal fun AddReminderSheet(
 /** "21. Okt. 2026" / "21 ott 2026" / "21 Oct 2026", in the language in use. */
 private val DueDateFormatter: DateTimeFormatter
     get() = dev.plattnericus.pokyh.core.i18n.I18n.lang.value.let { l ->
-        DateTimeFormatter.ofPattern(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM yyyy" else "d MMM yyyy", l.locale)
+        dateFormat(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM yyyy" else "d MMM yyyy", l.locale)
     }
-private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+private val TimeFormatter: DateTimeFormatter = dateFormat("HH:mm", Locale.ROOT)
 
 /** Nur aktuelle Erinnerungen: abgelaufene (länger als 1 Tag vorbei) ausblenden, chronologisch
  * sortiert (nächste zuerst) — port of `RemindersView.visibleReminders`. Those of [blocked] people are left out. */
@@ -608,7 +617,7 @@ internal fun parseRemindAt(raw: String): Instant? {
     runCatching { return OffsetDateTime.parse(raw).toInstant() }
     for (pattern in listOf("yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm")) {
         runCatching {
-            return LocalDateTime.parse(raw, DateTimeFormatter.ofPattern(pattern))
+            return LocalDateTime.parse(raw, dateFormat(pattern))
                 .atZone(ZoneId.systemDefault())
                 .toInstant()
         }

@@ -207,8 +207,12 @@ fun CommentSection(
     onReport: (suspend (comment: CommentUiItem, category: String, reason: String, person: Boolean) -> CommentOutcome)? = null,
     /** Stars per account (stableUid → 1–5), shown beside the author's name — under a dish. */
     ratings: Map<String, Double> = emptyMap(),
-    /** The thread is still loading: a spinner, not "no comments". */
+    /** The thread is still loading: its shape, not "no comments". */
     loading: Boolean = false,
+    /** How many there are, where that is known before they are read. */
+    expected: Int? = null,
+    /** The thread could not be read: that is said, not "no comments". */
+    unread: Boolean = false,
     /** Commenting needs the POKYH server; without it the thread is read-only. */
     canWrite: Boolean = true,
     /** Where the thread is, for a report ("Wo: …"). */
@@ -266,12 +270,12 @@ fun CommentSection(
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (title != null) {
-            PokyhSectionHeader(title = title, trailing = if (seen.size < 2) null else { { CommentSort(sorting, { ownOrder = it }) } })
+            val count = if (loading && comments.isEmpty()) expected ?: 0 else seen.size
+            PokyhSectionHeader(title = if (count > 0) "$title · $count" else title, trailing = if (seen.size < 2) null else { { CommentSort(sorting, { ownOrder = it }) } })
         }
         when {
-            loading && comments.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.textTertiary)
-            }
+            loading && comments.isEmpty() && expected != 0 -> CommentSkeleton(rows = expected?.coerceAtMost(4) ?: 2)
+            unread && comments.isEmpty() && expected != 0 -> PixelState(title = strings().home.loadFailed, sprite = PixelSprite.Unplugged, compact = true)
             seen.isEmpty() -> PixelState(
                 title = c.noComments,
                 sprite = PixelSprite.Chat,
@@ -477,9 +481,12 @@ private fun CommentComposer(
     }
 }
 
+private val NameMarks = Regex("[._-]+")
+private val NameGaps = Regex("\\s+")
+
 /** The web's `initialsOf`: the first letters of the first two words, or the first two of the only one. */
 internal fun initialsOf(name: String): String {
-    val words = name.replace(Regex("[._-]+"), " ").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val words = name.replace(NameMarks, " ").trim().split(NameGaps).filter { it.isNotEmpty() }
     return when (words.size) {
         0 -> "?"
         1 -> words[0].take(2).uppercase()
@@ -492,6 +499,33 @@ private fun toneOf(name: String, tones: List<DecorativeTone>): DecorativeTone =
     tones[(kotlin.math.abs(name.hashCode().toLong()) % tones.size).toInt()]
 
 @OptIn(ExperimentalLayoutApi::class)
+/** The thread while it is on its way: each comment as its row will stand, so nothing moves once they are there. */
+@Composable
+private fun CommentSkeleton(rows: Int) {
+    val line = PokyhTheme.colors.line
+    Column(Modifier.fillMaxWidth()) {
+        repeat(rows) { at ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .drawBehind { if (at > 0) drawRect(line, size = Size(size.width, 1.dp.toPx())) }
+                    .padding(top = if (at == 0) 4.dp else 14.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SkeletonCircle(36.dp)
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.height(36.dp), contentAlignment = Alignment.CenterStart) { SkeletonBlock(height = 12.dp, width = SkeletonWidth.subtitle) }
+                    Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterStart) { SkeletonBlock(height = 11.dp, width = if (at % 2 == 0) SkeletonWidth.body else SkeletonWidth.title) }
+                    // The heart, the broken heart and the emoji.
+                    Row(Modifier.padding(top = 4.dp).height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        repeat(3) { SkeletonCircle(15.dp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CommentRow(
     comment: CommentUiItem,
@@ -608,12 +642,8 @@ private fun CommentRow(
                         size = 36.dp,
                         iconSize = 22.dp,
                     )
-                    val danger = if (isModeration) {
-                        if (colors.isDark) Color(0xFFFB923C) else Color(0xFFC2410C)
-                    } else {
-                        colors.dangerText
-                    }
-                    androidx.compose.material3.DropdownMenu(
+                    val danger = deleteInk(isModeration)
+                    PokyhMenu(
                         expanded = open,
                         onDismissRequest = { open = false },
                         shape = PokyhShapes.md,
@@ -743,6 +773,14 @@ private fun EditorButton(text: String, icon: ImageVector, fill: Color, ink: Colo
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp))
         Text(text, style = webText(13f, weight = FontWeight.SemiBold), color = ink)
     }
+}
+
+/** Deleting in a menu: red, or orange for what someone else wrote. */
+@Composable
+internal fun deleteInk(moderate: Boolean): Color = when {
+    !moderate -> PokyhTheme.colors.dangerText
+    PokyhTheme.colors.isDark -> Color(0xFFFB923C)
+    else -> Color(0xFFC2410C)
 }
 
 @Composable

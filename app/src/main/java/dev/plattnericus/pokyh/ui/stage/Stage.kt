@@ -1,5 +1,8 @@
 package dev.plattnericus.pokyh.ui.stage
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
@@ -166,13 +169,17 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
     var starting by mutableStateOf(starting)
         private set
 
-    /** The logo comes alive: it stands for a moment, so the start's last work is over, and stirs. */
+    /** Every kind of shape was drawn once ([FirstStrokes]), and what the mascot does next is painted. */
+    val drawn = Job()
+    val painted = Job()
+
+    /** The logo comes alive: it stands until what comes next is at hand, and stirs as it leaves. */
     suspend fun wake() {
         if (!starting) return
-        delay(160)
-        if (still) return
+        if (still) return delay(160)
+        withTimeoutOrNull(READY) { joinAll(drawn, painted) }
         key()
-        delay(260)
+        delay(130)
     }
 
     private var next: Seat? = null
@@ -331,6 +338,8 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
     }
 
     companion object {
+        /** The longest the logo waits for a phone that has much to do, in milliseconds. */
+        private const val READY = 700L
         /** How far down the empty stage it stands, 0…1. */
         const val FLOOR = 0.6f
         /** The soft light behind it, in units: its middle over the ground, and how far it reaches. */

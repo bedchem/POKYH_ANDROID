@@ -34,6 +34,7 @@ class MessagesViewModel @Inject constructor(
     private val untisClient: UntisClient,
     private val offlineStore: OfflineStore,
     private val notifications: dev.plattnericus.pokyh.core.notifications.PokyhNotifications,
+    savedStateHandle: androidx.lifecycle.SavedStateHandle,
 ) : ViewModel() {
 
     // ── Folder list (MessagesView) ──────────────────────────────────────────
@@ -254,6 +255,8 @@ class MessagesViewModel @Inject constructor(
         val loading: Boolean = true,
         val error: String? = null,
         val detail: MessageDetail? = null,
+        /** The inbox's row of it: who wrote and when stands there while the text is on its way. */
+        val preview: MessagePreview? = null,
         /** The message said it has attachments but didn't list them — they're being re-fetched. */
         val attachmentsLoading: Boolean = false,
         val downloadingKey: String? = null,
@@ -272,35 +275,66 @@ class MessagesViewModel @Inject constructor(
         val readStatusFailed: Boolean = false,
     )
 
-    private val _detail = MutableStateFlow(DetailUiState())
+    // Known already as the page opens: there from its first frame on.
+    private val _detail = MutableStateFlow(savedStateHandle.get<Int>("id")?.let { known(it, outgoing = savedStateHandle.get<Boolean>("reply") != true) } ?: DetailUiState())
     val detail: StateFlow<DetailUiState> = _detail.asStateFlow()
 
+    private fun detailKey(username: String, id: Int, outgoing: Boolean) = "message-${username.lowercase()}-$id-$outgoing"
+
+    /** What this phone knows of a message without asking: all of it once it was read, else its row in the inbox. */
+    private fun known(id: Int, outgoing: Boolean): DetailUiState {
+        val user = appState.session.value?.username ?: return DetailUiState()
+        offlineStore.now<MessageDetail>(detailKey(user, id, outgoing))?.let { return DetailUiState(loading = false, detail = it.value) }
+        val row = if (outgoing) null else {
+            offlineStore.now<List<MessagePreview>>("messages-${user.lowercase()}-${MessageFolder.Inbox.rawValue}")?.value?.firstOrNull { it.id == id }
+        }
+        return DetailUiState(loading = true, preview = row)
+    }
+
     private var opened: Pair<Int, Boolean>? = null
+
+    init {
+        // As it is on screen, so it is there the next time it is opened.
+        viewModelScope.launch {
+            _detail.collect { now ->
+                val (id, outgoing) = opened ?: return@collect
+                val user = appState.session.value?.username ?: return@collect
+                now.detail?.let { offlineStore.remember(detailKey(user, id, outgoing), it) }
+            }
+        }
+    }
 
     fun loadDetail(id: Int, outgoing: Boolean = false) {
         opened = id to outgoing
         // Opened: its notification in the shade goes.
         val session = appState.session.value ?: return
         notifications.dismissMessage(id, session.username)
-        _detail.value = DetailUiState(loading = true)
+        val before = known(id, outgoing)
+        _detail.value = before
         viewModelScope.launch {
             try {
-                val d = untisClient.messageDetail(session, id, outgoing)
-                _detail.value = DetailUiState(loading = false, detail = d, attachmentsLoading = d.attachments.isEmpty())
+                val answer = untisClient.messageDetail(session, id, outgoing)
+                // The files found last time stay until they are looked for again.
+                val d = if (answer.attachments.isEmpty()) answer.copy(attachments = before.detail?.attachments.orEmpty()) else answer
+                // Something was done with it meanwhile (confirmed, taken back): that is newer than this answer.
+                if (before.detail != null && _detail.value.detail !== before.detail) return@launch
+                _detail.update { it.copy(loading = false, detail = d, attachmentsLoading = d.attachments.isEmpty() && d.hasAttachments) }
                 // Some instances answer the detail endpoint without the attachment list; the
                 // dedicated endpoint still has it (same fallback as the web frontend).
-                if (d.attachments.isEmpty()) {
-                    val extra = runCatching { untisClient.messageAttachments(session, d.id) }.getOrDefault(emptyList())
+                if (answer.attachments.isEmpty()) {
+                    val extra = runCatching { untisClient.messageAttachments(session, d.id) }.getOrNull()
                     _detail.update { st ->
                         val current = st.detail ?: return@update st.copy(attachmentsLoading = false)
-                        st.copy(detail = current.copy(attachments = extra), attachmentsLoading = false)
+                        st.copy(detail = if (extra != null) current.copy(attachments = extra) else current, attachmentsLoading = false)
                     }
                 }
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
+                if (before.detail != null) return@launch
                 val msg = if (e.isSessionExpired) dev.plattnericus.pokyh.core.i18n.I18n.s.common.sessionExpired else e.message
                 _detail.value = DetailUiState(loading = false, error = msg)
             } catch (e: Exception) {
+                if (before.detail != null) return@launch
                 _detail.value = DetailUiState(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError)
             }
         }
@@ -656,9 +690,12 @@ class MessagesViewModel @Inject constructor(
 
 /** The web's message search: accent-folded, every word must appear in subject, sender or preview. */
 internal object MessageSearch {
-    private fun fold(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+    private val accents = Regex("\\p{M}+")
+    private val gaps = Regex("\\s+")
 
-    fun words(q: String): List<String> = fold(q).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    private fun fold(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(accents, "")
+
+    fun words(q: String): List<String> = fold(q).split(gaps).filter { it.isNotEmpty() }
 
     fun matches(m: dev.plattnericus.pokyh.data.model.MessagePreview, words: List<String>): Boolean {
         val hay = fold(m.subject + " " + m.senderName + " " + m.contentPreview)

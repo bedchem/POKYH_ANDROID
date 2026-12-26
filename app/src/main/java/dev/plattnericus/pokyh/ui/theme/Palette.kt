@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.theme
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -91,7 +92,7 @@ data class PokyhColors(
      * when it fills a large area inside a white/near-black card. This is the same value at every size: plain gray.
      */
     val nested: Color,
-    /** What opens over the page without dimming it (menus, dropdowns): a tone of its own under a real shadow. */
+    /** What opens over the page without dimming it (menus): under a real shadow, in the dark a step above the cards. */
     val menu: Color,
     /** What every field stands on, typed in or tapped to choose: the same on a page, a card and a sheet. */
     val field: Color,
@@ -185,6 +186,7 @@ val DarkPokyhColors = PokyhColors(
     card = Color(0xFF1B1B1F),
     cardAlt = Color(0xFF26262B),
     nested = Color(0xFF232323),
+    // A step above the cards it opens over: that, not a line around it, tells it from them.
     menu = Color(0xFF242429),
     field = Color(0xFF2A2A30),
     // A small step above the card. 0xFF25252A glowed against the dark page, and 0xFF151518
@@ -430,8 +432,20 @@ object SubjectHues {
         val list = names.filter { it.isNotEmpty() }.distinct().sorted()
         if (list.isEmpty()) return
         val map = assign(list)
+        if (map == year) return
         year = map
         assigned = map
+        version.intValue++
+    }
+
+    /** Goes up when the subjects' colours change: who worked something out with them does it again. */
+    val version = mutableIntStateOf(0)
+
+    /** The colours for one week's subjects, by name. */
+    @Synchronized
+    fun of(names: Iterable<String>): Map<String, Float> {
+        register(names)
+        return names.distinct().associateWith { hueFor(it) }
     }
 
     /** Hand out the colours for one week's subjects: the year's, once known. */

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.theme
 
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,7 +29,7 @@ import androidx.compose.ui.unit.dp
  */
 private const val RegularWidthBreakpointDp = 600
 
-/** From here (tablets in landscape, large foldables, wide phones on their side) the tabs move to a side bar. */
+/** From here (tablets in landscape, large foldables, wide phones on their side) a page has room for everything in one row. */
 private const val ExpandedWidthBreakpointDp = 840
 
 /** How much room the window gives: phones, small tablets and phones on their side, wide windows. */
@@ -51,6 +52,18 @@ private const val ShortHeightDp = 480
 
 @Composable
 fun isShortWindow(): Boolean = LocalConfiguration.current.screenHeightDp < ShortHeightDp
+
+/**
+ * The window in the dp things are laid out in. The configuration counts in the system's, and on a narrow
+ * phone or with large letters the app's are smaller ([ProvideResponsiveDensity]): what is measured by the
+ * screen takes this, or it ends up too small there.
+ */
+@Composable
+fun windowSize(): DpSize {
+    val window = LocalConfiguration.current
+    val scale = window.densityDpi / 160f / LocalDensity.current.density
+    return DpSize((window.screenWidthDp * scale).dp, (window.screenHeightDp * scale).dp)
+}
 
 @Composable
 private fun isRegularWidthClass(): Boolean =

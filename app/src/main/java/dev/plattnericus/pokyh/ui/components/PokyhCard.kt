@@ -1,5 +1,10 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.fadeIn
+import dev.plattnericus.pokyh.ui.theme.PokyhRadius
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,14 +79,16 @@ fun PokyhSection(
     onOpen: (() -> Unit)? = null,
     openLabel: String? = null,
     contentSpacing: Dp = PokyhSpacing.rowGap,
+    /** Beside another section: the titles stand on one line and [content] fills the height the taller one takes. */
+    paired: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (title != null) {
-            PokyhSectionHeader(title = title, trailing = trailing, onOpen = onOpen, openLabel = openLabel)
+            PokyhSectionHeader(title = title, trailing = trailing, onOpen = onOpen, openLabel = openLabel, modifier = if (paired) Modifier.height(40.dp) else Modifier, oneLine = paired)
             Spacer(Modifier.size(PokyhSpacing.headerContent))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(contentSpacing)) { content() }
+        Column(if (paired) Modifier.weight(1f) else Modifier, verticalArrangement = Arrangement.spacedBy(contentSpacing)) { content() }
     }
 }
 
@@ -93,17 +100,23 @@ fun PokyhSectionHeader(
     trailing: @Composable (() -> Unit)? = null,
     onOpen: (() -> Unit)? = null,
     openLabel: String? = null,
+    /** Rather a little smaller than on two lines. */
+    oneLine: Boolean = false,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = PokyhType.title2,
-            color = PokyhTheme.colors.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
+        if (oneLine) {
+            PokyhFittedText(title, PokyhType.title2, Modifier.weight(1f), maxLines = 1, minScale = 0.75f)
+        } else {
+            Text(
+                text = title,
+                style = PokyhType.title2,
+                color = PokyhTheme.colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+        }
         if (onOpen != null) PokyhTextButton(text = openLabel ?: dev.plattnericus.pokyh.core.i18n.strings().home.all, onClick = onOpen)
         if (trailing != null) trailing()
     }
@@ -184,6 +197,28 @@ fun <T> PokyhListCard(
     if (items.isEmpty()) return
     Column(modifier = modifier.fillMaxWidth().cardSurface(shape).clip(shape).padding(vertical = PokyhSpacing.sm)) {
         items.forEach { itemContent(it) }
+    }
+}
+
+/**
+ * [PokyhListCard] for a lazy list that can grow long: the same card, but every row is an item of its
+ * own, so only the ones in sight are built when the page opens, not all the way down.
+ */
+fun <T> LazyListScope.pokyhListCard(items: List<T>, key: (T) -> Any, itemContent: @Composable (T) -> Unit) {
+    // Two rows with one key would end the app, whatever a server sent.
+    val seen = HashSet<Any>()
+    val keys = items.mapIndexed { i, item -> key(item).let { if (seen.add(it)) it else "$it#$i" } }
+    itemsIndexed(items, key = { i, _ -> keys[i] }, contentType = { _, _ -> "row" }) { i, item ->
+        val top = if (i == 0) PokyhRadius.xl else 0.dp
+        val bottom = if (i == items.lastIndex) PokyhRadius.xl else 0.dp
+        Box(
+            Modifier
+                .fadeIn()
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(top, top, bottom, bottom))
+                .background(PokyhTheme.colors.card)
+                .padding(top = if (i == 0) PokyhSpacing.sm else 0.dp, bottom = if (i == items.lastIndex) PokyhSpacing.sm else 0.dp),
+        ) { itemContent(item) }
     }
 }
 

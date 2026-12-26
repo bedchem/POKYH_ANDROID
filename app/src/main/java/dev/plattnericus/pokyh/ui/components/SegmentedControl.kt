@@ -60,7 +60,7 @@ fun <T> PokyhSegmentedControl(
     val colors = PokyhTheme.colors
     val haptics = rememberHaptics()
     val track = if (colors.isDark) colors.cardAlt else PokyhDecorative.periwinkle(false).fill
-    val at by animateFloatAsState(
+    val at = animateFloatAsState(
         targetValue = options.indexOf(selected).coerceAtLeast(0).toFloat(),
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
         label = "segmentAt",
@@ -77,7 +77,7 @@ fun <T> PokyhSegmentedControl(
                 val space = gap.toPx()
                 val width = (size.width - space * (options.size - 1)) / options.size
                 val corner = CornerRadius(size.height / 2)
-                val x = (width + space) * at
+                val x = (width + space) * at.value
                 drawRoundRect(Color.Black.copy(alpha = 0.06f), Offset(x, 1.dp.toPx()), Size(width, size.height), corner)
                 drawRoundRect(colors.surface, Offset(x, 0f), Size(width, size.height), corner)
             },
@@ -86,7 +86,7 @@ fun <T> PokyhSegmentedControl(
         options.forEach { option ->
             val isSelected = option == selected
             val interactionSource = remember { MutableInteractionSource() }
-            val labelColor by animateColorAsState(
+            val labelColor = animateColorAsState(
                 targetValue = if (isSelected) colors.accentText else colors.textSecondary,
                 animationSpec = tween(PokyhMotion.durationFast),
                 label = "segmentLabel",
@@ -109,7 +109,7 @@ fun <T> PokyhSegmentedControl(
                     text = label(option),
                     // One weight for all: a word that grows bolder as it is chosen jumps.
                     style = PokyhType.footnote.semibold(),
-                    color = labelColor,
+                    ink = { labelColor.value },
                     maxLines = 1,
                     modifier = Modifier.pressable(interactionSource).padding(horizontal = PokyhSpacing.xs),
                 )

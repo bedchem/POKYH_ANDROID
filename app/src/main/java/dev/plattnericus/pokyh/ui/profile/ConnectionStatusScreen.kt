@@ -2,7 +2,6 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
-import dev.plattnericus.pokyh.ui.theme.readableContent
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -91,11 +90,10 @@ fun ConnectionStatusScreen(
     LaunchedEffect(Unit) { viewModel.loadDiagnosticsIfNeeded() }
 
     PokyhPage(
-        modifier = Modifier.fillMaxSize(),
         topBar = { PokyhTopBar(title = I18n.s.profile.connectionTitle, nav = TopBarNav.Back(onNavigateUp)) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().readableContent().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(
                 start = PokyhSpacing.screenH,
                 end = PokyhSpacing.screenH,

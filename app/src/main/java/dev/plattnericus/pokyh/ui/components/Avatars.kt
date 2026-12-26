@@ -1,5 +1,12 @@
 package dev.plattnericus.pokyh.ui.components
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import dev.plattnericus.pokyh.core.calm.Work
+import dev.plattnericus.pokyh.core.calm.Calm
+import coil3.decode.DataSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -28,7 +35,6 @@ import coil3.toBitmap
 import android.graphics.Bitmap
 import dev.plattnericus.pokyh.data.storage.ImageDiskCache
 import java.io.ByteArrayOutputStream
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import dev.plattnericus.pokyh.data.model.UserSession
 import dev.plattnericus.pokyh.ui.theme.PokyhFontFamily
@@ -122,13 +128,23 @@ fun UntisAvatar(
         value = cacheKey?.let { diskCache.get(it) }
     }
 
+    // Under a photo that is there the letters go: whenever the page fades they would shine through the face.
+    var pictured by remember(cacheKey, resolved) { mutableStateOf(false) }
+    var arrived by remember(cacheKey, resolved) { mutableStateOf(false) }
+    LaunchedEffect(arrived) {
+        if (!arrived) return@LaunchedEffect
+        delay(PICTURE_FADE)
+        pictured = true
+    }
+
     Box(modifier = modifier.size(size).clip(PokyhShapes.pill)) {
-        InitialAvatar(name = name, size = size, color = color, ink = ink)
+        if (!pictured) InitialAvatar(name = name, size = size, color = color, ink = ink)
         stored?.let { bytes ->
             AsyncImage(
                 model = ImageRequest.Builder(context).data(bytes).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onSuccess = { arrived = true },
                 modifier = Modifier.size(size).clip(PokyhShapes.pill),
             )
         }
@@ -140,9 +156,11 @@ fun UntisAvatar(
                     .allowHardware(cacheKey == null)
                     .listener(
                         onSuccess = { _, result ->
-                            if (cacheKey != null) {
+                            // Written down once, not every time it is shown.
+                            if (cacheKey != null && (stored == null || result.dataSource == DataSource.NETWORK)) {
                                 val bitmap = result.image.toBitmap()
-                                scope.launch(Dispatchers.Default) {
+                                scope.launch(Work.reading) {
+                                    Calm.awaitLong()
                                     val out = ByteArrayOutputStream()
                                     if (bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
                                         diskCache.put(cacheKey, out.toByteArray())
@@ -167,11 +185,15 @@ fun UntisAvatar(
                 model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onSuccess = { arrived = true },
                 modifier = Modifier.size(size).clip(PokyhShapes.pill),
             )
         }
     }
 }
+
+/** A little longer than a picture takes to fade in (PokyhApplication.newImageLoader). */
+private const val PICTURE_FADE = 220L
 
 /**
  * Absolute URL for a WebUntis `imageUrl`, or null when there's nothing usable.

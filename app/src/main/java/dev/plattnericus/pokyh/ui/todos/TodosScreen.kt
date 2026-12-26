@@ -2,9 +2,13 @@
 
 package dev.plattnericus.pokyh.ui.todos
 
+import dev.plattnericus.pokyh.ui.components.deleteInk
+import dev.plattnericus.pokyh.ui.components.CommentMenuItem
+import dev.plattnericus.pokyh.ui.components.RowMenu
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.runtime.saveable.rememberSaveable
-import dev.plattnericus.pokyh.ui.components.SheetHandle
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 import dev.plattnericus.pokyh.ui.components.strikeThrough
 import dev.plattnericus.pokyh.ui.components.CheckCircle
@@ -26,7 +30,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,7 +65,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhTileRow
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.SwipeToDeleteBackground
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.components.sheetBelowStatusBar
 import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -226,12 +228,12 @@ private fun TodoSwipeRow(todo: ApiTodo, onToggle: () -> Unit, onDelete: () -> Un
         modifier = modifier.fadeIn(),
         backgroundContent = { SwipeToDeleteBackground(dismissState.dismissDirection) },
     ) {
-        TodoRow(todo = todo, onToggle = onToggle, onEdit = onEdit)
+        TodoRow(todo = todo, onToggle = onToggle, onEdit = onEdit, onDelete = onDelete)
     }
 }
 
 @Composable
-private fun TodoRow(todo: ApiTodo, onToggle: () -> Unit, onEdit: () -> Unit) {
+private fun TodoRow(todo: ApiTodo, onToggle: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val colors = PokyhTheme.colors
     // Tapping the to-do opens it to change it.
     PokyhTileRow(verticalAlignment = Alignment.Top, onClick = onEdit) {
@@ -241,7 +243,7 @@ private fun TodoRow(todo: ApiTodo, onToggle: () -> Unit, onEdit: () -> Unit) {
             androidx.compose.animation.core.tween(PokyhMotion.durationStandard),
             label = "todoStruck",
         )
-        val ink by androidx.compose.animation.animateColorAsState(
+        val ink = androidx.compose.animation.animateColorAsState(
             if (todo.done) colors.textTertiary else colors.textPrimary,
             androidx.compose.animation.core.tween(PokyhMotion.durationStandard),
             label = "todoInk",
@@ -251,12 +253,12 @@ private fun TodoRow(todo: ApiTodo, onToggle: () -> Unit, onEdit: () -> Unit) {
             modifier = Modifier.weight(1f).padding(top = PokyhSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.xs),
         ) {
-            Text(
+            androidx.compose.foundation.text.BasicText(
                 text = todo.title,
                 style = PokyhType.body,
-                color = ink,
+                color = { ink.value },
                 onTextLayout = { titleLayout = it },
-                modifier = Modifier.strikeThrough({ titleLayout }, ink) { struck.value },
+                modifier = Modifier.strikeThrough({ titleLayout }, { ink.value }) { struck.value },
             )
             // A done item shows its title only, as on the web.
             if (todo.details.isNotEmpty() && !todo.done) {
@@ -288,6 +290,12 @@ private fun TodoRow(todo: ApiTodo, onToggle: () -> Unit, onEdit: () -> Unit) {
                 }
             }
         }
+        // What tapping and swiping do as well, but to be seen.
+        val t = strings().tasks
+        RowMenu(down = PokyhSpacing.xs) { close ->
+            CommentMenuItem(t.edit, PokyhIcons.commentEdit, colors.textPrimary) { close(); onEdit() }
+            CommentMenuItem(t.deleteItem, PokyhIcons.commentDelete, deleteInk(moderate = false)) { close(); onDelete() }
+        }
     }
 }
 
@@ -318,13 +326,9 @@ private fun AddTodoSheet(
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
-    ModalBottomSheet(
+    PokyhSheet(
         onDismissRequest = ::dismiss,
-        modifier = Modifier.sheetBelowStatusBar(),
         sheetState = sheetState,
-        containerColor = PokyhTheme.colors.surface,
-        shape = PokyhShapes.sheet,
-        dragHandle = { SheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -458,7 +462,7 @@ private fun AddTodoSheet(
 /** "21. Okt. 2026" / "21 ott 2026" / "21 Oct 2026", in the language in use. */
 private val DueDateFormatter: DateTimeFormatter
     get() = dev.plattnericus.pokyh.core.i18n.I18n.lang.value.let { l ->
-        DateTimeFormatter.ofPattern(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM yyyy" else "d MMM yyyy", l.locale)
+        dateFormat(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "d. MMM yyyy" else "d MMM yyyy", l.locale)
     }
 
 /** "Heute, 18:00" or "Mi., 29. Okt., 18:00" in local time, as the web's due pill. */
@@ -466,9 +470,9 @@ private fun dueLabel(at: Instant): String {
     val l = dev.plattnericus.pokyh.core.i18n.I18n.lang.value
     val t = dev.plattnericus.pokyh.core.i18n.I18n.s.tasks
     val local = at.atZone(ZoneId.systemDefault())
-    val time = local.format(DateTimeFormatter.ofPattern("HH:mm", l.locale))
+    val time = local.format(dateFormat("HH:mm", l.locale))
     if (local.toLocalDate() == LocalDate.now()) return t.todayAt(time)
-    return t.dateTime(local.format(DateTimeFormatter.ofPattern(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "EEE, d. MMM" else "EEE d MMM", l.locale)), time)
+    return t.dateTime(local.format(dateFormat(if (l == dev.plattnericus.pokyh.core.i18n.Lang.De) "EEE, d. MMM" else "EEE d MMM", l.locale)), time)
 }
 
 private fun parseDueInstant(raw: String): Instant? {
@@ -483,7 +487,7 @@ private fun parseDueDate(raw: String): LocalDate? {
     runCatching { return OffsetDateTime.parse(raw).toLocalDate() }
     runCatching { return Instant.parse(raw).atZone(ZoneId.of("UTC")).toLocalDate() }
     for (pattern in listOf("yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm")) {
-        runCatching { return LocalDateTime.parse(raw, DateTimeFormatter.ofPattern(pattern)).toLocalDate() }
+        runCatching { return LocalDateTime.parse(raw, dateFormat(pattern)).toLocalDate() }
     }
     runCatching { return LocalDate.parse(raw) }
     return null

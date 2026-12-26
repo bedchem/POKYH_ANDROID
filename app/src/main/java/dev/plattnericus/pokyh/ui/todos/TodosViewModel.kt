@@ -133,7 +133,9 @@ class TodosViewModel @Inject constructor(
     }
 
     private suspend fun load(username: String, token: String) {
-        _ui.update { it.copy(loading = it.todos.isEmpty(), error = null) }
+        // What this phone kept, at once; the server's list replaces it.
+        val stored = if (_ui.value.todos.isEmpty()) offlineStore.peek(cacheKey(username), ListSerializer(ApiTodo.serializer()))?.value else null
+        _ui.update { it.copy(todos = stored?.arranged() ?: it.todos, loading = stored == null && it.todos.isEmpty(), error = null) }
         runCatching { backendClient.todos(username, token) }
             .onSuccess { list ->
                 _ui.update { it.copy(loading = false, error = null, todos = list.arranged(), offlineCopy = false) }

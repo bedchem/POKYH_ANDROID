@@ -6,7 +6,6 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -69,7 +68,7 @@ class GradesWidget : PokyhWidget<GradesSnapshot>() {
     }
 }
 
-class GradesWidgetReceiver : GlanceAppWidgetReceiver() {
+class GradesWidgetReceiver : PokyhWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = GradesWidget()
 }
 

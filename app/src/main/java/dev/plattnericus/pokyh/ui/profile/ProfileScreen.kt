@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.profile
 
+import dev.plattnericus.pokyh.ui.components.PokyhMenu
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -14,7 +15,6 @@ import dev.plattnericus.pokyh.data.model.byUse
 import dev.plattnericus.pokyh.data.model.ACCOUNTS_SHOWN
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
-import dev.plattnericus.pokyh.ui.theme.readableContent
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.HeaderIcon
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -136,7 +135,6 @@ fun ProfileScreen(
     var renameText by remember { mutableStateOf("") }
 
     PokyhPage(
-        modifier = Modifier.fillMaxSize(),
         topBar = {
             PokyhTopBar(
                 title = t.title,
@@ -155,7 +153,7 @@ fun ProfileScreen(
     ) { padding ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().readableContent().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, top = PokyhSpacing.sm, bottom = PokyhSpacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(PokyhSpacing.section),
         ) {
@@ -426,7 +424,7 @@ private fun CopyButton(value: String, label: String) {
     ) {
         Icon(
             if (done) PokyhIcons.check else PokyhIcons.copy,
-            contentDescription = if (done) strings().profile.copied else null,
+            contentDescription = if (done) strings().profile.copied else strings().profile.copy,
             tint = if (done) Brand.success else PokyhTheme.colors.textTertiary,
             modifier = Modifier.size(16.dp),
         )
@@ -618,7 +616,7 @@ private fun AccountOverflowMenu(
             size = 32.dp,
             iconSize = 18.dp,
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        PokyhMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(text = if (isDefault) t.unsetDefault else t.setDefault, style = PokyhType.body) },
                 leadingIcon = { Icon(imageVector = if (isDefault) PokyhIcons.starEmpty else PokyhIcons.starFilled, contentDescription = null) },

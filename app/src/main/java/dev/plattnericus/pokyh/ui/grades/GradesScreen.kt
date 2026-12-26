@@ -2,6 +2,8 @@
 
 package dev.plattnericus.pokyh.ui.grades
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.rememberCoroutineScope
@@ -148,9 +150,10 @@ private fun GradesContent(
         if (freshness.stale) item(key = "asOf") { AsOfLabel(savedAt = freshness.savedAt, stale = true, modifier = side.padding(bottom = PokyhSpacing.sm)) }
         item(key = "cards") {
             if (wide) {
-                Row(side, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
-                    AverageCard(dashboard, onMarks, Modifier.weight(1f).fadeIn())
-                    DistributionCard(dashboard, Modifier.weight(1f).fadeIn(40))
+                // Beside each other both are as tall as the taller one.
+                Row(side.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
+                    AverageCard(dashboard, onMarks, Modifier.weight(1f).fillMaxHeight().fadeIn())
+                    DistributionCard(dashboard, Modifier.weight(1f).fillMaxHeight().fadeIn(40))
                 }
             } else {
                 Column(side, verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
@@ -218,7 +221,9 @@ internal fun sortLabel(mode: GradesViewModel.SortMode): String {
 fun gradeDisplay(g: GradeEntry): String {
     val raw = g.text.ifEmpty { g.markName.ifEmpty { g.examType } }.trim()
     if (raw.isEmpty()) return I18n.s.grades.exam
-    val normalized = raw.replace(',', '.').replace(Regex("[−–—]"), "-").trim()
-    val gradeLike = Regex("""^(?:\d{1,2}(?:\.\d{1,2})?[+\-]?|\d{1,2}/\d{1,2})$""")
-    return if (gradeLike.matches(normalized)) I18n.s.grades.exam else raw
+    val normalized = raw.replace(',', '.').replace(LongDash, "-").trim()
+    return if (GradeLike.matches(normalized)) I18n.s.grades.exam else raw
 }
+
+private val LongDash = Regex("[−–—]")
+private val GradeLike = Regex("""^(?:\d{1,2}(?:\.\d{1,2})?[+\-]?|\d{1,2}/\d{1,2})$""")

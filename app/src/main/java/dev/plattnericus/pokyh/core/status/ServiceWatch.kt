@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.status
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -7,7 +8,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -55,7 +55,7 @@ class ServiceWatch @Inject constructor(
     }
 
     private suspend fun ask(address: HttpUrl) {
-        withContext(Dispatchers.IO) { runCatching { http.newCall(Request.Builder().url(address).head().build()).execute().close() } }
+        withContext(Work.waiting) { runCatching { http.newCall(Request.Builder().url(address).head().build()).execute().close() } }
     }
 
     private companion object {

@@ -33,6 +33,9 @@ fun SwipeToDeleteBackground(
     direction: SwipeToDismissBoxValue,
     modifier: Modifier = Modifier,
 ) {
+    // Nothing is there until the row is pulled aside: behind one that only fades in, or at its rounded
+    // corners, the red would shine through.
+    if (direction == SwipeToDismissBoxValue.Settled) return
     val fromEnd = direction == SwipeToDismissBoxValue.EndToStart
     Row(
         modifier = modifier

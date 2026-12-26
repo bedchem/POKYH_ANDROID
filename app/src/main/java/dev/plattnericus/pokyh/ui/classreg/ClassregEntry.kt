@@ -37,11 +37,13 @@ internal fun classregTone(category: String, reason: String = ""): DecorativeTone
     val l = "$category $reason".lowercase()
     val dark = PokyhTheme.colors.isDark
     return when {
-        Regex("täuschung|betrug|disziplin|discipl|verweis|richiamo|cheat").containsMatchIn(l) -> PokyhDecorative.blush(dark)
+        Misconduct.containsMatchIn(l) -> PokyhDecorative.blush(dark)
         "vermerk" in l || "nota" in l || "note" in l -> PokyhDecorative.butter(dark)
         else -> PokyhDecorative.periwinkle(dark)
     }
 }
+
+private val Misconduct = Regex("täuschung|betrug|disziplin|discipl|verweis|richiamo|cheat")
 
 /** WebUntis gives the time as HHMM, sometimes as minutes since midnight (the web's `entryTime`). */
 internal fun entryTime(createTime: Int): String {

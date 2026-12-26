@@ -83,11 +83,18 @@ class ClassregViewModel @Inject constructor(
             val y = _year.value
             if (!_refreshing.value) _loading.value = _events.value.isEmpty()
             _error.value = null
+            val key = "classreg-${session.studentId}-$y"
+            val serializer = ListSerializer(ClassregEvent.serializer())
+            // The stored entries at once; the fresh ones replace them.
+            if (_events.value.isEmpty()) {
+                val stored = offlineStore.peek(key, serializer)?.value
+                if (y == _year.value && !stored.isNullOrEmpty()) {
+                    _events.value = stored
+                    _loading.value = false
+                }
+            }
             try {
-                val list = offlineStore.load(
-                    key = "classreg-${session.studentId}-$y",
-                    serializer = ListSerializer(ClassregEvent.serializer()),
-                ) { untisClient.classregEvents(session, session.studentId, y) }.value
+                val list = offlineStore.load(key, serializer) { untisClient.classregEvents(session, session.studentId, y) }.value
                 if (y == _year.value) _events.value = list
             } catch (e: AppError) {
                 if (e.isSessionExpired) {

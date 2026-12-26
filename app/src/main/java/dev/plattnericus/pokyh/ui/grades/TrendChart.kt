@@ -3,6 +3,7 @@ package dev.plattnericus.pokyh.ui.grades
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import dev.plattnericus.pokyh.ui.components.onTapElsewhere
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,7 +51,8 @@ data class TrendPoint(val value: Double, val date: Int?, val label: String, val 
  * The grades over the school year, as the web's TrendChart: each grade a dot (below 6 red, the
  * student's own hollow on a dashed line), the running average as a line, the band under 6
  * tinted, dates along the bottom. The axis runs from min(4, the lowest grade) to 10 with a line
- * at every grade. Tapping a dot shows its card: date · what it was · grade · average so far.
+ * at every grade. Tapping a dot shows its card: date · what it was · grade · average so far;
+ * tapping it again, or anywhere else, closes it.
  */
 @Composable
 fun TrendChart(points: List<TrendPoint>, modifier: Modifier = Modifier) {
@@ -73,7 +75,7 @@ fun TrendChart(points: List<TrendPoint>, modifier: Modifier = Modifier) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(chartH)) {
             val plotW = constraints.maxWidth.toFloat()
             Canvas(
-                Modifier.fillMaxWidth().height(chartH).pointerInput(points) {
+                Modifier.fillMaxWidth().height(chartH).onTapElsewhere(selected != null) { selected = null }.pointerInput(points) {
                     detectTapGestures { tap ->
                         val w = size.width - axisW.toPx()
                         val hit = points.indices.minByOrNull { i -> kotlin.math.abs(xOf(i, points.size, w, axisW.toPx()) - tap.x) }

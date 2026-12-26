@@ -64,7 +64,7 @@ data class School(
 
     /** The schoolname cookie: "_" + base64(loginName). */
     val cookie: String
-        get() = "_" + android.util.Base64.encodeToString(loginName.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+        get() = "_" + java.util.Base64.getEncoder().encodeToString(loginName.toByteArray(Charsets.UTF_8))
 }
 
 @Serializable
@@ -216,6 +216,7 @@ data class PeriodText(val type: String, val text: String)
 data class TimetableSource(val type: String, val id: Int, val name: String)
 
 /** A class (teacher, room) whose timetable the school shows this account. */
+@Serializable
 data class TimetableResource(val id: Int, val name: String, val longName: String)
 
 // ── Grades ───────────────────────────────────────────────────────────────

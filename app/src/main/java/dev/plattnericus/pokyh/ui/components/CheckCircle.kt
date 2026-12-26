@@ -71,7 +71,7 @@ fun CheckCircle(checked: Boolean, label: String, onClick: () -> Unit, modifier: 
 }
 
 /** Strikes a text through from its first word to its last, line by line, as far as [progress]. */
-fun Modifier.strikeThrough(layout: () -> TextLayoutResult?, color: Color, progress: () -> Float): Modifier = drawWithContent {
+fun Modifier.strikeThrough(layout: () -> TextLayoutResult?, color: () -> Color, progress: () -> Float): Modifier = drawWithContent {
     drawContent()
     val text = layout() ?: return@drawWithContent
     val share = progress()
@@ -83,7 +83,7 @@ fun Modifier.strikeThrough(layout: () -> TextLayoutResult?, color: Color, progre
         if (left <= 0f) return@forEachIndexed
         val y = text.getLineBaseline(line) - rise
         val x = text.getLineLeft(line)
-        drawLine(color, Offset(x, y), Offset(x + minOf(width, left), y), strokeWidth = 1.2.dp.toPx())
+        drawLine(color(), Offset(x, y), Offset(x + minOf(width, left), y), strokeWidth = 1.2.dp.toPx())
         left -= width
     }
 }

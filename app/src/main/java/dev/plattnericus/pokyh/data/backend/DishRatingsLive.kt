@@ -1,12 +1,13 @@
 package dev.plattnericus.pokyh.data.backend
 
+import kotlinx.coroutines.flow.combine
+import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.data.model.DishCommentCounts
 import dev.plattnericus.pokyh.data.model.DishRatingsData
 import dev.plattnericus.pokyh.state.AppState
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharedFlow
@@ -38,20 +39,19 @@ class DishRatingsLive @Inject constructor(
     sseClient: SseClient,
 ) {
     // A failure in work started here is logged, never the end of the app.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
+    private val scope = CoroutineScope(SupervisorJob() + Work.waiting + dev.plattnericus.pokyh.core.diagnostics.CrashLog.background)
 
-    val updates: SharedFlow<Pair<String, DishRatingsData>> = appState.session
-        .map { it?.apiToken }
-        .distinctUntilChanged()
+    /** Only while someone looks: in the background a connection kept open keeps the phone awake. What was missed meanwhile comes with the pages' own reading again. */
+    private val token = combine(appState.session, appState.shown) { s, shown -> s?.apiToken?.takeIf { shown } }.distinctUntilChanged()
+
+    val updates: SharedFlow<Pair<String, DishRatingsData>> = token
         .flatMapLatest { token -> if (token == null) emptyFlow() else sseClient.sseAllDishRatings(token) }
         .map { event -> event.dishId to DishRatingsData(event.ratings, event.myRating) }
         .onEach { (dishId, data) -> backendClient.publishRating(dishId, data) }
         .shareIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L))
 
     /** How many comments each dish has, live, for the Mensa list and the Home menu. */
-    val commentCounts: StateFlow<DishCommentCounts> = appState.session
-        .map { it?.apiToken }
-        .distinctUntilChanged()
+    val commentCounts: StateFlow<DishCommentCounts> = token
         .flatMapLatest { token -> if (token == null) emptyFlow() else sseClient.sseDishCommentCounts(token) }
         .scan(DishCommentCounts()) { known, event -> known.plus(event) }
         .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L), DishCommentCounts())

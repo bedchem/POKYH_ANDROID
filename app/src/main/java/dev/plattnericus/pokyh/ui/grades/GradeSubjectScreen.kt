@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.grades
 
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +108,7 @@ fun GradeSubjectScreen(
         PokyhPullRefresh(refreshing, viewModel.pull::down, Modifier.padding(innerPadding)) {
             when {
                 loading -> ListSkeleton()
-                error != null -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
+                error != null && subject == null -> ErrorStateView(message = error!!, onRetry = viewModel::retry)
                 subject == null -> EmptyStateView(
                     sprite = PixelSprite.Search,
                     title = strings().grades.subjectNotFound,
@@ -224,7 +225,8 @@ private fun GradeSubjectContent(
         if (chronological.size < 2) 0 else ((chronological.last().value - chronological.first().value) * sign).let { if (kotlin.math.abs(it) < 0.3) 0 else if (it > 0) 1 else -1 }
     }
     val targetResult = remember(targetInput, liveGrades) { GradeMath.target(targetInput, liveGrades) }
-    val wide = dev.plattnericus.pokyh.ui.theme.widthClass() != dev.plattnericus.pokyh.ui.theme.WidthClass.Compact
+    // Three beside each other need more than an unfolded phone leaves next to the side bar.
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
 
     Column(
         modifier = Modifier
@@ -240,8 +242,8 @@ private fun GradeSubjectContent(
             { m -> TargetCard(targetInput, onTargetInputChange, targetResult, m) },
         )
         if (wide) {
-            Row(Modifier.fillMaxWidth().fadeIn(), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
-                cards.forEach { it(Modifier.weight(1f)) }
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).fadeIn(), horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
+                cards.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
             }
         } else {
             Column(Modifier.fadeIn(), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) { cards.forEach { it(Modifier.fillMaxWidth()) } }
@@ -273,7 +275,7 @@ private fun GradeSubjectContent(
                     observations.forEachIndexed { i, o ->
                         if (i > 0) androidx.compose.foundation.layout.Spacer(Modifier.padding(vertical = PokyhSpacing.xs))
                         Text(
-                            listOf(o.kind, o.date.takeIf { it.isNotBlank() }?.let { runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")) }.getOrDefault(it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
+                            listOf(o.kind, o.date.takeIf { it.isNotBlank() }?.let { runCatching { java.time.LocalDate.parse(it).format(dateFormat("d.M.yyyy")) }.getOrDefault(it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
                             style = PokyhType.caption,
                             color = PokyhTheme.colors.textSecondary,
                         )

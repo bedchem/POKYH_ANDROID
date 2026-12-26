@@ -2,11 +2,11 @@
 
 package dev.plattnericus.pokyh.ui.privacy
 
+import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.ui.components.SheetHandle
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -179,14 +178,12 @@ private fun QuestionSheet(
     val colors = PokyhTheme.colors
     val links = LocalUriHandler.current
     val held by rememberUpdatedState(mustAnswer)
-    ModalBottomSheet(
+    PokyhSheet(
         onDismissRequest = { if (!mustAnswer) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !held || it != SheetValue.Hidden }),
-        sheetGesturesEnabled = !mustAnswer,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !mustAnswer),
+        leaves = !mustAnswer,
         dragHandle = if (mustAnswer) ({ Spacer(Modifier.height(PokyhSpacing.xxl)) }) else ({ SheetHandle() }),
         containerColor = colors.bg,
-        shape = PokyhShapes.sheet,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = PokyhSpacing.screenH).padding(bottom = 16.dp)) {
             // The answers stay in view however long the text is.

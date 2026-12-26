@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import dev.plattnericus.pokyh.ui.components.onTapElsewhere
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -169,6 +170,8 @@ internal fun AverageCard(dashboard: GradesDashboard, onMarks: (List<RecentGradeI
         Spacer(Modifier.size(PokyhSpacing.md))
         TrendLine(dashboard, read, onRead = { read = it }, Modifier.fillMaxWidth().height(72.dp))
         Spacer(Modifier.size(PokyhSpacing.lg))
+        // Beside a taller card the facts stand at the bottom; alone this takes no room.
+        Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
             Fact(if (dashboard.hasGrades) Fmt.num(dashboard.previousMonthAvg) else "–", g.prevMonth)
             Fact(
@@ -267,6 +270,8 @@ internal fun DistributionCard(dashboard: GradesDashboard, modifier: Modifier = M
             if (dashboard.hasGrades) StatPill("${dashboard.passRate.roundToInt()} %")
         }
         Spacer(Modifier.size(PokyhSpacing.sm))
+        // Beside a taller card the ring stands in the middle of the room; alone these take none.
+        Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xl)) {
             DistributionDonut(dashboard = dashboard, modifier = Modifier.size(148.dp))
             Column(Modifier.weight(1f)) {
@@ -282,6 +287,7 @@ internal fun DistributionCard(dashboard: GradesDashboard, modifier: Modifier = M
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -317,7 +323,7 @@ private fun RatioBar(passRate: Double, hasGrades: Boolean, modifier: Modifier = 
 /**
  * The web's donut, drawn from the same numbers ([DonutLayout]). What hovering an arc does there, a
  * tap does here: the others fade and the hole says how often the mark was given ("5×"). Tapping it
- * again, or beside the ring, lets go.
+ * again, or anywhere else, lets go.
  */
 @Composable
 private fun DistributionDonut(dashboard: GradesDashboard, modifier: Modifier = Modifier) {
@@ -342,6 +348,7 @@ private fun DistributionDonut(dashboard: GradesDashboard, modifier: Modifier = M
 
     Canvas(
         modifier = modifier
+            .onTapElsewhere(selected != null) { selected = null }
             .semantics {
                 contentDescription = if (segments.isEmpty()) g.distTitle else "${g.distTitle}: $description"
             }

@@ -1,5 +1,19 @@
 package dev.plattnericus.pokyh.ui.theme
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.animation.core.animateFloatAsState
@@ -114,6 +128,68 @@ internal fun DrawScope.aroundCircle(brush: Brush, center: Offset, radius: Float)
     drawCircle(brush, radius = radius + wide / 2, center = center, style = Stroke(wide))
 }
 
+/**
+ * Until the screen keeps up again after something large was built or painted: [count] frames in a row
+ * that came on time, or as quickly as this phone ever manages. [atMost] milliseconds at most.
+ */
+internal suspend fun untilSmooth(atMost: Long = 1_000, count: Int = 4) {
+    val began = withFrameNanos { it }
+    var last = began
+    var best = Long.MAX_VALUE
+    var quick = 0
+    while (quick < count && last - began < atMost * 1_000_000) {
+        val now = withFrameNanos { it }
+        val took = now - last
+        best = minOf(best, took)
+        quick = if (took < maxOf(25_000_000L, best * 3 / 2)) quick + 1 else 0
+        last = now
+    }
+}
+
+/**
+ * For what only moves slowly, before it waits for its next frame: thirty a second are enough for it.
+ * [at] is the frame it just had. All of it moves in the same ones: whoever joins in between waits for the
+ * others' next frame, or two that take turns would keep the screen as busy as one at full pace.
+ */
+internal suspend fun untilSlowFrame(at: Long) {
+    if (at - slowBeat !in 0 until SLOW_FRAME) slowBeat = at
+    val wait = slowBeat + SLOW_FRAME - System.nanoTime()
+    if (wait > 0) delay(wait / 1_000_000 + 1)
+}
+
+/** The last frame everything slow moved in. Only the main thread moves things. */
+private var slowBeat = 0L
+
+/** A little less than two frames of a 60 Hz screen, three of 90 Hz and four of 120 Hz. */
+private const val SLOW_FRAME = 28_000_000L
+
+/**
+ * While [moving], all of this is one picture that is only laid somewhere else in every frame. Its
+ * parts are painted anew only when they change: however full a page is, it slides, fades and opens
+ * for the same little work.
+ */
+fun Modifier.onePicture(moving: () -> Boolean): Modifier = graphicsLayer {
+    compositingStrategy = if (moving()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}
+
+/** An icon whose colour changes from frame to frame: [ink] is asked while drawing, so nothing is composed anew. */
+@Composable
+fun InkIcon(icon: ImageVector, contentDescription: String?, size: Dp, ink: () -> Color) {
+    val painter = rememberVectorPainter(icon)
+    Spacer(
+        Modifier.size(size)
+            .semantics { if (contentDescription != null) { this.contentDescription = contentDescription; role = Role.Image } }
+            .drawBehind { with(painter) { draw(this@drawBehind.size, colorFilter = ColorFilter.tint(ink())) } },
+    )
+}
+
+/**
+ * Whether the page around was opened by a page change: it then fades in as a whole, and a block that is
+ * there from the start does not fade a second time in it ([fadeIn]). Both together left the page dark
+ * for longer than the change takes.
+ */
+val LocalPageArrives = staticCompositionLocalOf { false }
+
 /** The longest a block waits its turn: deep in a long list the stagger would leave a hole. */
 private const val MAX_STAGGER = 120
 
@@ -136,14 +212,21 @@ private object PageOpenings {
  * on. Remembered as saved state, so scrolling back up or returning to the page doesn't replay it.
  */
 @Composable
-fun rememberEntrance(durationMillis: Int = PokyhMotion.durationSlow, delayMillis: Int = 0): androidx.compose.runtime.State<Float> {
+fun rememberEntrance(
+    durationMillis: Int = PokyhMotion.durationSlow,
+    delayMillis: Int = 0,
+    /** There at once in a page that fades in itself ([LocalPageArrives]). */
+    withPage: Boolean = false,
+): androidx.compose.runtime.State<Float> {
     var shown by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val page = androidx.lifecycle.compose.LocalLifecycleOwner.current
     // Scrolled to or loaded after the page opened: there at once, with a breath of a fade. Waiting
     // for its turn then left holes in the list under the finger.
     val late = remember { !shown && PageOpenings.isLate(page) }
+    val arrives = LocalPageArrives.current
+    val there = remember { withPage && arrives && !late }
     val progress = animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
+        targetValue = if (shown || there) 1f else 0f,
         animationSpec = tween(
             durationMillis = if (late) minOf(durationMillis, LATE_FADE) else durationMillis,
             delayMillis = if (late) 0 else delayMillis.coerceAtMost(MAX_STAGGER),
@@ -174,7 +257,7 @@ fun Modifier.revealFromStart(): Modifier {
  */
 @Composable
 fun Modifier.fadeIn(delayMillis: Int = 0): Modifier {
-    val progress = rememberEntrance(durationMillis = 280, delayMillis = delayMillis)
+    val progress = rememberEntrance(durationMillis = 280, delayMillis = delayMillis, withPage = true)
     return this
         .graphicsLayer {
             // Each part by itself, not all into a picture first: a page is full of these.

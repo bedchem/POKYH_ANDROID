@@ -56,10 +56,12 @@ import dev.plattnericus.pokyh.data.untis.DayKind
  * `adb shell am start -n dev.plattnericus.project.debug/dev.plattnericus.pokyh.debug.DebugGalleryActivity`
  * (`--ez dark true` for the dark theme; `--es recap summary` shows only the recap's last page,
  * full screen, as the story has it; `--es art scenes` every drawing, see [ArtGallery], in the art style
- * `--es style pixel|clean`; `--es form report|reminder|rows|delete|licenses|comments|blocked` a form or dialog; `--es motion opening|page`, see [MotionGallery]).
+ * `--es style pixel|clean`; `--es form report|reminder|rows|delete|licenses|comments|blocked|parentdays` a form or dialog; `--es motion opening|page`, see [MotionGallery]).
  */
 @AndroidEntryPoint
 class DebugGalleryActivity : FragmentActivity() {
+    @javax.inject.Inject lateinit var parentDays: dev.plattnericus.pokyh.core.parentdays.ParentDaysStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -68,6 +70,7 @@ class DebugGalleryActivity : FragmentActivity() {
         val art = intent.getStringExtra("art")
         val motion = intent.getStringExtra("motion")
         val form = intent.getStringExtra("form")
+        intent.getStringExtra("store")?.let { which -> parentDays.show(sampleDays(which)) }
         val asked = ArtStyle.of(intent.getStringExtra("style")) ?: ArtStyle.Clean
         setContent {
             val lang by I18n.lang.collectAsStateWithLifecycle()
@@ -76,6 +79,7 @@ class DebugGalleryActivity : FragmentActivity() {
                 PokyhAppTheme(if (dark) PokyhThemeMode.Dark else PokyhThemeMode.Light) {
                     when {
                         motion != null -> MotionGallery(motion)
+                        form == "parentdays" -> ParentDaysSamples(intent.getStringExtra("part") ?: "home")
                         form != null -> FormGallery(form)
                         art != null -> ArtGallery(art, style, onStyle = { style = it })
                         recap == "summary" -> RecapLastPage()

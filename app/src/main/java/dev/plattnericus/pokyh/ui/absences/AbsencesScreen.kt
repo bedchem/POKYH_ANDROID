@@ -2,6 +2,13 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.theme.WidthClass
+import dev.plattnericus.pokyh.ui.theme.widthClass
+import dev.plattnericus.pokyh.ui.components.pokyhListCard
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import dev.plattnericus.pokyh.ui.theme.tallAs
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import dev.plattnericus.pokyh.ui.components.PokyhToggleChip
@@ -171,10 +178,11 @@ fun AbsencesScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = PokyhSpacing.screenH, end = PokyhSpacing.screenH, bottom = PokyhSpacing.xxxl),
-                        verticalArrangement = Arrangement.spacedBy(PokyhSpacing.lg),
                     ) {
+                        // Between the blocks; the rows of a month have none between them.
+                        val gap = Modifier.padding(bottom = PokyhSpacing.lg)
                         item(key = "controls") {
-                            PageControls(Modifier.fadeIn()) {
+                            PageControls(gap.fadeIn()) {
                                 // Two ways to read the same numbers, so a switch rather than a menu.
                                 PokyhToggleChip(
                                     label = if (exact) t.exact else t.rounded,
@@ -205,7 +213,7 @@ fun AbsencesScreen(
                                 unexcusedLabel = fmt(unexcusedMinutes),
                                 excusedShare = if (totalMinutes > 0) excusedMinutes.toFloat() / totalMinutes else 0f,
                                 hasUnexcused = unexcusedMinutes > 0,
-                                modifier = Modifier.fadeIn(),
+                                modifier = gap.fadeIn(),
                             )
                         }
                         item(key = "months") {
@@ -215,9 +223,10 @@ fun AbsencesScreen(
                                 fmt = ::fmt,
                                 onPick = { key ->
                                     val index = groups.indexOfFirst { it.id == key }
-                                    if (index >= 0) scope.launch { listState.animateScrollToItem(headItems + index) }
+                                    // Before it: every month's title and rows.
+                                    if (index >= 0) scope.launch { listState.animateScrollToItem(headItems + groups.take(index).sumOf { 1 + it.entries.size }) }
                                 },
-                                modifier = Modifier.fadeIn(30),
+                                modifier = gap.fadeIn(30),
                             )
                         }
                         item(key = "actions") {
@@ -233,7 +242,7 @@ fun AbsencesScreen(
                                     noViewer = false
                                     viewModel.excuseLetter { file -> noViewer = !openOrShareFile(context, file.name, file.mimeType, file.bytes) }
                                 },
-                                modifier = Modifier.fadeIn(50),
+                                modifier = gap.fadeIn(50),
                             )
                         }
                         if (absences.isEmpty()) {
@@ -245,36 +254,32 @@ fun AbsencesScreen(
                         }
                         groups.forEachIndexed { idx, group ->
                             item(key = group.id) {
-                                Column(modifier = Modifier.fadeIn(70 + idx * 30)) {
-                                    PokyhSectionHeader(
-                                        title = group.label,
-                                        trailing = { PokyhLabel(fmt(group.totalMinutes)) },
-                                    )
-                                    Spacer(Modifier.size(PokyhSpacing.headerContent))
-                                    PokyhCard(padding = 0.dp) {
-                                        Spacer(Modifier.size(PokyhSpacing.sm))
-                                        group.entries.sortedByDescending { it.startDate }.forEach { a ->
-                                            val sent = if (a.isExcused) null else sentExcuseFor(a, excuses)
-                                            val title = titleText(a)
-                                            AbsenceRow(
-                                                absence = a,
-                                                label = fmt(getMin(a)),
-                                                sent = sent,
-                                                // An absence announced ahead in the register is taken back, not justified.
-                                                canExcuse = canReport && !a.isExcused && sent == null && !a.isAnnounced,
-                                                onExcuse = { excusing = a to listOf(title, subText(a)).filter { it.isNotEmpty() }.joinToString(" · ") },
-                                                canDelete = canReport && viewModel.canDelete(a),
-                                                deleteState = deleting?.takeIf { it.id == a.id },
-                                                onAskDelete = { viewModel.askDelete(a) },
-                                                onConfirmDelete = { viewModel.confirmDelete(a) },
-                                                onCancelDelete = viewModel::cancelDelete,
-                                                onOpenMessage = { id -> onNavigate(PokyhDestinations.messageDetail(id, reply = false)) },
-                                                onOpenInTimetable = { viewModel.openInTimetable(a.startDate) },
-                                            )
-                                        }
-                                        Spacer(Modifier.size(PokyhSpacing.sm))
-                                    }
-                                }
+                                PokyhSectionHeader(
+                                    title = group.label,
+                                    modifier = Modifier
+                                        .padding(top = if (idx == 0) 0.dp else PokyhSpacing.lg, bottom = PokyhSpacing.headerContent)
+                                        .fadeIn(70 + idx * 30),
+                                    trailing = { PokyhLabel(fmt(group.totalMinutes)) },
+                                )
+                            }
+                            pokyhListCard(group.entries.sortedByDescending { it.startDate }, key = { "${group.id} ${it.id}" }) { a ->
+                                val sent = if (a.isExcused) null else sentExcuseFor(a, excuses)
+                                val title = titleText(a)
+                                AbsenceRow(
+                                    absence = a,
+                                    label = fmt(getMin(a)),
+                                    sent = sent,
+                                    // An absence announced ahead in the register is taken back, not justified.
+                                    canExcuse = canReport && !a.isExcused && sent == null && !a.isAnnounced,
+                                    onExcuse = { excusing = a to listOf(title, subText(a)).filter { it.isNotEmpty() }.joinToString(" · ") },
+                                    canDelete = canReport && viewModel.canDelete(a),
+                                    deleteState = deleting?.takeIf { it.id == a.id },
+                                    onAskDelete = { viewModel.askDelete(a) },
+                                    onConfirmDelete = { viewModel.confirmDelete(a) },
+                                    onCancelDelete = viewModel::cancelDelete,
+                                    onOpenMessage = { id -> onNavigate(PokyhDestinations.messageDetail(id, reply = false)) },
+                                    onOpenInTimetable = { viewModel.openInTimetable(a.startDate) },
+                                )
                             }
                         }
                     }
@@ -370,17 +375,22 @@ private fun RateCard(
     }
 }
 
-/** By itself: while it grows only this is composed anew, not the card around it. */
+/** Drawn, not laid out: while it grows only this is painted anew. */
 @Composable
 private fun ExcusedBar(excusedShare: Float, hasUnexcused: Boolean) {
-    val share by animateFloatAsState(targetValue = excusedShare, animationSpec = tween(700), label = "excusedShare")
-    Row(
-        modifier = Modifier.fillMaxWidth().height(10.dp).clip(PokyhShapes.pill).background(PokyhTheme.colors.cardAlt),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        if (share > 0f) Box(Modifier.fillMaxHeight().weight(share.coerceAtLeast(0.001f)).clip(PokyhShapes.pill).background(Brand.success))
-        if (hasUnexcused) Box(Modifier.fillMaxHeight().weight((1f - share).coerceAtLeast(0.001f)).clip(PokyhShapes.pill).background(Brand.danger))
-    }
+    val share = animateFloatAsState(targetValue = excusedShare, animationSpec = tween(700), label = "excusedShare")
+    val track = PokyhTheme.colors.cardAlt
+    Spacer(
+        Modifier.fillMaxWidth().height(10.dp).clip(PokyhShapes.pill).drawBehind {
+            drawRect(track)
+            val round = CornerRadius(size.height / 2)
+            val excused = share.value > 0f
+            val room = size.width - if (excused && hasUnexcused) 3.dp.toPx() else 0f
+            val part = if (!hasUnexcused) room else room * share.value.coerceIn(0f, 1f)
+            if (excused) drawRoundRect(Brand.success, size = Size(part, size.height), cornerRadius = round)
+            if (hasUnexcused) drawRoundRect(Brand.danger, Offset(size.width - (room - part), 0f), Size(room - part, size.height), round)
+        },
+    )
 }
 
 @Composable
@@ -494,9 +504,18 @@ private fun AbsenceActions(
 ) {
     val t = strings().absences
     val colors = PokyhTheme.colors
+    val report: @Composable (Modifier) -> Unit = { m -> PokyhPrimaryButton(text = reportLabel ?: t.report, icon = PokyhIcons.add, onClick = onReport, modifier = m) }
+    val calculate: @Composable (Modifier) -> Unit = { m -> PokyhSecondaryButton(text = t.calc, icon = PokyhIcons.absenceCalculator, onClick = onCalculator, modifier = m) }
+    // The two buttons share a row where there is room.
+    val beside = canReport && widthClass() != WidthClass.Compact
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-        if (canReport) {
-            PokyhPrimaryButton(text = reportLabel ?: t.report, icon = PokyhIcons.add, onClick = onReport, modifier = Modifier.fillMaxWidth())
+        if (beside) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
+                report(Modifier.weight(1f))
+                calculate(Modifier.weight(1f))
+            }
+        } else if (canReport) {
+            report(Modifier.fillMaxWidth())
         }
         if (hasOpen) {
             // A butter banner, as on the web: the open absences' letter, opened in a PDF viewer.
@@ -523,7 +542,7 @@ private fun AbsenceActions(
             }
         }
         letterError?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
-        PokyhSecondaryButton(text = t.calc, icon = PokyhIcons.absenceCalculator, onClick = onCalculator, modifier = Modifier.fillMaxWidth())
+        if (!beside) calculate(Modifier.fillMaxWidth())
     }
 }
 

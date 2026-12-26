@@ -19,6 +19,7 @@ import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.core.notifications.DAY_BEFORE
 import dev.plattnericus.pokyh.core.notifications.NotificationKind
 import dev.plattnericus.pokyh.core.notifications.PokyhNotifications
+import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.data.backend.BackendClient
 import dev.plattnericus.pokyh.data.storage.PreferencesStore
@@ -234,7 +235,7 @@ private fun lastLook(account: NotificationSettingsViewModel.AccountRow, s: Strin
 /** "heute, 08:12": today and yesterday by name, older by date. */
 private fun moment(at: Long, s: Strings): String {
     val local = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
-    val time = local.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val time = local.format(dateFormat("HH:mm"))
     return when (local.toLocalDate()) {
         LocalDate.now() -> s.system.todayAt(time)
         LocalDate.now().minusDays(1) -> s.system.yesterdayAt(time)

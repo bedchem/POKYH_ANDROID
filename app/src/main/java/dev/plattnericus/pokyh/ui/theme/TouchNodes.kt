@@ -39,8 +39,8 @@ import kotlinx.coroutines.launch
 // nearly every row and card, and a frame of theirs must cost a redraw, not a new layout.
 
 /** Down is quick, back up takes its time: that is what makes a press feel like one. */
-private val PressDown = tween<Float>(90, easing = PokyhMotion.easeOut)
-private val PressUp = springOf(response = 0.34f, dampingFraction = 1f)
+internal val PressDown = tween<Float>(90, easing = PokyhMotion.easeOut)
+internal val PressUp = springOf(response = 0.34f, dampingFraction = 1f)
 
 /** How far a pressed thing gives way, the same for a glyph and for a card. */
 private const val GIVE_DP = 8f
@@ -110,10 +110,9 @@ internal abstract class PressNode(private var source: InteractionSource) : Modif
 }
 
 /** What a finger looks like on a surface. */
-private fun CompositionLocalConsumerModifierNode.pressScrim(down: Float): Color {
-    val colors = currentValueOf(LocalPokyhColors)
-    return colors.textPrimary.copy(alpha = (if (colors.isDark) 0.08f else 0.055f) * down)
-}
+private fun CompositionLocalConsumerModifierNode.pressScrim(down: Float): Color = currentValueOf(LocalPokyhColors).pressScrim(down)
+
+internal fun PokyhColors.pressScrim(down: Float): Color = textPrimary.copy(alpha = (if (isDark) 0.08f else 0.055f) * down)
 
 /**
  * What everything tappable does that says nothing else about it: it gives way under the finger and

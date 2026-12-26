@@ -56,6 +56,14 @@ internal fun RecapGallery(part: String) = when (part) {
 @Composable
 private fun Buddies() {
     val colors = RecapStoryModel.Theme.Night.colors
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val width = (screen.screenHeightDp * 0.17f).coerceIn(92f, 200f).dp
+    // The guess's answer at its real size: the bubble stays inside the screen.
+    listOf(Mood.Party to "Volltreffer! Du kennst dich.", Mood.Party to "Spot on! You know yourself.", Mood.Peek to "Knapp daneben!", Mood.Peek to "Quasi!").forEach { (mood, words) ->
+        Box(Modifier.fillMaxWidth().background(colors.bg).padding(top = 60.dp), contentAlignment = Alignment.BottomCenter) {
+            StoryBuddy(mood, "say$words", colors, width, screen.screenWidthDp.dp, screen.screenHeightDp.dp, run = true, say = words)
+        }
+    }
     FlowRow(Modifier.fillMaxWidth().background(colors.bg).padding(vertical = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(34.dp)) {
         Mood.entries.forEach { mood ->
             var n by remember { mutableIntStateOf(0) }

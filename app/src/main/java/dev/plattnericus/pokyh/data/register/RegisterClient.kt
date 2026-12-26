@@ -10,7 +10,7 @@ import dev.plattnericus.pokyh.data.network.Config
 import dev.plattnericus.pokyh.data.storage.SecureCredentialStore
 import dev.plattnericus.pokyh.data.untis.TwoFactorRequiredException
 import dev.plattnericus.pokyh.data.untis.UntisClient
-import kotlinx.coroutines.Dispatchers
+import dev.plattnericus.pokyh.core.calm.Work
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -275,7 +275,7 @@ class RegisterClient internal constructor(
         }
     }
 
-    private suspend fun execute(request: Request): Answer = withContext(Dispatchers.IO) {
+    private suspend fun execute(request: Request): Answer = withContext(Work.waiting) {
         try {
             client.newCall(request).execute().use { r ->
                 Answer(r.code, r.header("Content-Type").orEmpty(), r.body?.bytes() ?: ByteArray(0))

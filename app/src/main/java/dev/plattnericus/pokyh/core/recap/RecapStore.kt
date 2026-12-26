@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.core.recap
 
+import dev.plattnericus.pokyh.core.calm.Work
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.plattnericus.pokyh.core.util.SchoolDates
@@ -73,11 +74,20 @@ class RecapStore @Inject constructor(
 
     private val zone = ZoneId.of("Europe/Rome")
 
-    private companion object {
+    companion object {
         /** The parts the school type rests on. */
-        val TYPE_SECTIONS = setOf("school", "absences", "grades")
+        private val TYPE_SECTIONS = setOf("school", "absences", "grades")
         /** How often the school type is worked out at most. */
-        const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+        private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+        private const val WEEKS = "pokyh_recapweeks"
+
+        /** Per school and student: two accounts at different schools can share a student id. */
+        private fun weeksKey(session: UserSession) = "${session.schoolRef.server}/${session.schoolRef.loginName}:${session.studentId}"
+
+        /** Removes the weeks kept for an account that leaves this phone. */
+        fun forget(context: Context, session: UserSession) {
+            context.getSharedPreferences(WEEKS, Context.MODE_PRIVATE).edit().remove(weeksKey(session)).apply()
+        }
     }
 
     /** Follows the signed-in account: its recaps, every 15 minutes again. */
@@ -236,10 +246,7 @@ class RecapStore @Inject constructor(
     fun progressKey(recap: BackendClient.Recap, session: UserSession) =
         "${session.studentId}:${recap.periodFrom}:${recap.periodTo}:${recap.sections.joinToString(",")}"
 
-    private val prefs get() = context.getSharedPreferences("pokyh_recapweeks", Context.MODE_PRIVATE)
-
-    /** Per school and student: two accounts at different schools can share a student id. */
-    private fun weeksKey(session: UserSession) = "${session.schoolRef.server}/${session.schoolRef.loginName}:${session.studentId}"
+    private val prefs get() = context.getSharedPreferences(WEEKS, Context.MODE_PRIVATE)
 
     private fun readWeeks(key: String): MutableMap<String, RecapFigures.Week> = runCatching {
         val o = JSONObject(prefs.getString(key, null) ?: return@runCatching LinkedHashMap())
@@ -316,7 +323,7 @@ class RecapStore @Inject constructor(
         val session = appState.session.value ?: throw AppError.sessionExpired
         val key = progressKey(recap, session)
         running[key]?.let { if (!it.isCancelled) return it }
-        val job = scope.async(Dispatchers.IO) { run(session, recap, key) }
+        val job = scope.async(Work.waiting) { run(session, recap, key) }
         running[key] = job
         job.invokeOnCompletion { e -> if (e != null) running.remove(key) }
         return job
@@ -330,7 +337,7 @@ class RecapStore @Inject constructor(
         val until = minOf(to, RecapFigures.numOf(now.toLocalDate()))
         fun wants(s: String) = s in recap.sections
         val weeksKey = weeksKey(session)
-        val stored = withContext(Dispatchers.IO) { readWeeks(weeksKey) }
+        val stored = withContext(Work.waiting) { readWeeks(weeksKey) }
         val mondays = if (wants("school") || wants("absences")) RecapFigures.periodWeeks(from, to, now) else emptyList()
         val due = mondays.filter { isDue(stored[it], it, System.currentTimeMillis()) }
         val others = listOf(wants("absences"), wants("absences"), wants("grades"), wants("exams"), wants("classreg")).count { it }
@@ -389,7 +396,7 @@ class RecapStore @Inject constructor(
             if (expired != null) break
             loadWeek(monday, retry = true)
         }
-        if (due.isNotEmpty()) withContext(Dispatchers.IO) { writeWeeks(weeksKey, stored) }
+        if (due.isNotEmpty()) withContext(Work.waiting) { writeWeeks(weeksKey, stored) }
         val absencesList = absences.await()
         val timesList = times.await()
         val gradesList = grades.await()

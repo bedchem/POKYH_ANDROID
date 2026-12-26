@@ -1,4 +1,7 @@
 package dev.plattnericus.pokyh
+import android.content.Context
+import dev.plattnericus.pokyh.ui.components.AboveHost
+import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
 import dev.plattnericus.pokyh.core.art.LocalSeason
 import dev.plattnericus.pokyh.ui.theme.PokyhThemeMode
 import android.app.UiModeManager
@@ -16,6 +19,7 @@ import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import dev.plattnericus.pokyh.ui.components.TapHost
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -53,6 +57,7 @@ class MainActivity : FragmentActivity() {
 
     @Inject lateinit var appState: AppState
     @Inject lateinit var usageReporter: UsageReporter
+    @Inject lateinit var widgets: WidgetDataBridge
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -65,7 +70,19 @@ class MainActivity : FragmentActivity() {
         dev.plattnericus.pokyh.core.notifications.SharedLink.offer(intent)
     }
 
+    override fun onStart() {
+        WidgetDataBridge.appShown()
+        super.onStart()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) widgets.appHidden()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before Hilt builds the app's state, which has the widgets drawn as soon as it is there.
+        WidgetDataBridge.appShown()
         super.onCreate(savedInstanceState)
         dev.plattnericus.pokyh.core.diagnostics.CrashLog.stage(this, "window")
         // A changed phone language recreates the activity: follow it (unless one was chosen).
@@ -99,27 +116,12 @@ class MainActivity : FragmentActivity() {
         // analog of POKYHApp.swift's `.onChange(of: scenePhase)` on `.background`/`.active`.
         // The same signal drives the usage statistics (foreground time, see UsageReporter).
         usageReporter.start()
-        ProcessLifecycleOwner.get().lifecycle.addObserver(
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_STOP -> {
-                        tellSystemTheme()
-                        usageReporter.onBackground()
-                        appState.onAppBackgrounded()
-                    }
-                    Lifecycle.Event.ON_START -> {
-                        appState.onAppForegrounded()
-                        usageReporter.onForeground()
-                    }
-                    else -> Unit
-                }
-            },
-        )
+        followProcess(applicationContext, appState, usageReporter)
 
         setContent {
             val themeMode by appState.themeMode.collectAsStateWithLifecycle()
             // Back to the phone's own theme: it has to be heard again before it can be followed.
-            LaunchedEffect(themeMode) { if (themeMode == PokyhThemeMode.System) tellSystemTheme() }
+            LaunchedEffect(themeMode) { if (themeMode == PokyhThemeMode.System) tellSystemTheme(applicationContext, themeMode) }
             val isReady by appState.isReady.collectAsStateWithLifecycle()
 
             // One system prompt, on the home screen after the app's own question (AppState.askForNotifPermission).
@@ -146,7 +148,7 @@ class MainActivity : FragmentActivity() {
                     val color = PokyhTheme.colors.bg.toArgb()
                     SideEffect { ground.color = color }
                     if (isReady) {
-                        ThemeReveal { PokyhApp(appState) }
+                        ThemeReveal { TapHost { AboveHost { PokyhApp(appState) } } }
                         SideEffect { begun = true }
                     }
                 }
@@ -154,18 +156,47 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /**
-     * The theme chosen in the app, for what the system draws of it by itself: the picture while it
-     * starts. Told on the way out, since every change goes through the whole app once more.
-     */
-    private fun tellSystemTheme() {
-        if (Build.VERSION.SDK_INT < 31) return
-        getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
-            when (appState.themeMode.value) {
-                PokyhThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
-                PokyhThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
-                PokyhThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
-            },
-        )
+    private companion object {
+        private var followed = false
+
+        /**
+         * Once per process, and without the activity: one observer more with each new activity
+         * told the app several times that it came back, and kept every former activity in memory.
+         */
+        fun followProcess(context: Context, appState: AppState, usageReporter: UsageReporter) {
+            if (followed) return
+            followed = true
+            ProcessLifecycleOwner.get().lifecycle.addObserver(
+                LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> {
+                            tellSystemTheme(context, appState.themeMode.value)
+                            usageReporter.onBackground()
+                            appState.onAppBackgrounded()
+                        }
+                        Lifecycle.Event.ON_START -> {
+                            appState.onAppForegrounded()
+                            usageReporter.onForeground()
+                        }
+                        else -> Unit
+                    }
+                },
+            )
+        }
+
+        /**
+         * The theme chosen in the app, for what the system draws of it by itself: the picture while it
+         * starts. Told on the way out, since every change goes through the whole app once more.
+         */
+        fun tellSystemTheme(context: Context, mode: PokyhThemeMode) {
+            if (Build.VERSION.SDK_INT < 31) return
+            context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+                when (mode) {
+                    PokyhThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
+                    PokyhThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
+                    PokyhThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
+                },
+            )
+        }
     }
 }

@@ -41,7 +41,17 @@ fun biometricUnlockAvailable(context: Context): Boolean =
  */
 class BiometricAuthenticator(private val activity: FragmentActivity) {
 
-    fun canAuthenticate(): Boolean = biometricUnlockAvailable(activity)
+    /** The prompt that has given no answer yet. */
+    private var waiting: BiometricPrompt? = null
+
+    /** Whether a prompt from before never answered: Android then takes a new one for the same and shows nothing. */
+    val stuck: Boolean get() = waiting != null
+
+    /** Takes a prompt back that is gone without an answer; the next one needs a moment. */
+    fun forget() {
+        runCatching { waiting?.cancelAuthentication() }
+        waiting = null
+    }
 
     fun authenticate(
         title: String,
@@ -55,6 +65,9 @@ class BiometricAuthenticator(private val activity: FragmentActivity) {
          * system (app backgrounded, a second prompt replacing the first). Not a wrong finger. */
         onCancel: () -> Unit = {},
     ) {
+        // On its way out of the screen the app gets no prompt, and Android says so only in its log:
+        // whoever waits for the answer would wait for good.
+        if (activity.supportFragmentManager.isStateSaved) return onCancel()
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
@@ -66,10 +79,12 @@ class BiometricAuthenticator(private val activity: FragmentActivity) {
 
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                waiting = null
                 onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                waiting = null
                 when (errorCode) {
                     BiometricPrompt.ERROR_USER_CANCELED,
                     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
@@ -89,8 +104,11 @@ class BiometricAuthenticator(private val activity: FragmentActivity) {
         // prompt is a fragment on top of the system's own dialog), the lock screen shows the error
         // and the way in with the password instead of the app closing at every start.
         try {
-            BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback).authenticate(promptInfo.build())
+            val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
+            waiting = prompt
+            prompt.authenticate(promptInfo.build())
         } catch (e: RuntimeException) {
+            waiting = null
             android.util.Log.e("POKYH", "Biometric prompt failed", e)
             onError("")
         }

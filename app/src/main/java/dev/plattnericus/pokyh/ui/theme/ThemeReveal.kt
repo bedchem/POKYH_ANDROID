@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.theme
 
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import dev.plattnericus.pokyh.core.calm.Calm
 import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -84,9 +86,9 @@ fun ThemeReveal(content: @Composable () -> Unit) {
     val window = { (view.parent as? DialogWindowProvider)?.window ?: context.activity()?.window }
     val reveal = remember(view, scope) { ThemeRevealState(scope, window) }
     // The clock and the battery as the app's own theme needs them; by itself the system follows its own.
-    // A change of the phone's own theme makes it do so again.
+    // Every change of the window (the phone's own theme, turned on its side, unfolded) makes it do so again.
     val dark = PokyhTheme.colors.isDark
-    LaunchedEffect(view, dark, LocalConfiguration.current.uiMode) {
+    LaunchedEffect(view, dark, LocalConfiguration.current) {
         window()?.let {
             WindowCompat.getInsetsController(it, view).run {
                 isAppearanceLightStatusBars = !dark
@@ -94,7 +96,8 @@ fun ThemeReveal(content: @Composable () -> Unit) {
             }
         }
     }
-    val layer = rememberGraphicsLayer()
+    // One picture while the circle grows, however much is on the page.
+    val layer = rememberGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
     reveal.layer = layer
     CompositionLocalProvider(LocalThemeReveal provides reveal) {
         Box(Modifier.onGloballyPositioned { reveal.origin = it.positionInWindow() }, propagateMinConstraints = true) {
@@ -172,6 +175,7 @@ class ThemeRevealState internal constructor(private val scope: CoroutineScope, p
     fun play(from: Offset, now: () -> Any, change: () -> Unit) {
         scope.launch {
             var mine: ThemeCircle? = null
+            Calm.began()
             try {
                 turn.withLock {
                     val theme = now()
@@ -182,10 +186,11 @@ class ThemeRevealState internal constructor(private val scope: CoroutineScope, p
                         withFrameNanos {}
                     }
                     change()
-                    if (picture != null) repeat(3) { withFrameNanos {} }
+                    if (picture != null) untilSmooth(atMost = 500, count = 3)
                 }
                 mine?.progress?.animateTo(1f, tween(REVEAL_MS, easing = EaseOutCubic))
             } finally {
+                Calm.ended()
                 // It covers all there was before it.
                 val at = circles.indexOf(mine)
                 if (at >= 0) circles.removeRange(0, at + 1)

@@ -16,12 +16,19 @@ import kotlinx.coroutines.launch
 class SchoolHubViewModel @Inject constructor(
     private val appState: AppState,
     private val bellStore: dev.plattnericus.pokyh.core.bell.BellStore,
+    private val parentDaysStore: dev.plattnericus.pokyh.core.parentdays.ParentDaysStore,
 ) : ViewModel() {
+
+    /** The parent-teacher days coming up; their tile is there only while there is one. */
+    val parentDays: StateFlow<dev.plattnericus.pokyh.core.parentdays.ParentDaysStore.State> = parentDaysStore.state
 
     /** The numbers on the tiles, from the bell's copy of the to-dos and reminders. */
     val waiting: StateFlow<dev.plattnericus.pokyh.core.bell.BellStore.Waiting> = bellStore.waiting
 
-    fun onShown() = bellStore.recount()
+    fun onShown() {
+        bellStore.recount()
+        viewModelScope.launch { parentDaysStore.load() }
+    }
 
     data class UiState(
         val isParent: Boolean = false,

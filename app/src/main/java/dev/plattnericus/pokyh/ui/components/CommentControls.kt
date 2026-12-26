@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -99,7 +98,7 @@ fun CommentSort(order: CommentOrder, onChange: (CommentOrder) -> Unit, modifier:
             Text(order.label(), style = webText(14f, weight = FontWeight.SemiBold), color = ink, maxLines = 1)
             Icon(PokyhIcons.commentAnswers, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = turn })
         }
-        DropdownMenu(
+        PokyhMenu(
             expanded = open,
             onDismissRequest = { open = false },
             shape = PokyhShapes.lg,
@@ -224,7 +223,7 @@ internal fun EmojiReact(reactions: List<ApiReaction>, value: String?, own: Decor
                 Icon(PokyhIcons.commentReact, contentDescription = null, tint = if (open) colors.textPrimary else colors.textTertiary, modifier = Modifier.size(17.dp))
             }
         }
-        DropdownMenu(
+        PokyhMenu(
             expanded = open,
             onDismissRequest = { open = false },
             shape = PokyhShapes.lg,

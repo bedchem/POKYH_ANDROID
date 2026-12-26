@@ -98,13 +98,17 @@ internal object MessageCenter {
     }
 
     /**
-     * Plain text as the paragraphs the composer stores: escaped, a blank line starts a paragraph,
-     * a single line break stays one.
+     * Plain text as a message is stored: escaped, each line break a `<br>`, at most one blank line in
+     * a row (the backend's `plainTextToHtml`). Never in `<p>`: WebUntis drops those from what it
+     * stores and shows, and the paragraphs ran together ("Guten Tag,hiermit …").
      */
     fun html(text: String): String = text.take(TEXT_LIMIT).replace("\r\n", "\n").replace('\r', '\n')
+        .lineSequence().joinToString("\n", transform = String::trimEnd)
+        .replace(BlankLines, "\n\n").trim()
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
-        .split("\n\n").map(String::trim).filter(String::isNotEmpty)
-        .joinToString("") { "<p>${it.replace("\n", "<br>")}</p>" }
+        .replace("\n", "<br>")
+
+    private val BlankLines = Regex("\n{3,}")
 
     /**
      * Who the account may write to. A class teacher is listed again among the teachers; each

@@ -2,6 +2,12 @@
 
 package dev.plattnericus.pokyh.ui.mensa
 
+import kotlin.math.min
+import dev.plattnericus.pokyh.ui.theme.WidthClass
+import dev.plattnericus.pokyh.ui.theme.widthClass
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
 import dev.plattnericus.pokyh.ui.components.PokyhFittedText
 import dev.plattnericus.pokyh.ui.components.PixelSpriteArt
 import dev.plattnericus.pokyh.ui.pixel.holidaySprite
@@ -170,7 +176,10 @@ private fun MensaPlan(
     val weeks = groups.groupBy { weekIndex(it.date) }.toList()
     val c = strings().common
     // A phone's card is narrow: the short date keeps the day-off pill beside it (the web's sm breakpoint).
-    val shortDates = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 640
+    val window = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    // As many cards beside each other as fit at 320dp each, at most three.
+    val across = planColumns(window, rail = widthClass() != WidthClass.Compact)
+    val shortDates = window < 640 || across > 1
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -182,17 +191,15 @@ private fun MensaPlan(
             item(key = "breakNow") { BreakCard(b, Modifier.padding(bottom = 32.dp).fadeIn()) }
         }
         item(key = "served") {
-            // The next dish, served (MensaClient.tsx): the photo, then 32dp to the text column.
-            Column(Modifier.fadeIn()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(PokyhShapes.lg)
-                        .clickable { onDishClick(served.id) },
-                ) {
-                    DishPhoto(served.imageUrl, Modifier.fillMaxWidth(), px = DishImages.TABLE, contentDescription = served.name)
-                }
-                Spacer(Modifier.height(32.dp))
+            // The next dish, served (MensaClient.tsx): the photo, then 32dp to the text column, beside it where there is room.
+            ServedLayout(
+                Modifier.fadeIn(),
+                photo = {
+                    Box(it.clip(PokyhShapes.lg).clickable { onDishClick(served.id) }) {
+                        DishPhoto(served.imageUrl, Modifier.fillMaxWidth(), px = DishImages.TABLE, contentDescription = served.name)
+                    }
+                },
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(MensaSchedule.label(next.date), style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -202,7 +209,7 @@ private fun MensaPlan(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             served.name,
-                            style = PokyhType.display.copy(fontSize = 32.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.045).em),
+                            style = PokyhType.display.copy(fontSize = photoTitle().sp, lineHeight = (photoTitle() * 1.04f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.045).em),
                             color = colors.textPrimary,
                         )
                         if (served.extras.isNotEmpty()) {
@@ -249,21 +256,60 @@ private fun MensaPlan(
                 }
                 Text(title, style = PokyhType.callout.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.textTertiary, modifier = Modifier.padding(top = if (i == 0) 12.dp else 40.dp, bottom = 16.dp))
             }
-            days.forEach { day ->
-                day.dishes.forEach { dish ->
-                    item(key = "${day.date}:${dish.id}") {
+            days.flatMap { day -> day.dishes.map { day.date to it } }.chunked(across).forEach { row ->
+                item(key = row.joinToString("+") { (date, dish) -> "$date:${dish.id}" }) {
+                    val plan: @Composable (kotlinx.datetime.LocalDate, Dish, Modifier) -> Unit = { date, dish, m ->
                         PlanRow(
                             dish = dish,
-                            dayLabel = MensaSchedule.label(day.date, short = shortDates),
+                            dayLabel = MensaSchedule.label(date, short = shortDates),
                             rating = ratings[dish.id],
                             ratingsLoading = ratingsLoading,
                             ratingsUnavailable = ratingsUnavailable,
                             onClick = { onDishClick(dish.id) },
-                            modifier = Modifier.padding(bottom = 12.dp).fadeIn(),
+                            nameLines = if (across > 1) 2 else 1,
+                            modifier = m,
                         )
+                    }
+                    val place = Modifier.padding(bottom = 12.dp).fadeIn()
+                    if (across == 1) {
+                        row.forEach { (date, dish) -> plan(date, dish, place) }
+                    } else {
+                        Row(place.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { (date, dish) -> plan(date, dish, Modifier.weight(1f).fillMaxHeight()) }
+                            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** How many cards of the plan stand beside each other in a window [window] wide, the side bar taken off. */
+internal fun planColumns(window: Int, rail: Boolean): Int {
+    val room = min(window - if (rail) RAIL else 0, 1240) - 40
+    return ((room + 12) / (320 + 12)).coerceIn(1, 3)
+}
+
+/** The side bar's width in dp, rounded up. */
+private const val RAIL = 100
+
+/** Where the next dish's photo and its words stand: above each other on phones, beside each other where there is room. */
+@Composable
+private fun ServedLayout(modifier: Modifier = Modifier, photo: @Composable (Modifier) -> Unit, words: @Composable () -> Unit) {
+    // Beside its words it takes at most half the window's height, so the plan below is in sight.
+    val half = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.48f).dp
+    val large = Modifier.widthIn(max = if (photoBeside()) minOf(photoMost(), half) else photoMost()).fillMaxWidth()
+    if (photoBeside()) {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { photo(large) }
+            Box(Modifier.weight(1f)) { words() }
+        }
+    } else {
+        Column(modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { photo(large) }
+            Spacer(Modifier.height(32.dp))
+            words()
         }
     }
 }
@@ -278,6 +324,8 @@ private fun PlanRow(
     ratingsUnavailable: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Beside another card a long name takes a second line. */
+    nameLines: Int = 1,
 ) {
     val colors = PokyhTheme.colors
     val shape = PokyhShapes.xl
@@ -315,7 +363,7 @@ private fun PlanRow(
                 dish.name,
                 style = PokyhType.headline.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.015).em),
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = nameLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (dish.extras.isNotEmpty()) {
@@ -427,10 +475,13 @@ private fun MensaLoading() {
     ) {
         MensaIntro(Modifier.padding(bottom = 0.dp))
         // The photos' places stay empty, so nothing jumps when they arrive.
-        Spacer(Modifier.fillMaxWidth().aspectRatio(1f))
-        SkeletonBlock(height = 16.dp, width = 96.dp)
-        SkeletonBlock(height = 34.dp, width = 280.dp)
-        SkeletonBlock(height = 20.dp, width = 176.dp)
+        ServedLayout(photo = { Spacer(it.aspectRatio(1f)) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
+                SkeletonBlock(height = 16.dp, width = 96.dp)
+                SkeletonBlock(height = 34.dp, width = 280.dp)
+                SkeletonBlock(height = 20.dp, width = 176.dp)
+            }
+        }
         Spacer(Modifier.height(PokyhSpacing.xl))
         repeat(3) { i ->
             PokyhCard(padding = PokyhSpacing.md) {

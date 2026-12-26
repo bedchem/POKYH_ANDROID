@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.stage
 
+import dev.plattnericus.pokyh.ui.theme.untilSmooth
+import dev.plattnericus.pokyh.core.calm.HoldCalm
 import dev.plattnericus.pokyh.ui.theme.PokyhRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.withFrameNanos
@@ -104,6 +106,8 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
     val fall = remember { Animatable(0f) }
     var hello by remember { mutableStateOf("") }
     // The sheet as it was a moment ago, empty now: also one that is still on its way out, after a quick answer.
+    val holds = remember { mutableStateOf(false) }
+    HoldCalm { holds.value }
     val sheet = remember { stage.sheetTop.takeIf { stage.panel == null && stage.seat != Seat.Logo && it < stage.height } }
     LaunchedEffect(Unit) {
         launch { fall.animateTo(1f, tween(340, easing = { Leave.at(it) })) }
@@ -123,7 +127,10 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
             stage.strained()
         }
         standing()
-        built()
+        // Until the app's first page is there: the frames that takes are long ones.
+        untilSmooth()
+        // From here on only the mascot and the opening move: what else arrives waits for them.
+        holds.value = true
         // The thumb and the opening are always there, however quick it was.
         stage.cheer()
         if (how != Opening.Again) haptics.done()
@@ -165,17 +172,5 @@ internal fun StageOpening(stage: Stage, how: Opening, name: String?, onStanding:
             }
         }
         if (long) StageWords(stage, hello, "", large = true)
-    }
-}
-
-/** Until the app's first page is built, a second at most: the frames that takes are long ones. */
-private suspend fun built() {
-    val began = withFrameNanos { it }
-    var last = began
-    var quick = 0
-    while (quick < 3 && last - began < 1_000_000_000L) {
-        val now = withFrameNanos { it }
-        quick = if (now - last < Stage.LONGEST_FRAME) quick + 1 else 0
-        last = now
     }
 }

@@ -113,6 +113,7 @@ fun RegisterExcuseSheet(
         autoClose = form.registerFailed.isEmpty(),
         onBack = if (picking) ({ picking = false }) else null,
         onDismiss = onDismiss,
+        typed = form.saving || reason.isNotBlank() || detail.isNotBlank(),
     ) {
         if (picking) {
             ReasonList(
@@ -143,11 +144,11 @@ fun RegisterExcuseSheet(
                 enabled = !form.saving,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (errReason) Text(r.errReason, style = PokyhType.footnote, color = Brand.danger)
+            if (errReason) Text(r.errReason, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
             if (offered) {
                 DeclarationField(chosen = declaration, required = required, enabled = !form.saving, onClick = { picking = true })
                 declaration?.text?.let { Text(it, style = PokyhType.footnote, color = colors.textSecondary) }
-                if (errDeclaration) Text(r.errDeclaration, style = PokyhType.footnote, color = Brand.danger)
+                if (errDeclaration) Text(r.errDeclaration, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
             }
             if (declaration?.inputRequired == true) {
                 PokyhTextField(
@@ -157,7 +158,7 @@ fun RegisterExcuseSheet(
                     enabled = !form.saving,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (errDetail) Text(r.errDeclarationInput, style = PokyhType.footnote, color = Brand.danger)
+                if (errDetail) Text(r.errDeclarationInput, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
             }
             SignedAs(viewModel.personName)
             Text(r.exLead, style = PokyhType.footnote, color = colors.textSecondary)
@@ -221,6 +222,7 @@ fun RegisterReportSheet(viewModel: AbsencesViewModel, onDismiss: () -> Unit) {
         doneDetail = reportedRange,
         onBack = if (pickingLessons) ({ pickingLessons = false }) else null,
         onDismiss = onDismiss,
+        typed = form.saving || reason.isNotBlank(),
     ) {
         if (pickingLessons) {
             LessonPicker(

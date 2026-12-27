@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.core.status.NetworkMonitor
+import dev.plattnericus.pokyh.state.Feedback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.lifecycle.ViewModel
@@ -46,6 +48,7 @@ class RemindersViewModel @Inject constructor(
     private val notifications: PokyhNotifications,
     private val offlineStore: OfflineStore,
     private val outbox: Outbox,
+    private val network: NetworkMonitor,
 ) : ViewModel() {
 
     data class UiState(
@@ -153,9 +156,10 @@ class RemindersViewModel @Inject constructor(
 
     private var aheadJob: Job? = null
 
-    /** The comments of what is due next, before one of them is opened: one after the other, once the list stands. */
+    /** The comments of what is due next, before one of them is opened: one after the other, once the list stands; not while data is saved. */
     private fun readCommentsAhead(list: List<ApiReminder>, classId: String, token: String) {
         aheadJob?.cancel()
+        if (network.savesData) return
         aheadJob = viewModelScope.launch {
             delay(AHEAD_WAIT_MS)
             for (reminder in visibleReminders(list).take(AHEAD)) {
@@ -184,7 +188,10 @@ class RemindersViewModel @Inject constructor(
                 remind(list)
                 store(list)
             }
-            .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) } }
+            .onFailure { e ->
+                if (_ui.value.reminders.isNotEmpty()) Feedback.storedCopyStoodIn()
+                _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) }
+            }
     }
 
     val blockedPeople = appState.blockedPeople
@@ -238,6 +245,7 @@ class RemindersViewModel @Inject constructor(
             if (!appState.onStoredCopy) return
             outbox.enqueue(OutboxItem.Kind.Reminder, s.username, title, body, remindAt)
             onDone()
+            Feedback.info { it.queued }
             return
         }
         val classId = s.classId ?: return
@@ -255,6 +263,7 @@ class RemindersViewModel @Inject constructor(
             }
             _ui.update { it.copy(submitting = false) }
             onDone()
+            if (failure == null) Feedback.done { it.reminderAdded } else Feedback.info { it.queued }
             load(classId, token)
         }
     }
@@ -270,6 +279,7 @@ class RemindersViewModel @Inject constructor(
                 .onSuccess { updated ->
                     _ui.update { it.copy(submitting = false, reminders = it.reminders.map { r -> if (r.id == updated.id) updated else r }) }
                     onDone()
+                    Feedback.done { it.saved }
                     load(classId, token)
                 }
                 .onFailure { e -> _ui.update { it.copy(submitting = false, addError = e.message?.takeIf { m -> m.isNotBlank() } ?: dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.saveFailed) } }
@@ -284,6 +294,12 @@ class RemindersViewModel @Inject constructor(
         _ui.update { it.copy(reminders = it.reminders.filterNot { r -> r.id == reminder.id }) }
         viewModelScope.launch {
             runCatching { backendClient.deleteReminder(classId, reminder.id, token) }
+                .onSuccess { Feedback.done { it.deleted } }
+                .onFailure { e ->
+                    // Didn't go: it comes back, also where the list can't be read again to say so.
+                    _ui.update { st -> if (st.reminders.any { it.id == reminder.id }) st else st.copy(reminders = st.reminders + reminder) }
+                    Feedback.failed(e) { it.notDeleted }
+                }
             load(classId, token)
         }
     }

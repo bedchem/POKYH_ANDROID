@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.register
 
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.state.Pull
 import kotlinx.coroutines.Job
 import androidx.lifecycle.ViewModel
@@ -139,7 +140,7 @@ class RegisterPlacesViewModel @Inject constructor(
         _notebook.update { it.copy(busy = key(item), failed = null) }
         viewModelScope.launch {
             runCatching { untisClient.deleteRegisterReminder(session, item.id) }
-                .onSuccess { change(item) { null }; _notebook.update { it.copy(busy = null) } }
+                .onSuccess { change(item) { null }; _notebook.update { it.copy(busy = null) }; Feedback.done { it.deleted } }
                 .onFailure { e -> failure(e); _notebook.update { it.copy(busy = null, failed = key(item)) } }
         }
     }
@@ -156,6 +157,7 @@ class RegisterPlacesViewModel @Inject constructor(
             runCatching { untisClient.addRegisterReminder(session, date, text.trim()) }
                 .onSuccess {
                     onAdded()
+                    Feedback.done { it.saved }
                     val days = runCatching { untisClient.registerNotebook(session, true) }.getOrNull()
                     _notebook.update { st -> st.copy(adding = false, days = if (days != null) st.days + (true to days) else st.days) }
                 }

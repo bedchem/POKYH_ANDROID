@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.reminders
 
+import dev.plattnericus.pokyh.state.Feedback
 import kotlinx.serialization.builtins.ListSerializer
 import dev.plattnericus.pokyh.data.storage.OfflineStore
 import dev.plattnericus.pokyh.state.Pull
@@ -175,6 +176,7 @@ class ReminderDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val posted = runCatching { backendClient.createReminderComment(classId, reminderId, body, parentId, token) }
             done(CommentOutcome.of(posted))
+            if (posted.isSuccess) Feedback.done { it.commentSent }
             val real = posted.getOrNull()?.toCommentUiItem()
             _ui.update { state ->
                 val others = state.comments.filterNot { c -> c.id == pending.id }
@@ -192,8 +194,10 @@ class ReminderDetailViewModel @Inject constructor(
         fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
         show(item.withHeart(liked))
         viewModelScope.launch {
-            val ok = runCatching { backendClient.likeReminderComment(classId, reminderId, item.id, liked, token) }.isSuccess
-            if (!ok) show(item)
+            runCatching { backendClient.likeReminderComment(classId, reminderId, item.id, liked, token) }.onFailure { e ->
+                show(item)
+                Feedback.failed(e) { it.notSaved }
+            }
         }
     }
 
@@ -212,7 +216,10 @@ class ReminderDetailViewModel @Inject constructor(
         fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
         show(after)
         viewModelScope.launch {
-            if (runCatching { send(classId, token) }.isFailure) show(item)
+            runCatching { send(classId, token) }.onFailure { e ->
+                show(item)
+                Feedback.failed(e) { it.notSaved }
+            }
         }
     }
 
@@ -236,7 +243,10 @@ class ReminderDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val saved = runCatching { backendClient.updateReminderComment(classId, reminderId, comment.id, body, token) }
             done(CommentOutcome.of(saved))
-            if (saved.isSuccess) loadComments(classId, token)
+            if (saved.isSuccess) {
+                Feedback.done { it.saved }
+                loadComments(classId, token)
+            }
         }
     }
 
@@ -248,8 +258,12 @@ class ReminderDetailViewModel @Inject constructor(
         val before = _ui.value.comments
         _ui.update { it.copy(comments = it.comments.filterNot { c -> c.id == comment.id }) }
         viewModelScope.launch {
-            val deleted = runCatching { backendClient.deleteReminderComment(classId, reminderId, comment.id, token) }
-            if (deleted.isFailure) _ui.update { it.copy(comments = before) }
+            runCatching { backendClient.deleteReminderComment(classId, reminderId, comment.id, token) }
+                .onSuccess { Feedback.done { it.commentDeleted } }
+                .onFailure { e ->
+                    _ui.update { it.copy(comments = before) }
+                    Feedback.failed(e) { it.commentNotDeleted }
+                }
             loadComments(classId, token)
         }
     }

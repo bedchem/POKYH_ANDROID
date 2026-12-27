@@ -169,7 +169,7 @@ fun MessagesScreen(
                     ) {
                         // The messages stay; what went wrong (deleting, reloading) is said above them.
                         ui.error?.let { message ->
-                            item(key = "error") { Text(message, style = PokyhType.footnote, color = Brand.danger, modifier = Modifier.padding(bottom = PokyhSpacing.md)) }
+                            item(key = "error") { Text(message, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText, modifier = Modifier.padding(bottom = PokyhSpacing.md)) }
                         }
                         // A list knows its rows by their number, which must not come twice.
                         val groups = ui.messages.distinctBy { it.id }.groupBy { MessageFormat.group(it.sentDate) }.toSortedMap()
@@ -236,7 +236,7 @@ fun MessagesScreen(
             containerColor = PokyhTheme.colors.surface,
             title = { Text(strings().messages.deleteConfirm(ui.selected.size), style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             confirmButton = {
-                PokyhTextButton(text = strings().messages.delete, color = Brand.danger, onClick = { confirmDelete = false; viewModel.deleteSelected() })
+                PokyhTextButton(text = strings().messages.delete, color = PokyhTheme.colors.dangerText, onClick = { confirmDelete = false; viewModel.deleteSelected() })
             },
             dismissButton = {
                 PokyhTextButton(text = strings().common.cancel, color = PokyhTheme.colors.textSecondary, onClick = { confirmDelete = false })

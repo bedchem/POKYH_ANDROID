@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.storage
 
+import dev.plattnericus.pokyh.state.Feedback
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -106,7 +107,7 @@ class OfflineStore @Inject constructor(
         } catch (e: Throwable) {
             if (e is AppError && e.isSessionExpired) throw e
             if (e is CancellationException) throw e
-            return peek(key, serializer) ?: throw e
+            return peek(key, serializer)?.also { Feedback.storedCopyStoodIn() } ?: throw e
         }
     }
 

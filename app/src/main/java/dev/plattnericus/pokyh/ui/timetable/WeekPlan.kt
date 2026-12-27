@@ -292,6 +292,7 @@ internal fun plan(ask: WeekAsk, around: WeekPlans.Around): WeekPlan = with(aroun
     // ── The days' names ──
     val dates = (0 until 6).map { ask.monday.plus(DatePeriod(days = it)) }
     val names = I18n.s.common.weekdaysShort
+    val weekdays = I18n.s.common.weekdays
     val disc = (if (wide) 30.dp else 24.dp).roundToPx()
     val labels = names.take(6).map { set(it.replaceFirstChar(Char::titlecase), if (wide) PokyhType.caption2.copy(fontSize = 14.sp, lineHeight = 17.sp).semibold() else PokyhType.caption2, col) }
     val numbers = dates.map { set("${it.day}", if (wide) PokyhType.caption.copy(fontSize = 15.sp, lineHeight = 18.sp).semibold() else PokyhType.caption.semibold(), disc) }
@@ -446,11 +447,7 @@ internal fun plan(ask: WeekAsk, around: WeekPlans.Around): WeekPlan = with(aroun
                 entry.subjectName.isEmpty() -> Brand.accent
                 else -> null
             }
-            val spoken = listOf(
-                subject,
-                if (cell.actualStart != null && cell.actualEnd != null) "${hhmm(cell.actualStart)}–${hhmm(cell.actualEnd)}" else "",
-                entry.teacherName, entry.roomName, if (isCancelled) t.cancelled else "",
-            ).filter { it.isNotEmpty() }.joinToString(", ")
+            val spoken = spokenLesson(cell, t, weekdays)
             PlannedCell(cell, num, rect, cut, parts, if (narrow) emptyList() else entry.icons.take(MaxMarks).map { MarkPictures.of(lessonMarkIcon(it), (9.dp * s).roundToPx()) }, status, hues[entry.subjectName] ?: 0f, spoken)
         }
         // The middle of the date's disc: under the day's name, or beside it.

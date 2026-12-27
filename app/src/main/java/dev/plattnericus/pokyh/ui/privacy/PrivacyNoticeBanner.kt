@@ -27,7 +27,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.state.PrivacyNoticePrompt
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
@@ -100,7 +99,7 @@ private fun PrivacyNoticeBanner(notice: PrivacyNoticePrompt, onAcknowledge: susp
                     modifier = Modifier.clickable { uriHandler.openUri(dev.plattnericus.pokyh.data.network.Config.Site.privacy) },
                 )
                 if (failed) {
-                    Text(dev.plattnericus.pokyh.core.i18n.I18n.s.system.privacyFailed, style = PokyhType.footnote, color = Brand.danger)
+                    Text(dev.plattnericus.pokyh.core.i18n.I18n.s.system.privacyFailed, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
                 }
             }
         }

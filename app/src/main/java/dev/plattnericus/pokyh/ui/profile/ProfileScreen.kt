@@ -265,7 +265,7 @@ fun ProfileScreen(
                     if (!target.nickname.isNullOrEmpty()) {
                         PokyhTextButton(
                             text = t.remove,
-                            color = Brand.danger,
+                            color = PokyhTheme.colors.dangerText,
                             onClick = { viewModel.renameAccount(target.username, null); renameTarget = null },
                         )
                     }
@@ -640,8 +640,8 @@ private fun AccountOverflowMenu(
                 )
             }
             DropdownMenuItem(
-                text = { Text(t.removeAccount, style = PokyhType.body, color = Brand.danger) },
-                leadingIcon = { Icon(PokyhIcons.delete, contentDescription = null, tint = Brand.danger) },
+                text = { Text(t.removeAccount, style = PokyhType.body, color = PokyhTheme.colors.dangerText) },
+                leadingIcon = { Icon(PokyhIcons.delete, contentDescription = null, tint = PokyhTheme.colors.dangerText) },
                 onClick = { expanded = false; onRemove() },
             )
         }

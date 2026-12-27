@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.state.Feedback
 import androidx.compose.runtime.rememberUpdatedState
 import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -691,7 +692,12 @@ private fun PrivacyItems(appState: AppState, onPolicy: () -> Unit) {
                     error = false
                     scope.launch {
                         val ok = runCatching { appState.withFreshApiToken { backend.setUsageStats(on, it) } }.isSuccess
-                        if (ok) status = status?.copy(usageStats = on) else error = true
+                        if (ok) {
+                            status = status?.copy(usageStats = on)
+                            Feedback.done { it.saved }
+                        } else {
+                            error = true
+                        }
                         saving = false
                     }
                 },

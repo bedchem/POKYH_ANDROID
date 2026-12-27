@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.backend
 
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.core.consent.BackgroundAnswer
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -783,7 +784,7 @@ class BackendClient @Inject constructor(
 
     /** Abgelaufener RAM-Stand zuerst, sonst die Platte — beides besser als ein Fehler-Screen. */
     private suspend fun dishesFallback(): List<Dish>? =
-        dishCache.stale(dishKey) ?: readDishesFromDisk()
+        (dishCache.stale(dishKey) ?: readDishesFromDisk())?.also { Feedback.storedCopyStoodIn() }
 
     private suspend fun readDishesFromDisk(): List<Dish>? =
         diskCache.read(dishDiskKey, String.serializer())?.let { Work.read { parseDishes(it) } }

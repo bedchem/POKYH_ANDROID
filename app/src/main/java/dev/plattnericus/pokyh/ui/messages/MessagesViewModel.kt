@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.state.Feedback
 import kotlinx.coroutines.isActive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -143,6 +144,7 @@ class MessagesViewModel @Inject constructor(
                     error = if (deleted.size < ids.size) dev.plattnericus.pokyh.core.i18n.I18n.s.messages.deleteFailed else null,
                 )
             }
+            if (deleted.size == ids.size) Feedback.done { it.messagesDeleted(deleted.size) }
         }
     }
 
@@ -151,7 +153,12 @@ class MessagesViewModel @Inject constructor(
         val session = appState.session.value ?: return
         viewModelScope.launch {
             val deleted = runCatching { untisClient.deleteMessages(session, listOf(id)) }.getOrElse { emptyList() }
-            if (id in deleted) onDone() else _detail.update { it.copy(deleteFailed = true) }
+            if (id in deleted) {
+                onDone()
+                Feedback.done { it.messagesDeleted(1) }
+            } else {
+                _detail.update { it.copy(deleteFailed = true) }
+            }
         }
     }
 
@@ -226,8 +233,8 @@ class MessagesViewModel @Inject constructor(
     }
 
     /**
-     * "Alle als gelesen" — flips every unread inbox message at once. Optimistic like [markRead]:
-     * the list and the nav badge update immediately, the backend calls run in parallel behind it.
+     * "Alle als gelesen" — every unread inbox message, asked for in parallel. Only what the server
+     * confirmed turns read, here and in the badge; the dots that stay get a reason.
      */
     fun markAllRead() {
         val session = appState.session.value ?: return
@@ -235,17 +242,18 @@ class MessagesViewModel @Inject constructor(
         val ids = state.unreadIds
         if (ids.isEmpty() || state.markingAll) return
 
-        _list.update { st ->
-            val updated = st.cache[MessageFolder.Inbox]?.map { if (it.isRead) it else it.copy(isRead = true) }
-            st.copy(
-                markingAll = true,
-                cache = if (updated == null) st.cache else st.cache + (MessageFolder.Inbox to updated),
-            )
-        }
-        appState.messageWasRead(ids.size, ids)
+        _list.update { it.copy(markingAll = true) }
         viewModelScope.launch {
-            runCatching { untisClient.markAllMessagesRead(session, ids) }
-            _list.update { it.copy(markingAll = false) }
+            val read = untisClient.markAllMessagesRead(session, ids).toSet()
+            _list.update { st ->
+                val updated = st.cache[MessageFolder.Inbox]?.map { if (it.id in read) it.copy(isRead = true) else it }
+                st.copy(
+                    markingAll = false,
+                    cache = if (updated == null) st.cache else st.cache + (MessageFolder.Inbox to updated),
+                )
+            }
+            if (read.isNotEmpty()) appState.messageWasRead(read.size, read)
+            if (read.size < ids.size) Feedback.failed { it.notSaved }
         }
     }
 
@@ -361,6 +369,7 @@ class MessagesViewModel @Inject constructor(
                     _detail.update { st ->
                         st.copy(confirming = false, detail = st.detail?.copy(confirmation = dev.plattnericus.pokyh.data.model.ReadConfirmation(false, java.time.OffsetDateTime.now().toString(), null)))
                     }
+                    Feedback.done { it.readConfirmed }
                 }
                 .onFailure { _detail.update { it.copy(confirming = false, confirmFailed = true) } }
         }
@@ -379,6 +388,7 @@ class MessagesViewModel @Inject constructor(
                 _detail.update { st ->
                     st.copy(answering = null, detail = st.detail?.copy(registerAsk = ask.copy(done = true, answer = choice.takeIf { it != "read" })))
                 }
+                Feedback.done { if (choice == "read") it.readConfirmed else it.answerSent }
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
                 _detail.update { it.copy(answering = null, answerFailed = true) }
@@ -407,7 +417,10 @@ class MessagesViewModel @Inject constructor(
         _detail.update { it.copy(revoking = true, revokeFailed = false) }
         viewModelScope.launch {
             runCatching { untisClient.revokeMessage(session, d.id) }
-                .onSuccess { _detail.update { st -> st.copy(revoking = false, detail = st.detail?.copy(canRevoke = false, isRevoked = true)) } }
+                .onSuccess {
+                    _detail.update { st -> st.copy(revoking = false, detail = st.detail?.copy(canRevoke = false, isRevoked = true)) }
+                    Feedback.done { it.messageRevoked }
+                }
                 .onFailure { _detail.update { it.copy(revoking = false, revokeFailed = true) } }
         }
     }
@@ -467,10 +480,17 @@ class MessagesViewModel @Inject constructor(
         val draftLoading: Boolean = false,
         val replyRecipient: String? = null,
         val replyLoading: Boolean = false,
+        /** What stood in the form when it opened: a reply's subject, a draft. */
+        val opened: Written = Written(),
     ) {
         val busy: Boolean get() = sending || savingDraft || sent || draftSaved || replyLoading || draftLoading
         val isReply: Boolean get() = replyTo != null
+        val written: Written get() = Written(subject.trim(), content.trim(), selected.map { it.id }, files.size)
+        /** Typed or picked since the form opened. */
+        val hasChanges: Boolean get() = written != opened
     }
+
+    data class Written(val subject: String = "", val content: String = "", val recipients: List<Int> = emptyList(), val files: Int = 0)
 
     private val _compose = MutableStateFlow(ComposeUiState())
     val compose: StateFlow<ComposeUiState> = _compose.asStateFlow()
@@ -527,7 +547,7 @@ class MessagesViewModel @Inject constructor(
             try {
                 val form = untisClient.replyForm(session, messageId)
                 _compose.update {
-                    it.copy(replyLoading = false, replyRecipient = form.recipientName, subject = form.subject.take(255))
+                    it.copy(replyLoading = false, replyRecipient = form.recipientName, subject = form.subject.take(255)).let { now -> now.copy(opened = now.written) }
                 }
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
@@ -551,7 +571,7 @@ class MessagesViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val d = untisClient.draft(session, id)
-                _compose.update { it.copy(draftLoading = false, subject = d.subject.take(255), content = d.content.take(10_000), selected = d.recipients.take(1)) }
+                _compose.update { it.copy(draftLoading = false, subject = d.subject.take(255), content = d.content.take(10_000), selected = d.recipients.take(1)).let { now -> now.copy(opened = now.written) } }
             } catch (e: AppError) {
                 if (e.isSessionExpired) appState.handleSessionExpired()
                 _compose.update { it.copy(draftLoading = false, error = e.message) }
@@ -569,6 +589,7 @@ class MessagesViewModel @Inject constructor(
             if (id in deleted) {
                 _compose.update { it.copy(open = false) }
                 _list.update { s -> s.copy(cache = s.cache.mapValues { (_, list) -> list.filterNot { it.id == id } }) }
+                Feedback.done { it.draftDeleted }
             } else {
                 _compose.update { it.copy(error = dev.plattnericus.pokyh.core.i18n.I18n.s.messages.deleteFailed) }
             }

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.profile
 
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.core.calm.Work
 import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -143,11 +144,17 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch { prefsStore.setDefaultAccount(username) }
     }
 
-    fun renameAccount(username: String, nickname: String?) = appState.renameAccount(username, nickname)
+    fun renameAccount(username: String, nickname: String?) {
+        appState.renameAccount(username, nickname)
+        Feedback.done { it.saved }
+    }
 
     fun signOutAccount(username: String) = appState.logout(username)
 
-    fun removeAccount(username: String) = appState.removeAccount(username)
+    fun removeAccount(username: String) {
+        appState.removeAccount(username)
+        Feedback.done { it.accountRemoved }
+    }
 
     fun addAccount() = appState.addAccount()
 

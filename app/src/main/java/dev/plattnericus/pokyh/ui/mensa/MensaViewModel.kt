@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.state.Pull
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -486,8 +487,10 @@ class DishDetailViewModel @Inject constructor(
         backendClient.publishRating(dishId, optimistic)
         viewModelScope.launch {
             // The access token lasts an hour: an expired one is renewed once instead of the vote failing.
-            val sent = runCatching { appState.withFreshApiToken { t -> backendClient.rateDish(dishId, stars, t) } }.isSuccess
+            val vote = runCatching { appState.withFreshApiToken { t -> backendClient.rateDish(dishId, stars, t) } }
+            val sent = vote.isSuccess
             if (seq != voteSeq) return@launch // a newer tap owns the screen now
+            if (sent) Feedback.done { it.rated(stars) } else Feedback.failed(vote.exceptionOrNull()) { it.notRated }
             pendingVote = null
             val fresh = runCatching { appState.withFreshApiToken { t -> backendClient.dishRatings(dishId, t, force = true) } }.getOrNull()
             when {
@@ -561,6 +564,7 @@ class DishDetailViewModel @Inject constructor(
             appState.awaitApiToken()
             val posted = runCatching { appState.withFreshApiToken { t -> backendClient.createDishComment(dishId, trimmed, parentId, t) } }
             done(CommentOutcome.of(posted))
+            if (posted.isSuccess) Feedback.done { it.commentSent }
             if (posted.isFailure) {
                 _ui.update { it.copy(comments = it.comments.filterNot { c -> c.id == pendingId }) }
                 return@launch
@@ -583,6 +587,7 @@ class DishDetailViewModel @Inject constructor(
             val saved = runCatching { appState.withFreshApiToken { t -> backendClient.updateDishComment(dishId, item.id, body, t) } }
             done(CommentOutcome.of(saved))
             if (saved.isSuccess) {
+                Feedback.done { it.saved }
                 runCatching { appState.withFreshApiToken { t -> backendClient.dishComments(dishId, t) } }
                     .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
             }
@@ -595,8 +600,10 @@ class DishDetailViewModel @Inject constructor(
         fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
         show(item.withHeart(liked))
         viewModelScope.launch {
-            val ok = runCatching { appState.withFreshApiToken { t -> backendClient.likeDishComment(dishId, item.id, liked, t) } }.isSuccess
-            if (!ok) show(item)
+            runCatching { appState.withFreshApiToken { t -> backendClient.likeDishComment(dishId, item.id, liked, t) } }.onFailure { e ->
+                show(item)
+                Feedback.failed(e) { it.notSaved }
+            }
         }
     }
 
@@ -611,7 +618,10 @@ class DishDetailViewModel @Inject constructor(
         fun show(value: CommentUiItem) = _ui.update { it.copy(comments = it.comments.map { c -> if (c.id == item.id) c.withMarksOf(value) else c }) }
         show(after)
         viewModelScope.launch {
-            if (runCatching { appState.withFreshApiToken { t -> send(t) } }.isFailure) show(item)
+            runCatching { appState.withFreshApiToken { t -> send(t) } }.onFailure { e ->
+                show(item)
+                Feedback.failed(e) { it.notSaved }
+            }
         }
     }
 
@@ -633,8 +643,10 @@ class DishDetailViewModel @Inject constructor(
                 // Put it back — a comment that silently vanished and then reappeared on the next
                 // visit is worse than one that never left.
                 _ui.update { it.copy(comments = before) }
+                Feedback.failed(deleted.exceptionOrNull()) { it.commentNotDeleted }
                 return@launch
             }
+            Feedback.done { it.commentDeleted }
             runCatching { appState.withFreshApiToken { t -> backendClient.dishComments(dishId, t) } }
                 .onSuccess { list -> _ui.update { it.copy(comments = list.map { c -> c.toUi() }) } }
         }

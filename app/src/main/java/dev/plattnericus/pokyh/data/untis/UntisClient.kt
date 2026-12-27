@@ -1671,7 +1671,10 @@ class UntisClient @Inject constructor(
     /** Confirms reading a message whose sender asked for it. */
     suspend fun confirmMessageRead(session: UserSession, id: Int) {
         // The register asks for no read confirmations: reading it is marking it read.
-        if (session.isRegister) return markMessageRead(session, id)
+        if (session.isRegister) {
+            register.json(session, "/messages?id=$id", "POST")
+            return
+        }
         awake(session)
         val code = withContext(Work.waiting) {
             noCookieClient.newCall(
@@ -1752,13 +1755,19 @@ class UntisClient @Inject constructor(
         )
     }
 
-    suspend fun markMessageRead(session: UserSession, id: Int) {
+    suspend fun markMessageRead(session: UserSession, id: Int): Boolean = try {
         if (session.isRegister) {
             register.json(session, "/messages?id=$id", "POST")
-            return
+            true
+        } else {
+            // WebUntis has no "mark read" call: its own client marks a message read by opening it.
+            val (body, resp) = get("${session.schoolRef.base}${Config.Routes.messageDetail(id)}", session, timeoutMs = 12_000)
+            resp.code == 200 && !isHtmlOrAuthError(body, resp)
         }
-        // WebUntis has no "mark read" call: its own client marks a message read by opening it.
-        runCatching { get("${session.schoolRef.base}${Config.Routes.messageDetail(id)}", session, timeoutMs = 12_000) }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     // ── Message attachments ──────────────────────────────────────────────────
@@ -1896,11 +1905,9 @@ class UntisClient @Inject constructor(
         }.getOrNull()
     }
 
-    /** Marks every id read in parallel, each failing on its own (the web's `Promise.allSettled`). */
-    suspend fun markAllMessagesRead(session: UserSession, ids: List<Int>) {
-        if (ids.isEmpty()) return
-        coroutineScope { ids.map { id -> async { markMessageRead(session, id) } }.awaitAll() }
-    }
+    /** Marks every id read in parallel, each failing on its own (the web's `Promise.allSettled`): the ones that are read now. */
+    suspend fun markAllMessagesRead(session: UserSession, ids: List<Int>): List<Int> =
+        coroutineScope { ids.map { id -> async { id.takeIf { markMessageRead(session, it) } } }.awaitAll().filterNotNull() }
 
     // ── Message writing (MessageCenter) ──────────────────────────────────────
 

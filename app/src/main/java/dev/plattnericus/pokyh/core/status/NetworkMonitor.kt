@@ -87,6 +87,10 @@ class NetworkMonitor @Inject constructor(
         runCatching { manager?.registerDefaultNetworkCallback(callback, main) }
     }
 
+    /** Android's data saver is on, over a connection that is paid by what goes through it: nothing is read ahead then. */
+    val savesData: Boolean
+        get() = manager != null && manager.isActiveNetworkMetered && manager.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+
     /** Wired to the app going to the background. Network blocks from here on are Android's
      * background restrictions, not the phone losing its connection. */
     fun onBackgrounded() {

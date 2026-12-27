@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.todos
 
+import dev.plattnericus.pokyh.state.Feedback
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -142,7 +143,10 @@ class TodosViewModel @Inject constructor(
                 offlineStore.save(cacheKey(username), list, ListSerializer(ApiTodo.serializer()))
                 widgets.publishTodos(list, username)
             }
-            .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) } }
+            .onFailure { e ->
+                if (_ui.value.todos.isNotEmpty()) Feedback.storedCopyStoodIn()
+                _ui.update { it.copy(loading = false, error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) }
+            }
     }
 
     private val _refreshing = MutableStateFlow(false)
@@ -182,7 +186,10 @@ class TodosViewModel @Inject constructor(
         _ui.update { st -> st.copy(todos = st.todos.map { if (it.id == todo.id) it.copy(done = done, doneAt = doneAt) else it }.arranged()) }
         viewModelScope.launch {
             runCatching { backendClient.updateTodo(s.username, todo.id, done, token, doneAt) }
-                .onFailure { _ui.update { st -> st.copy(todos = st.todos.map { if (it.id == todo.id) todo else it }.arranged()) } }
+                .onFailure { e ->
+                    _ui.update { st -> st.copy(todos = st.todos.map { if (it.id == todo.id) todo else it }.arranged()) }
+                    Feedback.failed(e) { it.notSaved }
+                }
         }
     }
 
@@ -199,6 +206,7 @@ class TodosViewModel @Inject constructor(
                 .onSuccess {
                     _ui.update { st -> st.copy(submitting = false, todos = st.todos.map { if (it.id == todo.id) it.copy(title = title, details = details, dueAt = dueAt) else it }.arranged()) }
                     onDone()
+                    Feedback.done { it.saved }
                 }
                 .onFailure { e -> _ui.update { it.copy(submitting = false, addError = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.tasks.saveFailed) } }
         }
@@ -211,6 +219,12 @@ class TodosViewModel @Inject constructor(
         _ui.update { it.copy(todos = it.todos.filterNot { t -> t.id == todo.id }) }
         viewModelScope.launch {
             runCatching { backendClient.deleteTodo(s.username, todo.id, token) }
+                .onSuccess { Feedback.done { it.deleted } }
+                .onFailure { e ->
+                    // Didn't go: it comes back, also where the list can't be read again to say so.
+                    _ui.update { st -> if (st.todos.any { it.id == todo.id }) st else st.copy(todos = (st.todos + todo).arranged()) }
+                    Feedback.failed(e) { it.notDeleted }
+                }
             load(s.username, token)
         }
     }
@@ -224,6 +238,7 @@ class TodosViewModel @Inject constructor(
             if (!appState.onStoredCopy) return
             outbox.enqueue(OutboxItem.Kind.Todo, s.username, title, details, dueAt)
             onDone()
+            Feedback.info { it.queued }
             return
         }
         viewModelScope.launch {
@@ -240,6 +255,7 @@ class TodosViewModel @Inject constructor(
             }
             _ui.update { it.copy(submitting = false) }
             onDone()
+            if (failure == null) Feedback.done { it.todoAdded } else Feedback.info { it.queued }
             load(s.username, token)
         }
     }

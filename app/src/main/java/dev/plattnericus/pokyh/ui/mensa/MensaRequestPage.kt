@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.ui.theme.legible
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -277,7 +278,7 @@ private fun day(iso: String, locale: Locale): String? = runCatching {
 fun RequestStatusChip(status: String) {
     val t = strings().mensaRequest
     val (text, icon, ink) = when (status) {
-        MensaRequest.DONE -> Triple(t.reqStatusDone, PokyhIcons.ok, Brand.success)
+        MensaRequest.DONE -> Triple(t.reqStatusDone, PokyhIcons.ok, Brand.success.legible)
         MensaRequest.DISMISSED -> Triple(t.reqStatusDismissed, PokyhIcons.moderationBan, PokyhTheme.colors.textSecondary)
         else -> Triple(t.reqStatusOpen, PokyhIcons.clock, PokyhDecorative.butter(PokyhTheme.colors.isDark).ink)
     }

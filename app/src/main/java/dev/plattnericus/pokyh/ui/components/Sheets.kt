@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
  * before it can move. It always opens in full: with a step in between, back only took it halfway down.
  *
  * [leaves] false: only an answer in it closes it, no swipe, no tap beside it, no back.
+ * [typed] true: something was written in it. A swipe or a tap beside it, which happen by accident, then
+ * don't take it away; back and its own buttons do.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,18 +54,20 @@ fun PokyhSheet(
     onDismissRequest: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     leaves: Boolean = true,
+    typed: Boolean = false,
     containerColor: Color = PokyhTheme.colors.surface,
     dragHandle: @Composable () -> Unit = { SheetHandle() },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val above = aboveHere()
+    val loose = leaves && !typed
     if (above == null) {
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = Modifier.sheetBelowStatusBar(),
             sheetState = sheetState,
-            sheetGesturesEnabled = leaves,
-            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = leaves),
+            sheetGesturesEnabled = loose,
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = leaves, shouldDismissOnClickOutside = loose),
             shape = PokyhShapes.sheet,
             containerColor = containerColor,
             dragHandle = dragHandle,
@@ -73,6 +77,7 @@ fun PokyhSheet(
     }
     above.Show(covers = true) {
         val leave by rememberUpdatedState(onDismissRequest)
+        val closes by rememberUpdatedState(loose)
         val focus = LocalFocusManager.current
         val scope = rememberCoroutineScope()
         // Two things slide at once otherwise: what the page still waits for comes when the sheet stands.
@@ -86,15 +91,16 @@ fun PokyhSheet(
         Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
             TapAway(
                 onDismiss = {
-                    if (leaves) scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) leave() }
+                    if (closes) scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) leave() }
                 },
                 modifier = Modifier.drawBehind { drawRect(dark, alpha = shade.value) },
+                closes = loose,
             )
             BottomSheet(
                 modifier = Modifier.sheetBelowStatusBar().align(Alignment.TopCenter),
                 state = sheetState,
                 onDismissRequest = { leave() },
-                gesturesEnabled = leaves,
+                gesturesEnabled = loose,
                 backHandlerEnabled = leaves,
                 dragHandle = dragHandle,
                 contentWindowInsets = { BottomSheetDefaults.modalWindowInsets },

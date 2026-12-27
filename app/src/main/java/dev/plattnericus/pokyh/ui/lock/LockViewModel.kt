@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.lock
 
+import dev.plattnericus.pokyh.state.Feedback
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,7 @@ class LockViewModel @Inject constructor(
     fun removeAccount(username: String) {
         appState.removeAccount(username)
         if (accounts.value.none { it.username != username }) appState.leaveEmptyLock()
+        Feedback.done(onLockScreen = true) { it.accountRemoved }
     }
 
     /**

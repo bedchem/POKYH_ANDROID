@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.theme.legible
 import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
 import androidx.compose.foundation.layout.Arrangement
@@ -146,7 +147,7 @@ fun MessageDetailScreen(
                             Text(strings().messages.confirmTitle, style = PokyhType.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = tone.ink)
                             Text(strings().messages.confirmText(detail.senderName), style = PokyhType.footnote, color = tone.ink)
                             PokyhPrimaryButton(text = strings().messages.confirmAction, loading = ui.confirming, enabled = !ui.confirming, onClick = viewModel::confirmRead)
-                            if (ui.confirmFailed) Text(strings().messages.confirmFailed, style = PokyhType.footnote, color = Brand.danger)
+                            if (ui.confirmFailed) Text(strings().messages.confirmFailed, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
                         } else if (when_ != null) {
                             Text(
                                 rc.confirmedBy?.let { strings().messages.confirmDoneBy(it, when_) } ?: strings().messages.confirmDone(when_),
@@ -164,7 +165,7 @@ fun MessageDetailScreen(
                         ask.done -> Text(
                             if (!ask.isAgree) strings().messages.doneRead else if (ask.answer == "not_agree") strings().messages.doneNotAgree else strings().messages.doneAgree,
                             style = PokyhType.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                            color = if (ask.answer == "not_agree") PokyhTheme.colors.textSecondary else Brand.success,
+                            color = if (ask.answer == "not_agree") PokyhTheme.colors.textSecondary else Brand.success.legible,
                         )
                         ask.byParent -> Text(
                             strings().messages.askParent,
@@ -206,7 +207,7 @@ fun MessageDetailScreen(
                                     onClick = { viewModel.answerRegister("read") },
                                 )
                             }
-                            if (ui.answerFailed) Text(strings().messages.askFailed, style = PokyhType.footnote, color = Brand.danger)
+                            if (ui.answerFailed) Text(strings().messages.askFailed, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
                         }
                     }
                 }
@@ -242,10 +243,10 @@ fun MessageDetailScreen(
                 dev.plattnericus.pokyh.ui.components.PokyhTextButton(
                     text = strings().messages.delete,
                     icon = PokyhIcons.delete,
-                    color = Brand.danger,
+                    color = PokyhTheme.colors.dangerText,
                     onClick = { confirmDelete = true },
                 )
-                if (ui.deleteFailed) Text(strings().messages.deleteFailed, style = PokyhType.footnote, color = Brand.danger)
+                if (ui.deleteFailed) Text(strings().messages.deleteFailed, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
 
                 // A sent message can be taken back where WebUntis allows it (asks once more first).
                 if (detail.canRevoke) {
@@ -258,7 +259,7 @@ fun MessageDetailScreen(
                             onClick = { if (revokeArmed) { revokeArmed = false; viewModel.revoke() } else revokeArmed = true },
                         )
                         Text(strings().messages.revokeHint, style = PokyhType.caption, color = PokyhTheme.colors.textTertiary)
-                        if (ui.revokeFailed) Text(strings().messages.revokeFailed, style = PokyhType.footnote, color = Brand.danger)
+                        if (ui.revokeFailed) Text(strings().messages.revokeFailed, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
                     }
                 }
 
@@ -318,7 +319,7 @@ fun MessageDetailScreen(
                             Text(
                                 text = problem,
                                 style = PokyhType.footnote,
-                                color = Brand.danger,
+                                color = PokyhTheme.colors.dangerText,
                                 modifier = Modifier.padding(top = PokyhSpacing.sm),
                             )
                         }
@@ -372,7 +373,7 @@ fun MessageDetailScreen(
             containerColor = PokyhTheme.colors.surface,
             title = { Text(strings().messages.deleteConfirm(1), style = PokyhType.title3, color = PokyhTheme.colors.textPrimary) },
             confirmButton = {
-                PokyhTextButton(text = strings().messages.delete, color = Brand.danger, onClick = {
+                PokyhTextButton(text = strings().messages.delete, color = PokyhTheme.colors.dangerText, onClick = {
                     confirmDelete = false
                     ui.detail?.let { d -> viewModel.deleteMessage(d.id, onNavigateBack) }
                 })
@@ -500,7 +501,7 @@ private fun ReadStatusSheet(list: List<dev.plattnericus.pokyh.data.model.ReadSta
             Text(t.readStatusTitle, style = PokyhType.title2, color = PokyhTheme.colors.textPrimary)
             when {
                 loading -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = PokyhTheme.colors.textTertiary)
-                failed -> Text(t.readStatusFailed, style = PokyhType.callout, color = Brand.danger)
+                failed -> Text(t.readStatusFailed, style = PokyhType.callout, color = PokyhTheme.colors.dangerText)
                 else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                     items(list.flatMap { r -> if (r.people.size > 1) r.people.map { (n, at) -> Triple(n, r.className.ifEmpty { r.name }, at) } else listOf(Triple(r.name, r.className, r.confirmedAt)) }) { (name, group, at) ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.iconText)) {
@@ -512,7 +513,7 @@ private fun ReadStatusSheet(list: List<dev.plattnericus.pokyh.data.model.ReadSta
                             Text(
                                 at?.let { t.readConfirmedOn(MessageFormat.fullDate(it)) } ?: t.readPending,
                                 style = PokyhType.caption,
-                                color = if (at != null) Brand.success else PokyhTheme.colors.textTertiary,
+                                color = if (at != null) Brand.success.legible else PokyhTheme.colors.textTertiary,
                             )
                         }
                     }

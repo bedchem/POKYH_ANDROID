@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.messages
 
+import dev.plattnericus.pokyh.ui.theme.legible
 import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.ui.components.fieldSurface
 import android.content.Context
@@ -96,6 +97,7 @@ fun ComposeMessageSheet(
     PokyhSheet(
         onDismissRequest = ::dismiss,
         sheetState = sheetState,
+        typed = state.sending || state.savingDraft || (state.hasChanges && !state.sent && !state.draftSaved),
     ) {
         if (pickingRecipients && viewModel.isRegister) {
             RegisterRecipientPicker(state = state, viewModel = viewModel, onDone = { pickingRecipients = false })
@@ -308,10 +310,10 @@ private fun ComposeForm(
             Text(
                 text = strings().messages.recipientsFailed,
                 style = PokyhType.footnote,
-                color = Brand.warning,
+                color = Brand.warning.legible,
             )
         }
-        state.error?.let { message -> SheetBanner(text = message, color = Brand.danger) }
+        state.error?.let { message -> SheetBanner(text = message, color = PokyhTheme.colors.dangerText) }
         if (state.sent) SheetBanner(text = if (state.isReply) strings().messages.replySent else strings().messages.messageSent, color = Brand.success)
     }
 }
@@ -485,7 +487,7 @@ private fun SheetBanner(text: String, color: androidx.compose.ui.graphics.Color)
     Text(
         text = text,
         style = PokyhType.footnote,
-        color = color,
+        color = color.legible,
         modifier = Modifier
             .fillMaxWidth()
             .nestedSurface(PokyhShapes.lg)

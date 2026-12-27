@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.state.Pull
 import kotlinx.coroutines.Job
@@ -44,7 +45,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhSection
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.TopBarNav
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
@@ -102,7 +102,10 @@ class DevicesViewModel @Inject constructor(
         _ui.update { it.copy(busy = device.id, actionError = false) }
         viewModelScope.launch {
             runCatching { appState.withFreshApiToken { backendClient.signOutDevice(device.id, it) } }
-                .onSuccess { _ui.update { s -> s.copy(busy = null, devices = s.devices?.filterNot { it.id == device.id }) } }
+                .onSuccess {
+                    _ui.update { s -> s.copy(busy = null, devices = s.devices?.filterNot { it.id == device.id }) }
+                    Feedback.done { it.deviceSignedOut }
+                }
                 .onFailure { _ui.update { it.copy(busy = null, actionError = true) } }
         }
     }
@@ -146,7 +149,7 @@ fun DevicesScreen(onNavigateBack: () -> Unit, viewModel: DevicesViewModel = hilt
                 }
                 return@LazyColumn
             }
-            if (ui.actionError) item(key = "err") { Text(t.devicesFailed, style = PokyhType.footnote, color = Brand.danger) }
+            if (ui.actionError) item(key = "err") { Text(t.devicesFailed, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
             item(key = "this") {
                 PokyhSection(title = t.thisDevice, modifier = Modifier.fadeIn()) {
                     if (ui.devices == null) ListSkeleton() else PokyhCard(padding = 0.dp) {
@@ -166,7 +169,7 @@ fun DevicesScreen(onNavigateBack: () -> Unit, viewModel: DevicesViewModel = hilt
                                 if (confirmOthers) PokyhTextButton(text = strings().common.cancel, color = PokyhTheme.colors.textSecondary, onClick = { confirmOthers = false })
                                 PokyhTextButton(
                                     text = if (confirmOthers) t.signOutOthersConfirm else t.signOutOthers,
-                                    color = Brand.danger,
+                                    color = PokyhTheme.colors.dangerText,
                                     onClick = { if (confirmOthers) { confirmOthers = false; viewModel.signOutOthers() } else confirmOthers = true },
                                     enabled = ui.busy != "others",
                                 )
@@ -254,7 +257,7 @@ private fun DeviceRow(d: BackendClient.DeviceSession, busy: Boolean, onSignOut: 
             Text(t.lastActive(whenText(d.lastUsedAt)), style = PokyhType.caption, color = colors.textTertiary)
         }
         if (onSignOut != null) {
-            PokyhTextButton(text = t.signOutShort, color = Brand.danger, onClick = onSignOut, enabled = !busy)
+            PokyhTextButton(text = t.signOutShort, color = PokyhTheme.colors.dangerText, onClick = onSignOut, enabled = !busy)
         }
     }
 }

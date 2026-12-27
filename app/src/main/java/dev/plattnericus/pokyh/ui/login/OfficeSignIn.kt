@@ -37,7 +37,6 @@ import dev.plattnericus.pokyh.data.untis.AppKey
 import dev.plattnericus.pokyh.ui.components.PokyhPrimaryButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextButton
 import dev.plattnericus.pokyh.ui.components.PokyhTextField
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
@@ -135,7 +134,7 @@ internal fun OfficeSignInSheet(school: School, initialUser: String, busy: Boolea
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(t.officeKeyHint, style = PokyhType.caption, color = PokyhTheme.colors.textTertiary)
-            (problem ?: error)?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+            (problem ?: error)?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
             PokyhPrimaryButton(
                 text = if (busy) t.signingIn else t.signIn,
                 loading = busy,

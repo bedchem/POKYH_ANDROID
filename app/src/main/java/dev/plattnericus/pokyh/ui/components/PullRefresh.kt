@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import dev.plattnericus.pokyh.data.network.SharedAnswers
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.ui.theme.PokyhMotion
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
 import dev.plattnericus.pokyh.ui.theme.rememberHaptics
@@ -47,11 +49,13 @@ fun PokyhPullRefresh(
     val state = rememberPullToRefreshState()
     val running by rememberUpdatedState(refreshing)
     var working by remember { mutableStateOf(false) }
+    var storedBefore by remember { mutableIntStateOf(0) }
     LaunchedEffect(working) {
         if (!working) return@LaunchedEffect
         delay(MIN_WORK_MS)
         snapshotFlow { running }.first { !it }
         working = false
+        Feedback.refreshed(storedBefore)
     }
     // Felt where it can be let go.
     val haptics = rememberHaptics()
@@ -63,6 +67,7 @@ fun PokyhPullRefresh(
             .clipToBounds()
             .pullToRefresh(isRefreshing = working, state = state, enabled = enabled) {
                 working = true
+                storedBefore = Feedback.standInCopies
                 // Asked for by hand: nothing read a moment ago answers it.
                 SharedAnswers.forget()
                 onRefresh()

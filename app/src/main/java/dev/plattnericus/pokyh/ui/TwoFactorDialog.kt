@@ -56,7 +56,7 @@ fun TwoFactorDialog(appState: AppState) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(PokyhSpacing.md)) {
                 Text(s.codeHint, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
                 if (current.wrongCode) {
-                    Text(s.codeWrong, style = PokyhType.callout, color = dev.plattnericus.pokyh.ui.theme.Brand.danger)
+                    Text(s.codeWrong, style = PokyhType.callout, color = PokyhTheme.colors.dangerText)
                 }
                 PokyhTextField(
                     value = code,

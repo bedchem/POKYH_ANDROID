@@ -329,6 +329,7 @@ private fun AddTodoSheet(
     PokyhSheet(
         onDismissRequest = ::dismiss,
         sheetState = sheetState,
+        typed = submitting || title != editing?.title.orEmpty() || details != editing?.details.orEmpty(),
     ) {
         Column(
             modifier = Modifier
@@ -390,7 +391,7 @@ private fun AddTodoSheet(
                     ),
                 )
             }
-            if (error != null) Text(error, style = PokyhType.footnote, color = Brand.danger)
+            if (error != null) Text(error, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
             Spacer(Modifier.size(PokyhSpacing.xs))
             Row(
                 modifier = Modifier.fillMaxWidth(),

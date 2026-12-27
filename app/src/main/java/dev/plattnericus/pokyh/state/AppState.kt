@@ -451,6 +451,12 @@ class AppState @Inject constructor(
     val serverBack: SharedFlow<Unit> = _serverBack.asSharedFlow()
 
     init {
+        // What says how something went stays silent while nobody is signed in on screen.
+        scope.launch {
+            combine(_phase, _isOffline) { phase, offline -> (phase != Phase.Authed) to offline }
+                .distinctUntilChanged()
+                .collect { (locked, offline) -> Feedback.follow(locked, offline) }
+        }
         scope.launch { serviceWatch.run() }
         scope.launch {
             serviceWatch.back.collect {
@@ -1713,6 +1719,7 @@ class AppState @Inject constructor(
             // The name first: the list never shows someone without one.
             if (name.isNotBlank()) prefsStore.nameBlocked(account, mapOf(id to name))
             prefsStore.blockPerson(account, id)
+            Feedback.done { it.blocked(name.ifBlank { I18n.s.common.unknownPerson }) }
             scheduleReminders()
         }
     }
@@ -1733,7 +1740,7 @@ class AppState @Inject constructor(
 
     fun unblockEveryone() {
         val account = _session.value?.username ?: return
-        scope.launch { prefsStore.unblockAll(account); scheduleReminders() }
+        scope.launch { prefsStore.unblockAll(account); Feedback.done { it.unblocked }; scheduleReminders() }
     }
 
     /** The class reminders' alarms anew: those of blocked people stay quiet. */

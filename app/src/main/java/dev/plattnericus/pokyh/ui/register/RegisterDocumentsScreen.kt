@@ -43,7 +43,6 @@ import dev.plattnericus.pokyh.ui.components.PokyhTopBar
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.openOrShareFile
 import dev.plattnericus.pokyh.ui.messages.AttachmentViewer
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -92,7 +91,7 @@ fun RegisterDocumentsScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlace
                 Text(t.reportText, style = PokyhType.footnote, color = tone.ink)
                 PokyhPrimaryButton(text = t.reportOpen, icon = PokyhIcons.filePdf, loading = st.opening == "report", enabled = st.opening == null, onClick = viewModel::openReport)
             }
-            st.openFailed?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+            st.openFailed?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
 
             when {
                 st.loading -> ListSkeleton(rows = 3)

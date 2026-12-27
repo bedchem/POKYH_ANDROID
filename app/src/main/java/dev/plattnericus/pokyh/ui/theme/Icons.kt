@@ -95,6 +95,7 @@ object PokyhIcons {
     val verified get() = PhFill.SealCheck
     val failed get() = PhFill.XCircle
     val warningBadge get() = PhFill.WarningCircle
+    val infoBadge get() = PhFill.Info
     val warningSign get() = Ph.Warning
 
     // ── Moderation (a moderator's warning, mute or ban) ──────────────────────

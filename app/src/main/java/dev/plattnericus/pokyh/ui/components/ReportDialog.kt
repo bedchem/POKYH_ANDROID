@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import androidx.compose.ui.window.DialogProperties
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -31,7 +32,6 @@ import androidx.compose.ui.window.Dialog
 import dev.plattnericus.pokyh.core.i18n.I18n
 import dev.plattnericus.pokyh.core.i18n.strings
 import dev.plattnericus.pokyh.data.network.Config
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhDecorative
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
@@ -70,7 +70,11 @@ internal fun ReportDialog(thing: Reportable, onDismiss: () -> Unit, onSend: susp
     var sendFailed by remember { mutableStateOf(false) }
     val chosenTone = PokyhDecorative.periwinkle(colors.isDark)
     val comment = thing == Reportable.Comment
-    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+    Dialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        // A tap beside it doesn't take away what was written; back and "Abbrechen" do.
+        properties = DialogProperties(dismissOnClickOutside = reason.isBlank()),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -123,7 +127,7 @@ internal fun ReportDialog(thing: Reportable, onDismiss: () -> Unit, onSend: susp
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (sendFailed) Text(c.commentFailed, style = PokyhType.caption, color = Brand.danger)
+            if (sendFailed) Text(c.commentFailed, style = PokyhType.caption, color = PokyhTheme.colors.dangerText)
             AnswerRow(
                 cancel = c.cancel,
                 onCancel = onDismiss,

@@ -541,7 +541,7 @@ private fun AbsenceActions(
                 }
             }
         }
-        letterError?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+        letterError?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
         if (!beside) calculate(Modifier.fillMaxWidth())
     }
 }
@@ -617,7 +617,7 @@ private fun AbsenceRow(
                     }
                     if (line.isNotEmpty()) Text(line, style = PokyhType.footnote, color = colors.textSecondary)
                 }
-                deleteState?.error?.let { Text(it, style = PokyhType.footnote.semibold(), color = Brand.danger) }
+                deleteState?.error?.let { Text(it, style = PokyhType.footnote.semibold(), color = PokyhTheme.colors.dangerText) }
             }
         }
         FlowRow(

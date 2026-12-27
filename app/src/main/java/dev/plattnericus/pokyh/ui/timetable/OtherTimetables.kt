@@ -134,7 +134,7 @@ internal fun OtherTimetableSheet(source: TimetableSource?, viewModel: TimetableV
                 // One row, as tall as a real one: most schools show the own class alone.
                 loading -> Box(Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) { SkeletonTextPair() }
                 kind in failed -> Column(verticalArrangement = Arrangement.spacedBy(PokyhSpacing.sm)) {
-                    Text(t.otherFailed, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = Brand.danger)
+                    Text(t.otherFailed, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.dangerText)
                     PokyhSecondaryButton(text = strings().common.retry, icon = PokyhIcons.refresh, onClick = { viewModel.loadFilters(kind, force = true) })
                 }
                 shown.isEmpty() -> Text(t.otherNone, style = PokyhType.callout, color = colors.textSecondary, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))

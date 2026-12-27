@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.settings
 
+import dev.plattnericus.pokyh.ui.theme.legible
+import dev.plattnericus.pokyh.state.Feedback
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.plattnericus.pokyh.ui.components.PokyhMenu
 import dev.plattnericus.pokyh.ui.components.PokyhSheet
@@ -139,7 +141,7 @@ internal class UntisAccountHolder(private val appState: AppState, val untis: Unt
             val ok = s != null && runCatching { call(s) }
                 .onFailure { e -> error = e.message?.takeIf { it.isNotBlank() && it != "session_expired" } ?: I18n.s.settings.saveError }
                 .isSuccess
-            if (!ok) show(UntisAccountLoad.Ready(before))
+            if (ok) Feedback.done { it.saved } else show(UntisAccountLoad.Ready(before))
             saving = null
         }
     }
@@ -381,8 +383,8 @@ private fun EmailSheet(current: String, onDismiss: () -> Unit, onSave: (String, 
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
-            message?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
-            if (saved) Text(t.acctEmailSaved, style = PokyhType.footnote, color = Brand.success)
+            message?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
+            if (saved) Text(t.acctEmailSaved, style = PokyhType.footnote, color = Brand.success.legible)
             PokyhPrimaryButton(
                 text = if (busy) t.acctEmailSaving else t.acctEmailSave,
                 loading = busy,
@@ -486,7 +488,7 @@ private fun TwoFactorSheet(disable: Boolean, appState: AppState, untis: UntisCli
                 }
                 "done" -> {
                     Text(t.tfDone, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary)
-                    Text(t.tfDoneNote, style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = Brand.warning)
+                    Text(t.tfDoneNote, style = PokyhType.footnote.copy(fontWeight = FontWeight.SemiBold), color = Brand.warning.legible)
                     PokyhPrimaryButton(text = strings().common.close, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
                 }
                 else -> {
@@ -496,7 +498,7 @@ private fun TwoFactorSheet(disable: Boolean, appState: AppState, untis: UntisCli
                         scope.launch {
                             val s = appState.session.value ?: return@launch
                             runCatching { untis.disableTwoFactor(s) }
-                                .onSuccess { onChanged(false); onDismiss() }
+                                .onSuccess { onChanged(false); onDismiss(); Feedback.done { it.twoFactorOff } }
                                 .onFailure { error = it.message }
                             busy = false
                         }
@@ -504,7 +506,7 @@ private fun TwoFactorSheet(disable: Boolean, appState: AppState, untis: UntisCli
                     PokyhTextButton(text = strings().common.cancel, color = PokyhTheme.colors.textSecondary, onClick = onDismiss)
                 }
             }
-            error?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+            error?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
         }
     }
 }

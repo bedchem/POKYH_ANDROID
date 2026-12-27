@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.core.i18n.TimetableStrings
 import dev.plattnericus.pokyh.core.util.Fmt
 import dev.plattnericus.pokyh.data.model.TimetableEntry
 import dev.plattnericus.pokyh.data.untis.MergedSlot
@@ -277,6 +278,28 @@ internal fun fieldParts(
         return parts.filter { it.second != PartMark.Plain }
     }
     return parts
+}
+
+/**
+ * A lesson for whoever hears the page: the day and the time first, which the grid only shows, and at the
+ * end what its colour says.
+ */
+internal fun spokenLesson(cell: GridCell, t: TimetableStrings, weekdays: List<String>): String {
+    val entry = cell.entry
+    val day = runCatching { java.time.LocalDate.of(entry.date / 10000, entry.date / 100 % 100, entry.date % 100).dayOfWeek }.getOrNull()
+    return listOfNotNull(
+        day?.let { weekdays.getOrNull(it.ordinal) },
+        "${hhmm(cell.actualStart ?: cell.startMinute)}–${hhmm(cell.actualEnd ?: cell.endMinute)}",
+        entry.subjectLong.ifEmpty { entry.subjectName }.ifEmpty { entry.note ?: "" },
+        entry.teacherName, entry.roomName,
+        when {
+            cell.isCancelled -> t.cancelled
+            entry.isExam || cell.kind == SlotKind.EXAM -> t.exam
+            cell.kind == SlotKind.EVENT -> t.event
+            cell.kind == SlotKind.REPLACEMENT || entry.isSubstitution -> t.substitution
+            else -> null
+        },
+    ).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 internal fun hhmm(totalMinutes: Int): String {

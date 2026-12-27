@@ -366,7 +366,7 @@ private fun BellRow(item: BellFeed.Item, now: Long, fresh: Boolean, leaving: Boo
                 Text(
                     subParts.filter { it.isNotEmpty() }.joinToString(" · "),
                     style = PokyhType.caption,
-                    color = if (item.overdue) Brand.danger else colors.textSecondary,
+                    color = if (item.overdue) colors.dangerText else colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

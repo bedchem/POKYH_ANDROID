@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -77,6 +78,7 @@ fun AboveHost(content: @Composable () -> Unit) {
                 propagateMinConstraints = true,
             ) { content() }
             for (layer in above.layers) key(layer.id) { CompositionLocalProvider(layer.locals) { layer.content() } }
+            FeedbackHost(Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -99,9 +101,9 @@ internal fun Above.Show(covers: Boolean, content: @Composable () -> Unit) {
     }
 }
 
-/** Takes every touch beside what is open, and closes it. */
+/** Takes every touch beside what is open, and closes it; with [closes] false it only takes them, and says nothing. */
 @Composable
-internal fun TapAway(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TapAway(onDismiss: () -> Unit, modifier: Modifier = Modifier, closes: Boolean = true) {
     val leave by rememberUpdatedState(onDismiss)
     val close = strings().common.close
     Box(
@@ -112,10 +114,12 @@ internal fun TapAway(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
                     leave()
                 }
             }
-            .semantics {
-                contentDescription = close
-                onClick { leave(); true }
-            },
+            .then(
+                if (!closes) Modifier else Modifier.semantics {
+                    contentDescription = close
+                    onClick { leave(); true }
+                },
+            ),
     )
 }
 

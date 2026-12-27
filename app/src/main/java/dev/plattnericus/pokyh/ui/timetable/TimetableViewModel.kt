@@ -1,5 +1,7 @@
 package dev.plattnericus.pokyh.ui.timetable
 
+import dev.plattnericus.pokyh.state.Feedback
+import dev.plattnericus.pokyh.core.i18n.FeedbackStrings
 import dev.plattnericus.pokyh.core.util.SchoolDay
 import dev.plattnericus.pokyh.core.calm.calmly
 import dev.plattnericus.pokyh.state.Pull
@@ -586,10 +588,15 @@ class TimetableViewModel @Inject constructor(
 
     /** "Diese Woche exportieren" — exports the week currently shown in the header. */
     fun exportWeek(context: Context) {
-        val entries = (_pages.value[_ui.value.weekOffset] as? WeekPageState.Data)?.entries.orEmpty()
-        if (entries.isEmpty()) return
+        // Not there (still loading, or no answer) isn't the same as a week without lessons.
+        val week = _pages.value[_ui.value.weekOffset] as? WeekPageState.Data ?: return Feedback.failed { it.notExported }
         val t = dev.plattnericus.pokyh.core.i18n.I18n.s.timetable
-        shareIcs(context, t.icsWeekFile, buildIcs(entries, t.icsWeekName))
+        share(context, week.entries, t.icsWeekFile, t.icsWeekName) { it.weekWithoutLessons }
+    }
+
+    private fun share(context: Context, entries: List<TimetableEntry>, file: String, name: String, ifEmpty: (FeedbackStrings) -> String) {
+        if (entries.isEmpty()) return Feedback.info(text = ifEmpty)
+        runCatching { shareIcs(context, file, buildIcs(entries, name)) }.onFailure { Feedback.failed { it.notExported } }
     }
 
     /** "Prüfungen exportieren" — [UntisClient] has no dedicated `upcomingExams` endpoint (unlike
@@ -601,16 +608,20 @@ class TimetableViewModel @Inject constructor(
             _ui.update { it.copy(exporting = true) }
             val todayNum = todayDateNum()
             val exams = mutableListOf<TimetableEntry>()
+            var missing: Throwable? = null
             for (w in 0..EXAM_LOOKAHEAD_WEEKS) {
                 val cached = _pages.value[w] as? WeekPageState.Data
                 val weekEntries = cached?.entries
-                    ?: runCatching { untisClient.timetable(session, session.studentId, mondayOf(w).toString()) }.getOrNull()
+                    ?: runCatching { untisClient.timetable(session, session.studentId, mondayOf(w).toString()) }.onFailure { missing = it }.getOrNull()
                     ?: emptyList()
                 exams += weekEntries.filter { it.isExam && it.date >= todayNum }
             }
             _ui.update { it.copy(exporting = false) }
             val t = dev.plattnericus.pokyh.core.i18n.I18n.s.timetable
-            if (exams.isNotEmpty()) shareIcs(context, t.icsExamsFile, buildIcs(exams, t.icsExamsName))
+            // "No exams" only where every week was read.
+            val reason = missing
+            if (exams.isEmpty() && reason != null) return@launch Feedback.failed(reason) { it.notExported }
+            share(context, exams, t.icsExamsFile, t.icsExamsName) { it.noExamsAhead }
         }
     }
 

@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.grades
 
+import dev.plattnericus.pokyh.ui.theme.legible
 import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.PokyhPullRefresh
 import dev.plattnericus.pokyh.ui.theme.PokyhPage
@@ -361,9 +362,9 @@ private fun RatioCard(positive: Int, negative: Int, modifier: Modifier = Modifie
         }
         Spacer(Modifier.size(PokyhSpacing.lg))
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$positive", style = PokyhType.statLarge, color = Brand.success)
+            Text("$positive", style = PokyhType.statLarge, color = Brand.success.legible)
             Text("/", style = PokyhType.title2, color = colors.textTertiary)
-            Text("$negative", style = PokyhType.title1.copy(fontWeight = FontWeight.ExtraBold), color = Brand.danger)
+            Text("$negative", style = PokyhType.title1.copy(fontWeight = FontWeight.ExtraBold), color = PokyhTheme.colors.dangerText)
         }
         Spacer(Modifier.size(PokyhSpacing.md))
         Row(Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.state.Feedback
 import kotlinx.coroutines.withContext
 import dev.plattnericus.pokyh.core.calm.Work
 import androidx.lifecycle.ViewModel
@@ -422,6 +423,7 @@ class AbsencesViewModel @Inject constructor(
                 }
                 _deleting.value = null
                 _absences.value = _absences.value.filterNot { it.id == a.id }
+                Feedback.done { it.absenceDeleted }
                 recompute()
                 load()
             } catch (e: AppError) {

@@ -742,7 +742,7 @@ fun ChangePasswordSheet(viewModel: ProfileViewModel, onDismiss: () -> Unit) {
                 PokyhTextField(old, { old = it }, label = I18n.s.profile.currentPassword, isPassword = true, enabled = !state.saving, modifier = Modifier.fillMaxWidth())
                 PokyhTextField(new, { new = it }, label = I18n.s.profile.newPassword, isPassword = true, enabled = !state.saving, modifier = Modifier.fillMaxWidth())
                 PokyhTextField(confirm, { confirm = it }, label = I18n.s.profile.repeatPassword, isPassword = true, enabled = !state.saving, modifier = Modifier.fillMaxWidth())
-                state.error?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+                state.error?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
                 PokyhPrimaryButton(
                     text = I18n.s.profile.changePassword,
                     icon = PokyhIcons.password,

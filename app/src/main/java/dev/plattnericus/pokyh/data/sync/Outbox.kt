@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.data.sync
 
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.core.status.NetworkMonitor
 import dev.plattnericus.pokyh.core.widgets.WidgetDataBridge
@@ -11,6 +12,7 @@ import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,7 +86,8 @@ class Outbox @Inject constructor(
         started = true
         scope.launch {
             mutex.withLock { restore() }
-            combine(appState.session, networkMonitor.online) { s, online -> Triple(s?.username, s?.apiToken, online) }
+            // The lock counts too: what was refused behind it waits to be said (see [flush]).
+            combine(appState.session, networkMonitor.online, appState.phase) { s, online, phase -> Triple(s?.username to phase, s?.apiToken, online) }
                 .distinctUntilChanged()
                 .collect { (_, token, online) -> if (token != null && online) flush() }
         }
@@ -141,37 +144,57 @@ class Outbox @Inject constructor(
     /** Send everything queued for the signed-in account. Safe to call any time. */
     fun flush() {
         scope.launch {
-            mutex.withLock {
+            val sent = mutex.withLock {
                 restore()
-                val session = appState.session.value ?: return@withLock
-                val token = session.apiToken ?: return@withLock
-                val mine = _pending.value.filter { it.username == session.username.trim().lowercase() }
-                for (item in mine) {
-                    val sent = try {
-                        when (item.kind) {
-                            OutboxItem.Kind.Todo ->
-                                backendClient.createTodo(session.username, item.title, item.text, item.date, token)
-                            OutboxItem.Kind.Reminder -> {
-                                // No class yet (still resolving, or none at all): keep it for later.
-                                val classId = session.classId ?: continue
-                                backendClient.createReminder(classId, item.title, item.text, item.date.orEmpty(), token)
-                            }
-                            OutboxItem.Kind.Tick ->
-                                backendClient.updateTodo(session.username, item.text, true, token, java.time.Instant.ofEpochMilli(item.createdAt).toString())
-                        }
-                        true
-                    } catch (e: Exception) {
-                        if (e.isConnectionProblem()) return@withLock // still offline — keep the rest
-                        // The sign-in ran out and could not be renewed now: not a refusal of the
-                        // item. Kept for the next token, which starts another flush.
-                        if ((e as? AppError)?.httpCode == 401) return@withLock
-                        if (item.kind == OutboxItem.Kind.Tick) widgets.untickTodo(item.text)
-                        true // rejected by the server: drop it rather than retry forever
+                sendQueued()
+            }
+            if (sent > 0) Feedback.done { it.queuedSent(sent) }
+        }
+    }
+
+    /** How many entries went out; none where one was refused, that weighs more and says so itself. */
+    private suspend fun sendQueued(): Int {
+        val session = appState.session.value ?: return 0
+        val token = session.apiToken ?: return 0
+        val mine = _pending.value.filter { it.username == session.username.trim().lowercase() }
+        var sent = 0
+        var refused = false
+        for (item in mine) {
+            try {
+                when (item.kind) {
+                    OutboxItem.Kind.Todo ->
+                        backendClient.createTodo(session.username, item.title, item.text, item.date, token)
+                    OutboxItem.Kind.Reminder -> {
+                        // No class yet (still resolving, or none at all): keep it for later.
+                        val classId = session.classId ?: continue
+                        backendClient.createReminder(classId, item.title, item.text, item.date.orEmpty(), token)
                     }
-                    if (sent) persist(_pending.value.filterNot { it.id == item.id })
+                    OutboxItem.Kind.Tick ->
+                        backendClient.updateTodo(session.username, item.text, true, token, java.time.Instant.ofEpochMilli(item.createdAt).toString())
+                }
+                // A tick in the widget isn't something written offline.
+                if (item.kind != OutboxItem.Kind.Tick) sent++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.isConnectionProblem()) break // still offline — keep the rest
+                // The sign-in ran out and could not be renewed now: not a refusal of the
+                // item. Kept for the next token, which starts another flush.
+                if ((e as? AppError)?.httpCode == 401) break
+                // Rejected by the server: dropped rather than retried forever, and said.
+                if (item.kind == OutboxItem.Kind.Tick) {
+                    widgets.untickTodo(item.text)
+                    Feedback.failed(e) { it.notSaved }
+                } else {
+                    // Locked: nobody would see that it was refused. The next round says it.
+                    if (Feedback.isLocked) continue
+                    refused = true
+                    Feedback.failed(e) { it.queuedRefused(item.title) }
                 }
             }
+            persist(_pending.value.filterNot { it.id == item.id })
         }
+        return if (refused) 0 else sent
     }
 
     /** "Alle Daten löschen" — the queue goes with everything else. */

@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.state.Feedback
 import dev.plattnericus.pokyh.ui.components.PokyhMenu
 import androidx.compose.ui.graphics.graphicsLayer
 import dev.plattnericus.pokyh.core.util.dateFormat
@@ -276,6 +277,7 @@ private fun Bubble(row: ChatRowItem.Message, waiting: Boolean, editing: Boolean,
                 DropdownMenuItem(text = { Text(s.profile.copy) }, onClick = {
                     menu = false
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(t.chatTeam, m.text.orEmpty()))) }
+                    Feedback.copied()
                 })
             }
         }

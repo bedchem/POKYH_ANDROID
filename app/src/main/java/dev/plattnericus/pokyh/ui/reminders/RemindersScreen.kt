@@ -77,7 +77,6 @@ import dev.plattnericus.pokyh.ui.components.SwipeToDeleteBackground
 import dev.plattnericus.pokyh.ui.components.TopBarNav
 import dev.plattnericus.pokyh.ui.components.reportByMail
 import dev.plattnericus.pokyh.ui.profile.PokyhDialog
-import dev.plattnericus.pokyh.ui.theme.Brand
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhShapes
 import dev.plattnericus.pokyh.ui.theme.PokyhSpacing
@@ -453,6 +452,7 @@ internal fun AddReminderSheet(
     PokyhSheet(
         onDismissRequest = ::dismiss,
         sheetState = sheetState,
+        typed = submitting || title != editing?.title.orEmpty() || body != editing?.body.orEmpty(),
     ) {
         Column(
             modifier = Modifier
@@ -506,7 +506,7 @@ internal fun AddReminderSheet(
             }
 
             Spacer(Modifier.size(PokyhSpacing.xs))
-            if (error != null) Text(error, style = PokyhType.footnote, color = Brand.danger)
+            if (error != null) Text(error, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.md),

@@ -2,6 +2,7 @@
 
 package dev.plattnericus.pokyh.ui.absences
 
+import dev.plattnericus.pokyh.ui.theme.legible
 import dev.plattnericus.pokyh.ui.components.PokyhSheet
 import dev.plattnericus.pokyh.core.util.dateFormat
 import dev.plattnericus.pokyh.ui.components.fieldSurface
@@ -131,6 +132,7 @@ fun ReportAbsenceSheet(viewModel: AbsencesViewModel, onDismiss: () -> Unit) {
             else -> null
         },
         onDismiss = onDismiss,
+        typed = form.saving || text.isNotBlank(),
     ) {
         if (pickingLessons) {
             LessonPicker(
@@ -271,6 +273,7 @@ fun ExcuseAbsenceSheet(
         autoClose = result?.failed.isNullOrEmpty(),
         onBack = if (pickingReason) ({ pickingReason = false }) else null,
         onDismiss = onDismiss,
+        typed = form.saving || (text.isNotBlank() && result == null),
     ) {
         if (pickingReason) {
             ReasonList(
@@ -335,7 +338,7 @@ fun ExcuseAbsenceSheet(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (noTeacher) Text(if (form.teacherUnclear) t.exTeacherUnclear else t.exNoTeacher, style = PokyhType.footnote, color = Brand.danger)
+                if (noTeacher) Text(if (form.teacherUnclear) t.exTeacherUnclear else t.exNoTeacher, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
             }
             ReasonField(reason = reason, enabled = !form.saving, onClick = { pickingReason = true })
             PokyhTextField(
@@ -377,6 +380,8 @@ internal fun AbsenceSheetFrame(
     doneText: String,
     onBack: (() -> Unit)?,
     onDismiss: () -> Unit,
+    /** Something was written in it, or it is just being sent. */
+    typed: Boolean = false,
     doneDetail: String? = null,
     doneWarning: String? = null,
     autoClose: Boolean = true,
@@ -408,6 +413,8 @@ internal fun AbsenceSheetFrame(
             }
         },
         sheetState = sheetState,
+        // From a step inside, a swipe only leads back to the form.
+        typed = typed && !done && onBack == null,
     ) {
         Column(
             modifier = Modifier
@@ -446,7 +453,7 @@ internal fun AbsenceSheetFrame(
                     }
                     Text(doneText, style = PokyhType.headline, color = PokyhTheme.colors.textPrimary)
                     doneDetail?.let { Text(it, style = PokyhType.callout, color = PokyhTheme.colors.textSecondary) }
-                    doneWarning?.let { Text(it, style = PokyhType.footnote.semibold(), color = Brand.danger) }
+                    doneWarning?.let { Text(it, style = PokyhType.footnote.semibold(), color = PokyhTheme.colors.dangerText) }
                 }
             } else {
                 content()
@@ -621,7 +628,7 @@ internal fun SheetMessage(text: String, color: androidx.compose.ui.graphics.Colo
     Text(
         text = text,
         style = PokyhType.footnote,
-        color = color,
+        color = color.legible,
         modifier = Modifier
             .fillMaxWidth()
             .nestedSurface(PokyhShapes.lg)

@@ -135,7 +135,7 @@ fun PasswordResetSheet(viewModel: LoginViewModel, initialUsername: String, onDis
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                state.error?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+                state.error?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
                 PokyhPrimaryButton(
                     text = strings().login.resetSend,
                     icon = PokyhIcons.sendMessage,

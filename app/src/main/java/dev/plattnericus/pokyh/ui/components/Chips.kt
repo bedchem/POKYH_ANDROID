@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.components
 
+import dev.plattnericus.pokyh.ui.theme.legible
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,12 +62,13 @@ fun StatusLabel(
     icon: ImageVector,
     modifier: Modifier = Modifier,
 ) {
+    val ink = color.legible
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PokyhSpacing.xs),
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(13.dp))
-        Text(text, style = PokyhType.caption, color = color, maxLines = 1, softWrap = false)
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp))
+        Text(text, style = PokyhType.caption, color = ink, maxLines = 1, softWrap = false)
     }
 }

@@ -56,7 +56,7 @@ import dev.plattnericus.pokyh.data.untis.DayKind
  * `adb shell am start -n dev.plattnericus.project.debug/dev.plattnericus.pokyh.debug.DebugGalleryActivity`
  * (`--ez dark true` for the dark theme; `--es recap summary` shows only the recap's last page,
  * full screen, as the story has it; `--es art scenes` every drawing, see [ArtGallery], in the art style
- * `--es style pixel|clean`; `--es form report|reminder|rows|delete|licenses|comments|blocked|parentdays` a form or dialog; `--es motion opening|page`, see [MotionGallery]).
+ * `--es style pixel|clean`; `--es form report|reminder|rows|delete|licenses|comments|blocked|parentdays|notes` a form or dialog; `--es motion opening|page`, see [MotionGallery]).
  */
 @AndroidEntryPoint
 class DebugGalleryActivity : FragmentActivity() {
@@ -80,6 +80,7 @@ class DebugGalleryActivity : FragmentActivity() {
                     when {
                         motion != null -> MotionGallery(motion)
                         form == "parentdays" -> ParentDaysSamples(intent.getStringExtra("part") ?: "home")
+                        form == "notes" -> FeedbackSamples()
                         form != null -> FormGallery(form)
                         art != null -> ArtGallery(art, style, onStyle = { style = it })
                         recap == "summary" -> RecapLastPage()

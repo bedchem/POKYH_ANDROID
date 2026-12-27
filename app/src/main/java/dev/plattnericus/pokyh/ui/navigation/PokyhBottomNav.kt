@@ -63,6 +63,9 @@ private val PillWidth = 64.dp
 private val PillHeight = 32.dp
 private val TabHeight = 56.dp
 
+/** Without what the phone itself keeps free under it. */
+internal val BottomNavHeight = TabHeight + 16.dp
+
 /**
  * The bottom navigation, as the web's phone bar (components/app/AppShell.tsx, `BottomBar`):
  * the nav tone, its top corners rounded, 8dp around the tabs. The current tab sits on a

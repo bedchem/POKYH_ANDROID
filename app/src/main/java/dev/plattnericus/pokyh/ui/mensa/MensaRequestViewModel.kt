@@ -1,5 +1,6 @@
 package dev.plattnericus.pokyh.ui.mensa
 
+import dev.plattnericus.pokyh.state.Feedback
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -75,7 +76,9 @@ class MensaRequestViewModel @Inject constructor(
     fun stopEditing() = _form.update { it.copy(editing = false, problem = null) }
 
     fun submit() = work {
+        val changing = _form.value.editing
         val problem = requests.send(_form.value.fields)
+        if (problem == null) Feedback.done { if (changing) it.saved else it.requestSent }
         _form.update { it.copy(problem = problem, editing = it.editing && problem != null) }
     }
 
@@ -83,6 +86,7 @@ class MensaRequestViewModel @Inject constructor(
         if (requests.withdraw()) {
             chat.forget()
             _form.value = Form(busy = true)
+            Feedback.done { it.requestWithdrawn }
         } else {
             _form.update { it.copy(problem = MensaRequests.SendProblem.Failed) }
         }

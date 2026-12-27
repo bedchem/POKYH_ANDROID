@@ -101,7 +101,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            documents.openFailed?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+            documents.openFailed?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
             if (st.future) {
                 PokyhCard {
                     Text(t.addTitle, style = PokyhType.callout.copy(fontWeight = FontWeight.SemiBold), color = PokyhTheme.colors.textPrimary)
@@ -120,7 +120,7 @@ fun RegisterNotebookScreen(onNavigateBack: () -> Unit, viewModel: RegisterPlaces
                         }
                     }
                     PokyhTextField(value = text, onValueChange = { text = it }, placeholder = t.addPlaceholder)
-                    st.addError?.let { Text(it, style = PokyhType.footnote, color = Brand.danger) }
+                    st.addError?.let { Text(it, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText) }
                     PokyhPrimaryButton(
                         text = t.add,
                         loading = st.adding,
@@ -229,6 +229,6 @@ private fun NotebookRow(item: NotebookItem, busy: Boolean, failed: Boolean, view
         item.files.forEach { f ->
             PokyhTextButton(text = f.name, icon = PokyhIcons.attachment, onClick = { viewModel.openTeacherFile(f) }, modifier = Modifier.padding(start = 52.dp))
         }
-        if (failed) Text(t.saveFailed, style = PokyhType.footnote, color = Brand.danger)
+        if (failed) Text(t.saveFailed, style = PokyhType.footnote, color = PokyhTheme.colors.dangerText)
     }
 }

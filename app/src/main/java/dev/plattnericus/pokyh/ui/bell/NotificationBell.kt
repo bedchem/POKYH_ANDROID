@@ -102,14 +102,17 @@ fun NotificationBell(onNavigate: (String) -> Unit, viewModel: BellViewModel = hi
     }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { store.resumed() }
 
-    // The bell rings once whenever the count goes up.
+    dev.plattnericus.pokyh.core.calm.HoldOpening { state.counted }
+
+    // The bell rings once whenever the count goes up; not for the first one it has.
     val ring = remember { Animatable(0f) }
-    var lastCount by remember { mutableStateOf(state.newCount) }
-    LaunchedEffect(state.newCount) {
-        if (state.newCount > lastCount) {
+    var lastCount by remember { mutableStateOf(state.newCount.takeIf { state.counted }) }
+    LaunchedEffect(state.newCount, state.counted) {
+        val before = lastCount
+        lastCount = state.newCount.takeIf { state.counted }
+        if (before != null && state.newCount > before) {
             for (angle in listOf(14f, -12f, 9f, -6f, 3f, 0f)) ring.animateTo(angle, tween(70))
         }
-        lastCount = state.newCount
     }
 
     // Its circle comes and goes with the panel instead of standing there at once.

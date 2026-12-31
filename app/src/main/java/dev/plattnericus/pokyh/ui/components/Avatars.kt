@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import dev.plattnericus.pokyh.core.calm.Work
 import dev.plattnericus.pokyh.core.calm.Calm
+import dev.plattnericus.pokyh.core.calm.HoldOpening
 import coil3.decode.DataSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -119,18 +120,26 @@ fun UntisAvatar(
      */
     cacheKey: String? = null,
     ink: Color? = null,
+    /** The app opens with this one: its picture is waited for, unless there is none. */
+    opens: Boolean = false,
 ) {
     val context = LocalContext.current
     val resolved = remember(rawImageUrl, auth?.school) { resolveUntisImageUrl(rawImageUrl, auth?.school ?: dev.plattnericus.pokyh.data.model.School.Default) }
     val diskCache = remember { ImageDiskCache(context.applicationContext) }
     val scope = rememberCoroutineScope()
+    var looked by remember(cacheKey) { mutableStateOf(false) }
     val stored by produceState<ByteArray?>(initialValue = null, cacheKey) {
         value = cacheKey?.let { diskCache.get(it) }
+        looked = true
     }
 
     // Under a photo that is there the letters go: whenever the page fades they would shine through the face.
     var pictured by remember(cacheKey, resolved) { mutableStateOf(false) }
     var arrived by remember(cacheKey, resolved) { mutableStateOf(false) }
+    // Which of the two pictures won't come: the stored one, the live one.
+    var spoilt by remember(cacheKey) { mutableStateOf(false) }
+    var refused by remember(resolved, auth) { mutableStateOf(resolved == null || auth == null) }
+    if (opens) HoldOpening { arrived || looked && (stored == null || spoilt) && refused }
     LaunchedEffect(arrived) {
         if (!arrived) return@LaunchedEffect
         delay(PICTURE_FADE)
@@ -145,6 +154,7 @@ fun UntisAvatar(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 onSuccess = { arrived = true },
+                onError = { spoilt = true },
                 modifier = Modifier.size(size).clip(PokyhShapes.pill),
             )
         }
@@ -186,6 +196,7 @@ fun UntisAvatar(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 onSuccess = { arrived = true },
+                onError = { refused = true },
                 modifier = Modifier.size(size).clip(PokyhShapes.pill),
             )
         }

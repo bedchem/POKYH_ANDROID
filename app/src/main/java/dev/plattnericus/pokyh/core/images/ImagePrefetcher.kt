@@ -3,6 +3,7 @@ package dev.plattnericus.pokyh.core.images
 import coil3.decode.BlackholeDecoder
 import coil3.request.CachePolicy
 import android.net.ConnectivityManager
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +92,13 @@ class ImagePrefetcher @Inject constructor(
                 }
                 .build()
             queue.trySend(request)
+        }
+    }
+
+    /** [urls] into the memory now, all at once: for the page that is about to be seen. Returns when they are in, or won't come. */
+    suspend fun read(urls: List<String>) = coroutineScope {
+        urls.filter { it.isNotBlank() }.distinct().forEach { url ->
+            launch { SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).build()) }
         }
     }
 

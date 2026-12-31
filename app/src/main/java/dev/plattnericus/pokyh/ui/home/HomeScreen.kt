@@ -57,6 +57,7 @@ import dev.plattnericus.pokyh.ui.components.TileRowSkeleton
 import dev.plattnericus.pokyh.ui.components.headerScroll
 import dev.plattnericus.pokyh.ui.mensa.MissingMensaCard
 import dev.plattnericus.pokyh.ui.moderation.ModerationBanner
+import dev.plattnericus.pokyh.core.calm.HoldOpening
 import dev.plattnericus.pokyh.ui.moderation.rememberServerNow
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.ui.pixel.PixelSprite
@@ -83,6 +84,12 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
+    val parentDays by viewModel.parentDays.collectAsStateWithLifecycle()
+    // The app opens with all of the page. Parent days are only WebUntis' to say.
+    HoldOpening {
+        val asksUntis = state.session?.let { it.hasUntis && !it.isRegister } == true
+        state.whole && (state.error != null || !asksUntis || parentDays.known || parentDays.failed)
+    }
 
     Column(Modifier.fillMaxSize().wideContent()) {
         // The greeting is the heading here, as on iOS; the bar only says whose app it is.

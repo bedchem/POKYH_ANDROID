@@ -718,6 +718,10 @@ class BackendClient @Inject constructor(
         return readDishesFromDisk()
     }
 
+    /** The same with its age; null when nothing is kept. */
+    suspend fun cachedMenu(): DishesResult? =
+        cachedDishesOrNull()?.let { DishesResult(it, savedAt = diskCache.savedAt(dishDiskKey) ?: 0L, stale = true) }
+
     /** A dish of the menu in memory, for the first frame of its page. */
     fun knownDish(id: String): Dish? = dishCache.stale(dishKey)?.firstOrNull { it.id == id }
 

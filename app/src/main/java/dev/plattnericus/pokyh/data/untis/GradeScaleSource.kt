@@ -21,7 +21,19 @@ suspend fun UntisClient.updateGradeScale(
     schoolYear: Int,
     current: Boolean,
     offlineStore: OfflineStore,
-) {
+) = settle(session, subjects) {
+    offlineStore.load(yearEndKey(session, schoolYear), Int.serializer()) {
+        schoolYearEnd(session, if (current) null else schoolYear) ?: error("no school year end")
+    }.value
+}
+
+/** The same from what this phone keeps: stored grades have their colours before anyone answers. */
+suspend fun storedGradeScale(session: UserSession, subjects: List<SubjectGrades>, schoolYear: Int, offlineStore: OfflineStore) =
+    settle(session, subjects) { offlineStore.peek(yearEndKey(session, schoolYear), Int.serializer())?.value }
+
+private fun yearEndKey(session: UserSession, schoolYear: Int) = "schoolyear-end-${session.schoolRef.loginName.lowercase()}-$schoolYear"
+
+private suspend fun settle(session: UserSession, subjects: List<SubjectGrades>, readYearEnd: suspend () -> Int?) {
     // The register marks 1 to 10 everywhere, with 6 to pass.
     if (session.isRegister) {
         GradeScales.current = GradeScales.Italian
@@ -33,12 +45,7 @@ suspend fun UntisClient.updateGradeScale(
     // No marks say nothing about the scale (another year, an empty answer): what this school's marks
     // settled before stays, or every grade on screen would lose its colour.
     if (marks.none { it.first > 0 } && settledFor == school) return
-    val yearEnd = runCatching {
-        offlineStore.load(
-            key = "schoolyear-end-${session.schoolRef.loginName.lowercase()}-$schoolYear",
-            serializer = Int.serializer(),
-        ) { schoolYearEnd(session, if (current) null else schoolYear) ?: error("no school year end") }.value
-    }.getOrNull()
+    val yearEnd = runCatching { readYearEnd() }.getOrNull()
     val scale = GradeScales.infer(marks, GradeScales.postcodeDigits(session.school?.address), yearEnd)
     GradeScales.current = scale
     settledFor = school.takeIf { scale.certain }

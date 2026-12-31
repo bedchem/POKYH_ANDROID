@@ -162,6 +162,7 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         private set
     private var fromSeat: Seat? = null
     private var from: Perch? = null
+    private var lightFrom: Perch? = null
     private var movedAt = if (starting) -60f else 0f
     private var shown = starting
 
@@ -199,6 +200,7 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         if (to == seat && shown) return
         val now = seconds()
         if (shown) {
+            lightFrom = if (seat is Seat.Field || seat == Seat.Logo) null else lightAt(now)
             from = where(now)
             fromSeat = seat
         } else {
@@ -213,6 +215,19 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
 
     /** It is there already, without coming up first (the app's own opening goes on from here). */
     val there get() = shown
+
+    /**
+     * Where the light behind it is. It lies on the stage and stays there, however the mascot leaps, ducks and
+     * comes up again; only to another place on the stage it glides along. Behind a field and round the logo
+     * there is none: it goes out where it was, and comes on where it is wanted next.
+     */
+    fun lightAt(t: Float): Perch? {
+        val before = lightFrom
+        val to = perch(seat).takeIf { seat !is Seat.Field } ?: return before
+        if (before == null) return to
+        val e = Travel.at(((t - movedAt) / LEAP).coerceIn(0f, 1f))
+        return Perch(lerp(before.x, to.x, e), lerp(before.y, to.y, e), lerp(before.unit, to.unit, e))
+    }
 
     fun where(t: Float): Perch? {
         val to = perch(seat) ?: return from
@@ -280,6 +295,11 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
     /** Since when it is full of energy; below zero: it isn't (yet). */
     var strainsAt by mutableFloatStateOf(-1f)
         private set
+    /** The order its words come in while it works, and how many have been there already ([WorkWords]). */
+    var words = 0
+        private set
+    fun wordsSaid(): Int = if (strainsAt < 0) 0 else ((seconds() - strainsAt) / WORD).toInt()
+
     /** Since when the app opens. */
     var openedAt by mutableFloatStateOf(-1f)
         private set
@@ -291,6 +311,7 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         film.gazeFree()
         sit(Seat.Floor)
         feel(Moods.calm)
+        words = kotlin.random.Random.nextInt()
         worksAt = seconds()
         strainsAt = -1f
         openedAt = -1f
@@ -331,6 +352,7 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         rest()
         shown = false
         from = null
+        lightFrom = null
         fromSeat = null
         say = null
         film.gazeFree()
@@ -353,6 +375,8 @@ internal class Stage(private val density: Float, largest: Float = LARGEST, start
         private const val LEAP = 0.56f
         /** Work done within this is not shown as work: longer than the app waits before it opens with its stored copy (AppState.QUICK_OPEN_MS). */
         private const val QUICK = 1f
+        /** How long each of its words stands. */
+        private const val WORD = 1.5f
         /** How long it is full of energy at least. */
         private const val SEEN = 0.7f
         /** A frame that took longer counts as this long. */

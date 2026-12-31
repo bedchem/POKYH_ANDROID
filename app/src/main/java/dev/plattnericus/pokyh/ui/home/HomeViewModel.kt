@@ -35,6 +35,7 @@ import dev.plattnericus.pokyh.data.storage.PreferencesStore
 import dev.plattnericus.pokyh.data.sync.Outbox
 import dev.plattnericus.pokyh.data.sync.OutboxItem
 import dev.plattnericus.pokyh.data.untis.UntisClient
+import dev.plattnericus.pokyh.data.untis.storedGradeScale
 import dev.plattnericus.pokyh.data.untis.updateGradeScale
 import dev.plattnericus.pokyh.state.AppState
 import dev.plattnericus.pokyh.ui.navigation.AppTab
@@ -103,6 +104,8 @@ class HomeViewModel @Inject constructor(
         /** At least one of the sampled weeks could not be loaded, so "no exams" is unknown. */
         val examsUnknown: Boolean = false,
         val loadingMensa: Boolean = true,
+        /** The photos of the dishes on the page are in the memory, or will not come. */
+        val photosRead: Boolean = false,
         val mensaWeek: List<MensaWeekDay> = emptyList(),
         /** The menu shown is this week's (otherwise next week's). */
         val mensaThisWeek: Boolean = true,
@@ -129,8 +132,10 @@ class HomeViewModel @Inject constructor(
         val messagesUnavailable: Boolean = false,
         /** WebUntis lets this account report absences: Home offers "Abwesenheit melden". */
         val canReport: Boolean = false,
+        val reportKnown: Boolean = false,
         /** The absences tile's small print: the rate and the hours missed (see loadAbsenceNote). */
         val absenceNote: String? = null,
+        val absencesKnown: Boolean = false,
         val openTodos: List<ApiTodo> = emptyList(),
         val todosLoaded: Boolean = false,
         /** Nothing loaded and nothing stored — the widget says so instead of "keine Todos". */
@@ -144,9 +149,18 @@ class HomeViewModel @Inject constructor(
         val examsLoaded: Boolean = false,
         val nextExam: TimetableEntry? = null,
         val error: String? = null,
-    )
+    ) {
+        /** Everything the page shows is there, or is known not to come: the app opens with it (core/calm/FirstPage.kt). */
+        val whole: Boolean
+            get() = error != null || !loadingMensa && (mensaWeek.next() == null || photosRead && !loadingDishRatings) &&
+                (session?.hasUntis == false || !loadingGrades && examsLoaded && !loadingMessages && todosLoaded && remindersLoaded && reportKnown && absencesKnown)
+    }
 
     private val _state = MutableStateFlow(UiState(session = appState.session.value))
+
+    /** What was read for [account] is shown only while that one is open: after a change of accounts, answers to the one before still arrive. */
+    private inline fun show(account: UserSession?, change: (UiState) -> UiState) =
+        _state.update { if (it.session?.username == account?.username) change(it) else it }
 
     /** Every exam from the sampled weeks; [nextUpcomingExam] picks against the clock. */
     @Volatile private var examCandidates: List<TimetableEntry> = emptyList()
@@ -157,12 +171,35 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<UiState> = _state.calmly().stateIn(viewModelScope, SharingStarted.Eagerly, _state.value)
 
     init {
-        viewModelScope.launch { appState.session.collect { s -> _state.update { it.copy(session = s) } } }
+        viewModelScope.launch {
+            appState.session.collect { s ->
+                val before = _state.value.session
+                if (s == null || before == null || s.username == before.username) {
+                    _state.update { it.copy(session = s) }
+                } else {
+                    // Another account: the page begins anew, with nothing of the one before.
+                    examCandidates = emptyList()
+                    absenceNews?.cancel()
+                    _state.value = UiState(session = s).withPending(outbox.pending.value)
+                    launch { loadAll() }
+                }
+            }
+        }
         viewModelScope.launch { loadAll() }
+        // Read here: this phone's copy knows it too, or the app would open with it as new again.
+        viewModelScope.launch {
+            appState.readMessages.collect { ids ->
+                val session = appState.session.value ?: return@collect
+                val kept = offlineStore.peek(inboxKey(session), inboxSerializer)?.value ?: return@collect
+                val list = kept.map { if (it.id in ids) it.copy(isRead = true) else it }
+                offlineStore.save(inboxKey(session), list, inboxSerializer)
+                show(session) { it.copy(recentMessages = list) }
+            }
+        }
         viewModelScope.launch {
             appState.blockedPeople.collect {
                 blocked = it
-                if (_state.value.remindersLoaded) showReminders(readReminders)
+                if (_state.value.remindersLoaded) showReminders(_state.value.session, readReminders)
             }
         }
         // "Nächste Schularbeit" moves on by itself once the shown exam has ended, without a reload.
@@ -206,7 +243,7 @@ class HomeViewModel @Inject constructor(
             appState.session.map { it?.apiToken != null }.distinctUntilChanged().collect { hasToken ->
                 if (hasToken) {
                     launch { loadBackendWidgets() }
-                    loadDishRatings(_state.value.mensaWeek.flatMap { day -> day.dishes }.map { dish -> dish.id })
+                    loadDishRatings(appState.session.value, _state.value.mensaWeek)
                 }
             }
         }
@@ -215,25 +252,34 @@ class HomeViewModel @Inject constructor(
         // absence note and whether "Abwesenheit melden" shows — loads for real now. Before, it
         // stayed on the offline result until the app was restarted.
         viewModelScope.launch {
+            var before = appState.session.value?.username
             appState.session
                 // The Digitales Register has no WebUntis token: there the POKYH one counts.
                 .map { it?.username to (if (it?.isRegister == true) it.apiToken != null else it?.bearerToken?.isNotEmpty()) }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { (_, hasToken) -> if (hasToken == true) loadAll() }
+                .collect { (username, hasToken) ->
+                    // Another account loads by itself (see above).
+                    val same = username == before
+                    before = username
+                    if (same && hasToken == true) loadAll()
+                }
         }
         // Queued Todos/Erinnerungen: count them, and reload once one has gone out.
         viewModelScope.launch {
             outbox.pending.collect { items ->
-                val user = appState.session.value?.username?.trim()?.lowercase()
-                val mine = items.filter { it.username == user }
-                val todos = mine.count { it.kind == OutboxItem.Kind.Todo }
-                val reminders = mine.count { it.kind == OutboxItem.Kind.Reminder }
-                val sent = todos < _state.value.pendingTodos || reminders < _state.value.pendingReminders
-                _state.update { it.copy(pendingTodos = todos, pendingReminders = reminders) }
-                if (sent) loadBackendWidgets()
+                val before = _state.value
+                val now = before.withPending(items)
+                _state.update { it.withPending(items) }
+                if (now.pendingTodos < before.pendingTodos || now.pendingReminders < before.pendingReminders) loadBackendWidgets()
             }
         }
+    }
+
+    private fun UiState.withPending(items: List<OutboxItem>): UiState {
+        val user = session?.username?.trim()?.lowercase()
+        val mine = items.filter { it.username == user }
+        return copy(pendingTodos = mine.count { it.kind == OutboxItem.Kind.Todo }, pendingReminders = mine.count { it.kind == OutboxItem.Kind.Reminder })
     }
 
     /**
@@ -251,8 +297,8 @@ class HomeViewModel @Inject constructor(
         val reminderSerializer = ListSerializer(ApiReminder.serializer())
 
         // What this phone kept, at once.
-        offlineStore.peek(todoKey, todoSerializer)?.let { showTodos(it.value) }
-        offlineStore.peek(reminderKey, reminderSerializer)?.let { showReminders(it.value) }
+        offlineStore.peek(todoKey, todoSerializer)?.let { showTodos(stored, it.value) }
+        offlineStore.peek(reminderKey, reminderSerializer)?.let { showReminders(stored, it.value) }
         // The sign-in is still on its way: its token starts this again (see above).
         if (stored.apiToken == null && appState.catchingUp.value && appState.awaitApiToken() != null) return
 
@@ -262,12 +308,14 @@ class HomeViewModel @Inject constructor(
         coroutineScope {
             launch {
                 showTodos(
+                    session,
                     if (token == null) offlineStore.peek(todoKey, todoSerializer)?.value
                     else runCatching { offlineStore.load(todoKey, todoSerializer) { backendClient.todos(session.username, token) }.value }.getOrNull(),
                 )
             }
             launch {
                 showReminders(
+                    session,
                     if (token == null || classId == null) offlineStore.peek(reminderKey, reminderSerializer)?.value
                     else runCatching { offlineStore.load(reminderKey, reminderSerializer) { backendClient.reminders(classId, token) }.value }.getOrNull(),
                 )
@@ -275,7 +323,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun showTodos(todos: List<ApiTodo>?) = _state.update {
+    private fun showTodos(account: UserSession?, todos: List<ApiTodo>?) = show(account) {
         it.copy(openTodos = todos.orEmpty().filter { t -> !t.done }, todosLoaded = true, todosUnavailable = todos == null)
     }
 
@@ -283,12 +331,13 @@ class HomeViewModel @Inject constructor(
     @Volatile private var readReminders: List<ApiReminder>? = null
 
     /** Only what is still to come, as on the web's tile, and nothing of blocked people. */
-    private fun showReminders(reminders: List<ApiReminder>?) {
+    private fun showReminders(account: UserSession?, reminders: List<ApiReminder>?) {
+        if (_state.value.session?.username != account?.username) return
         readReminders = reminders
         val now = java.time.Instant.now()
         val ahead = visibleReminders(reminders.orEmpty(), blocked)
             .filter { r -> dev.plattnericus.pokyh.ui.reminders.parseRemindAt(r.remindAt)?.let { !it.isBefore(now) } ?: true }
-        _state.update { it.copy(upcomingReminders = ahead, remindersLoaded = true, remindersUnavailable = reminders == null) }
+        show(account) { it.copy(upcomingReminders = ahead, remindersLoaded = true, remindersUnavailable = reminders == null) }
     }
 
     /** Bound to [dev.plattnericus.pokyh.ui.components.ErrorStateView]'s retry action. */
@@ -326,13 +375,13 @@ class HomeViewModel @Inject constructor(
     private suspend fun loadAll(force: Boolean = false) = withContext(Work.reading) { readAll(force) }
 
     private suspend fun readAll(force: Boolean) {
-        _state.update { it.copy(error = null) }
         val session = appState.session.value
+        show(session) { it.copy(error = null) }
         try {
             coroutineScope {
                 // Mensa kommt aus dem Backend -> immer; Stundenplan/Noten/Prüfungen nur mit
                 // verknüpftem WebUntis-Konto.
-                val mensaJob = async { loadMensa(force) }
+                val mensaJob = async { loadMensa(session, force) }
                 val backendJob = async { loadBackendWidgets() }
                 if (session?.hasUntis == true) {
                     val weekJob = async { loadThisWeek(session) }
@@ -344,20 +393,23 @@ class HomeViewModel @Inject constructor(
                     val absencesJob = async { loadAbsenceNote(session) }
                     val messagesJob = async { loadMessages(session) }
                     launch { parentDaysStore.load(force) }
-                    launch { offlineStore.mayReportAbsence(session, untisClient) { may -> _state.update { it.copy(canReport = may) } } }
+                    launch {
+                        offlineStore.mayReportAbsence(session, untisClient) { may -> show(session) { it.copy(canReport = may, reportKnown = true) } }
+                        show(session) { it.copy(reportKnown = true) }
+                    }
                     weekJob.await()
                     gradesJob.await()
                     examsJob.await()
                     absencesJob.await()
                     messagesJob.await()
                 } else {
-                    _state.update { it.copy(loadingGrades = false, examsLoaded = true, loadingMessages = false) }
+                    show(session) { it.copy(loadingGrades = false, examsLoaded = true, loadingMessages = false) }
                 }
                 mensaJob.await()
                 backendJob.await()
             }
         } catch (e: Exception) {
-            _state.update { it.copy(error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) }
+            show(session) { it.copy(error = e.message ?: dev.plattnericus.pokyh.core.i18n.I18n.s.common.unknownError) }
         }
     }
 
@@ -368,17 +420,23 @@ class HomeViewModel @Inject constructor(
      */
     /** The inbox, as Nachrichten keeps it (same key), the stored copy first. */
     private suspend fun loadMessages(session: UserSession) {
-        val key = "messages-${session.username.lowercase()}-${dev.plattnericus.pokyh.data.model.MessageFolder.Inbox.rawValue}"
-        val serializer = ListSerializer(dev.plattnericus.pokyh.data.model.MessagePreview.serializer())
-        runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.let { c -> _state.update { it.copy(recentMessages = c.value, loadingMessages = false) } }
+        val key = inboxKey(session)
+        runCatching { offlineStore.peek(key, inboxSerializer) }.getOrNull()?.let { c ->
+            appState.inboxRead(session.username, c.value)
+            show(session) { it.copy(recentMessages = c.value, loadingMessages = false) }
+        }
         val fresh = runCatching {
-            offlineStore.load(key, serializer) { untisClient.messages(session, dev.plattnericus.pokyh.data.model.MessageFolder.Inbox) }.value
+            offlineStore.load(key, inboxSerializer) { untisClient.messages(session, dev.plattnericus.pokyh.data.model.MessageFolder.Inbox) }.value
         }.getOrNull()
-        _state.update {
+        if (fresh != null) appState.inboxRead(session.username, fresh)
+        show(session) {
             if (fresh != null) it.copy(recentMessages = fresh, loadingMessages = false, messagesUnavailable = false)
             else it.copy(loadingMessages = false, messagesUnavailable = it.recentMessages.isEmpty())
         }
     }
+
+    private fun inboxKey(session: UserSession) = "messages-${session.username.lowercase()}-${dev.plattnericus.pokyh.data.model.MessageFolder.Inbox.rawValue}"
+    private val inboxSerializer get() = ListSerializer(dev.plattnericus.pokyh.data.model.MessagePreview.serializer())
 
     /** The exam's day in the Stundenplan. */
     fun openTimetableAt(dateNum: Int, lessonId: Int? = null) = appState.openTimetableAt(dateNum, lessonId)
@@ -398,7 +456,7 @@ class HomeViewModel @Inject constructor(
             val list = runCatching { offlineStore.peek(key, serializer) }.getOrNull()?.value ?: return
             val official = runCatching { offlineStore.peek(minutesKey, minutesSerializer) }.getOrNull()?.value
             val text = calc.note(context, session.studentId, year, list, official)
-            _state.update { it.copy(absenceNote = text) }
+            show(session) { it.copy(absenceNote = text, absencesKnown = true) }
         }
         note()
         val from = SchoolDates.yearStart(year).toString()
@@ -433,6 +491,7 @@ class HomeViewModel @Inject constructor(
                 }.onSuccess { note() }
             }
         }
+        show(session) { it.copy(absencesKnown = true) }
     }
 
     private suspend fun preloadTimetable(session: UserSession) {
@@ -463,39 +522,44 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun loadGrades(session: UserSession) {
-        _state.update { it.copy(loadingGrades = true) }
-        // The year's subject colours from the stored grades at once, before the timetable draws.
-        runCatching {
-            offlineStore.peek("grades-${session.studentId}-${SchoolDates.currentSchoolYear}", ListSerializer(SubjectGrades.serializer()))
-        }.getOrNull()?.let { stored -> dev.plattnericus.pokyh.ui.theme.SubjectHues.setYear(stored.value.map { it.subjectName }) }
-        try {
-            // Same key as the Noten tab, so either screen having loaded online is enough.
-            val subjects = offlineStore.load(
-                key = "grades-${session.studentId}-${SchoolDates.currentSchoolYear}",
-                serializer = ListSerializer(SubjectGrades.serializer()),
-            ) { untisClient.grades(session, session.studentId, null) }.value
-            // Subject colours for the whole year (SubjectHues.setYear), and the grading scale.
-            untisClient.updateGradeScale(session, subjects, SchoolDates.currentSchoolYear, true, offlineStore)
-            dev.plattnericus.pokyh.ui.theme.SubjectHues.setYear(subjects.map { it.subjectName })
-            dev.plattnericus.pokyh.core.util.GradeEntryOrder.observe(subjects)
-            // As on the web's Home (home/page.tsx parseGrades): the grades entered last, newest
-            // first — not the latest exam dates (GradeEntryOrder, the web's lib/grade-order.ts).
-            val items = subjects.flatMap { subj -> subj.grades.filter { it.markDisplayValue != 0.0 }.map { subj to it } }
-                .sortedWith(dev.plattnericus.pokyh.core.util.GradeEntryOrder.comparator<Pair<SubjectGrades, GradeEntry>> { it.second })
-                .take(3)
-                .map { (subj, g) ->
-                    RecentGrade(id = g.id, subject = subj.subjectName, value = g.markDisplayValue, date = g.date, examType = g.examType, lessonId = subj.lessonId)
-                }
-            val counted = subjects.flatMap { s -> s.grades }.weighted()
-            _state.update {
-                it.copy(
-                    gradeAverage = if (counted.isEmpty()) null else GradeMath.mean(counted),
-                    subjectCount = subjects.size,
-                )
+        // Same key as the Noten tab, so either screen having loaded online is enough.
+        val year = SchoolDates.currentSchoolYear
+        val key = "grades-${session.studentId}-$year"
+        val serializer = ListSerializer(SubjectGrades.serializer())
+        // What this phone kept, at once, in its colours.
+        if (_state.value.loadingGrades) runCatching {
+            offlineStore.peek(key, serializer)?.value?.let { kept ->
+                storedGradeScale(session, kept, year, offlineStore)
+                showGrades(session, kept)
             }
-            _state.update { it.copy(recentGrades = items, loadingGrades = false, gradesUnavailable = false) }
+        }
+        try {
+            val subjects = offlineStore.load(key, serializer) { untisClient.grades(session, session.studentId, null) }.value
+            untisClient.updateGradeScale(session, subjects, year, true, offlineStore)
+            dev.plattnericus.pokyh.core.util.GradeEntryOrder.observe(subjects)
+            showGrades(session, subjects)
         } catch (e: Exception) {
-            _state.update { it.copy(loadingGrades = false, gradesUnavailable = it.recentGrades.isEmpty()) }
+            show(session) { it.copy(loadingGrades = false, gradesUnavailable = it.recentGrades.isEmpty()) }
+        }
+    }
+
+    private fun showGrades(session: UserSession, subjects: List<SubjectGrades>) {
+        // Subject colours for the whole year, before the timetable draws.
+        dev.plattnericus.pokyh.ui.theme.SubjectHues.setYear(subjects.map { it.subjectName })
+        // As on the web's Home (home/page.tsx parseGrades): the grades entered last, newest
+        // first — not the latest exam dates (GradeEntryOrder, the web's lib/grade-order.ts).
+        val items = subjects.flatMap { subj -> subj.grades.filter { it.markDisplayValue != 0.0 }.map { subj to it } }
+            .sortedWith(dev.plattnericus.pokyh.core.util.GradeEntryOrder.comparator<Pair<SubjectGrades, GradeEntry>> { it.second })
+            .take(3)
+            .map { (subj, g) ->
+                RecentGrade(id = g.id, subject = subj.subjectName, value = g.markDisplayValue, date = g.date, examType = g.examType, lessonId = subj.lessonId)
+            }
+        val counted = subjects.flatMap { s -> s.grades }.weighted()
+        show(session) {
+            it.copy(
+                gradeAverage = if (counted.isEmpty()) null else GradeMath.mean(counted), subjectCount = subjects.size,
+                recentGrades = items, loadingGrades = false, gradesUnavailable = false,
+            )
         }
     }
 
@@ -522,6 +586,20 @@ class HomeViewModel @Inject constructor(
             val startMonday = mondayOfWeek(todayLocalDate())
             // Three weeks, as the web: an exam further away is not the next thing to prepare for.
             val weekStarts = (0..2).map { startMonday.plus(it * 7, DateTimeUnit.DAY) }
+            val listKey = "examlist-${session.studentId}"
+            val serializer = ListSerializer(TimetableEntry.serializer())
+            // What this phone kept, at once, where it says for certain what comes next.
+            if (!_state.value.examsLoaded) runCatching {
+                val kept = weekStarts.map { offlineStore.peek("tt-${session.studentId}-$it", serializer)?.value }
+                val listed = offlineStore.peek(listKey, serializer)?.value ?: return@runCatching
+                val certain = kept.takeWhile { it != null }.filterNotNull()
+                val candidates = examsAhead(certain.flatten(), listed, today)
+                val next = nextUpcomingExam(candidates)
+                val until = weekStarts[0].plus(certain.size * 7, DateTimeUnit.DAY)
+                if (certain.size == kept.size || next != null && next.date < until.year * 10000 + until.month.number * 100 + until.day) {
+                    showExams(session, candidates, unknown = false)
+                }
+            }
             val weeks = coroutineScope {
                 weekStarts.map { monday ->
                     async {
@@ -530,7 +608,7 @@ class HomeViewModel @Inject constructor(
                         runCatching {
                             offlineStore.load(
                                 key = "tt-${session.studentId}-$monday",
-                                serializer = ListSerializer(TimetableEntry.serializer()),
+                                serializer = serializer,
                             ) { untisClient.timetable(session, session.studentId, monday.toString()) }
                         }.getOrNull()
                     }
@@ -539,39 +617,41 @@ class HomeViewModel @Inject constructor(
             // The exam list (next 14 days) beside the timetable, as the web: a list-only exam counts too.
             val listed = runCatching {
                 val until = java.time.LocalDate.now().plusDays(14)
-                untisClient.exams(session, today, until.year * 10000 + until.monthValue * 100 + until.dayOfMonth)
+                offlineStore.load(listKey, serializer) { untisClient.exams(session, today, until.year * 10000 + until.monthValue * 100 + until.dayOfMonth) }.value
             }.getOrDefault(emptyList())
-            examCandidates = (weeks.filterNotNull().flatMap { it.value }.filter { it.isExam && it.date >= today } + listed.filter { it.date >= today })
-                .distinctBy { "${it.date}-${it.startTime}-${it.subjectName}" }
-            val next = nextUpcomingExam(examCandidates)
-            val unknown = weeks.any { it == null || (it.stale && it.value.isEmpty()) }
-            _state.update {
-                it.copy(
-                    nextExam = next,
-                    examsLoaded = true,
-                    examsUnknown = unknown,
-                )
-            }
+            showExams(
+                session,
+                examsAhead(weeks.filterNotNull().flatMap { it.value }, listed, today),
+                unknown = weeks.any { it == null || (it.stale && it.value.isEmpty()) },
+            )
         } catch (e: Exception) {
-            _state.update { it.copy(examsLoaded = true, examsUnknown = true) }
+            show(session) { it.copy(examsLoaded = true, examsUnknown = true) }
         }
     }
 
-    private suspend fun loadMensa(force: Boolean = false) {
-        _state.update { it.copy(loadingMensa = true) }
+    private fun examsAhead(lessons: List<TimetableEntry>, listed: List<TimetableEntry>, today: Int): List<TimetableEntry> =
+        (lessons.filter { it.isExam && it.date >= today } + listed.filter { it.date >= today }).distinctBy { "${it.date}-${it.startTime}-${it.subjectName}" }
+
+    private fun showExams(session: UserSession, exams: List<TimetableEntry>, unknown: Boolean) {
+        if (_state.value.session?.username == session.username) examCandidates = exams
+        show(session) { it.copy(nextExam = nextUpcomingExam(exams), examsLoaded = true, examsUnknown = unknown) }
+    }
+
+    private suspend fun loadMensa(session: UserSession?, force: Boolean): Unit = coroutineScope {
+        // What this phone kept, at once. A menu with no day still to come says nothing, unless it is today's.
+        if (_state.value.loadingMensa) runCatching { backendClient.cachedMenu() }.getOrNull()?.let { kept ->
+            val week = mensaWeek(kept.dishes)
+            val fromToday = java.time.Instant.ofEpochMilli(kept.savedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+            if (week.next() != null || fromToday) {
+                showMenu(session, week, kept)
+                launch { readPhotos(session, week) }
+                showKnownRatings(session, week)
+            }
+        }
         try {
             val mensa = backendClient.dishesWithFreshness(force)
             val week = mensaWeek(mensa.dishes)
-            _state.update {
-                it.copy(
-                    mensaWeek = week,
-                    mensaThisWeek = week.any { day -> day.isToday },
-                    loadingMensa = false,
-                    mensaSavedAt = mensa.savedAt,
-                    mensaStale = mensa.stale,
-                )
-            }
-            loadDishRatings(week.flatMap { day -> day.dishes }.map { dish -> dish.id })
+            showMenu(session, week, mensa)
             // Home shows three dishes per day at thumbnail size; the Mensa tab and the dish
             // sheet show the same photos full-width. Pulling them now — while this screen is
             // already talking to the server — is what makes those screens instant, and what
@@ -581,45 +661,61 @@ class HomeViewModel @Inject constructor(
             val photos = week.flatMap { day -> day.dishes }.mapNotNull { it.imageUrl }
             imagePrefetcher.prefetch(photos.mapNotNull { dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.PLATE) })
             imagePrefetcher.prefetch(week.take(1).flatMap { day -> day.dishes }.mapNotNull { it.imageUrl }.flatMap { listOfNotNull(dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.CARD), dev.plattnericus.pokyh.core.images.DishImages.url(it, dev.plattnericus.pokyh.core.images.DishImages.TABLE)) })
+            launch { readPhotos(session, week) }
+            loadDishRatings(session, week)
         } catch (e: Exception) {
-            _state.update { it.copy(loadingMensa = false) }
+            show(session) { it.copy(loadingMensa = false) }
+        }
+    }
+
+    private fun showMenu(session: UserSession?, week: List<MensaWeekDay>, menu: BackendClient.DishesResult) = show(session) {
+        it.copy(mensaWeek = week, mensaThisWeek = week.any { day -> day.isToday }, loadingMensa = false, mensaSavedAt = menu.savedAt, mensaStale = menu.stale)
+    }
+
+    /** The photos the page draws ([MensaBlock]) into the memory: they are there in the frame the page comes with. */
+    private suspend fun readPhotos(session: UserSession?, week: List<MensaWeekDay>) {
+        val sizes = dev.plattnericus.pokyh.core.images.DishImages
+        imagePrefetcher.read(week.next().shown().mapIndexedNotNull { i, dish -> sizes.url(dish.imageUrl, if (i == 0) sizes.CARD else sizes.PLATE) })
+        show(session) { it.copy(photosRead = true) }
+    }
+
+    /** The stars this phone knows already; nothing is waited for when those are all the page shows. */
+    private suspend fun showKnownRatings(session: UserSession?, week: List<MensaWeekDay>) {
+        val ids = week.flatMap { day -> day.dishes }.map { dish -> dish.id }.distinct()
+        val stored = backendClient.storedRatings(ids)
+        val cached = backendClient.cachedRatings(ids)
+        val shown = week.next().shown()
+        show(session) {
+            val known = stored + it.dishRatings + cached
+            it.copy(dishRatings = known, loadingDishRatings = it.loadingDishRatings && shown.any { dish -> dish.id !in known })
         }
     }
 
     /** The star averages for the week's dishes in one batch call, so the home strip can show a
      * rating per dish without a request per card. Needs a POKYH backend token; without one the
      * cards simply show no stars. */
-    private suspend fun loadDishRatings(ids: List<String>) {
-        val unique = ids.distinct()
+    private suspend fun loadDishRatings(session: UserSession?, week: List<MensaWeekDay>) {
+        val unique = week.flatMap { day -> day.dishes }.map { dish -> dish.id }.distinct()
+        if (unique.isEmpty()) return
+        showKnownRatings(session, week)
+        // The sign-in is still on its way: its token starts this again (see above).
+        if (session?.apiToken == null && appState.catchingUp.value && appState.awaitApiToken() != null) return
         val token = appState.session.value?.apiToken
-        if (unique.isEmpty() || token == null) {
-            // Nothing to fetch, or no backend token to fetch it with — either way the stars are
-            // as resolved as they are going to get, so stop the placeholder. Offline, show the
-            // stars stored last time and mark the rest unknown rather than unrated.
-            val offline = token == null && appState.isOffline.value
-            val stored = if (offline) backendClient.storedRatings(unique) else emptyMap()
-            _state.update {
-                it.copy(dishRatings = stored + it.dishRatings, loadingDishRatings = false, dishRatingsUnavailable = offline)
-            }
+        if (token == null) {
+            // Without a token the stars are as resolved as they are going to get, so stop the
+            // placeholder. Offline, the ones not stored are unknown rather than unrated.
+            val away = appState.isOffline.value || appState.catchingUp.value
+            show(session) { it.copy(loadingDishRatings = false, dishRatingsUnavailable = away) }
             return
-        }
-        // Whatever the shared cache already knows, immediately — the Mensa tab and Home look at
-        // the same dishes, so arriving from there usually means the stars are already known.
-        val cached = backendClient.cachedRatings(unique)
-        if (cached.isNotEmpty()) {
-            _state.update { it.copy(dishRatings = it.dishRatings + cached, loadingDishRatings = false) }
         }
         runCatching { backendClient.dishRatingsBatch(unique, token) }
             .onSuccess { batch ->
-                _state.update {
+                show(session) {
                     it.copy(dishRatings = it.dishRatings + batch, loadingDishRatings = false, dishRatingsUnavailable = false)
                 }
             }
             .onFailure {
-                val stored = backendClient.storedRatings(unique)
-                _state.update {
-                    it.copy(dishRatings = stored + it.dishRatings, loadingDishRatings = false, dishRatingsUnavailable = true)
-                }
+                show(session) { it.copy(loadingDishRatings = false, dishRatingsUnavailable = true) }
             }
     }
 
@@ -668,3 +764,9 @@ class HomeViewModel @Inject constructor(
     }
 
 }
+
+/** The day the page shows: today, or the next one with a menu. */
+internal fun List<HomeViewModel.MensaWeekDay>.next(): HomeViewModel.MensaWeekDay? = firstOrNull { !it.isPast && it.dishes.isNotEmpty() }
+
+/** Its dishes on the page: the first one large, the others as rows. */
+internal fun HomeViewModel.MensaWeekDay?.shown(): List<Dish> = this?.dishes.orEmpty().take(3)

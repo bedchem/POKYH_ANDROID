@@ -1,6 +1,9 @@
 package dev.plattnericus.pokyh.ui
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.plattnericus.pokyh.core.calm.FirstPage
+import dev.plattnericus.pokyh.core.calm.LocalFirstPage
 import dev.plattnericus.pokyh.ui.theme.onePicture
 import dev.plattnericus.pokyh.ui.navigation.PokyhDestinations
 import dev.plattnericus.pokyh.core.notifications.NotificationRoute
@@ -98,6 +101,8 @@ fun PokyhApp(appState: AppState) {
     }
     // Behind the stage's last scene the app is built when the scene says so (StageOpening).
     var built by remember(phase) { mutableStateOf(opening.value == null || opening.value == Opening.Again) }
+    // And it opens once all of its first page is there.
+    val firstPage = remember(phase) { FirstPage() }
     // Otherwise the scene leaves the stage as it was in the beginning.
     if (still) LaunchedEffect(phase) { if (phase == AppState.Phase.Authed) stage.reset() }
     // The logo comes alive and leaps to where the mascot is wanted.
@@ -149,7 +154,11 @@ fun PokyhApp(appState: AppState) {
                     Modifier.onePicture { opening.value != null }
                         // Beneath the sign-in of another account nothing of it is read out.
                         .then(if (adding) Modifier.clearAndSetSemantics {} else Modifier),
-                ) { WhileOpen({ appState.phase.value == AppState.Phase.Authed }) { AuthedShell(appState, open = { opening.value == null }) } }
+                ) {
+                    WhileOpen({ appState.phase.value == AppState.Phase.Authed }) {
+                        CompositionLocalProvider(LocalFirstPage provides firstPage) { AuthedShell(appState, open = { opening.value == null }) }
+                    }
+                }
             }
         }
 
@@ -213,6 +222,8 @@ fun PokyhApp(appState: AppState) {
                 name = session?.let(::firstNameOf),
                 onStanding = { built = true },
                 onDone = { opening.value = null },
+                page = firstPage,
+                register = session?.isRegister == true,
             )
         }
 

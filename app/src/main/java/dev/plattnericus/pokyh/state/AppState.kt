@@ -142,6 +142,16 @@ class AppState @Inject constructor(
     private val _unreadMessages = MutableStateFlow(0)
     val unreadMessages: StateFlow<Int> = _unreadMessages.asStateFlow()
 
+    /** Whose inbox [unreadMessages] was counted in. */
+    @Volatile private var unreadOf: String? = null
+
+    /** The inbox of [username] as Home shows it: the badge comes with the page, not only after the next look at the server. */
+    fun inboxRead(username: String, messages: List<dev.plattnericus.pokyh.data.model.MessagePreview>) {
+        if (_session.value?.username != username) return
+        unreadOf = username
+        _unreadMessages.value = messages.count { !it.isRead }
+    }
+
     /** Called when messages are opened or marked read, so the badge drops immediately. */
     fun messageWasRead(count: Int = 1, ids: Collection<Int> = emptyList()) {
         _unreadMessages.value = (_unreadMessages.value - count).coerceAtLeast(0)
@@ -1018,7 +1028,7 @@ class AppState @Inject constructor(
             syncedFor = s.username
             lastNotifSync = 0L
             lastHeavySync = 0L
-            _unreadMessages.value = 0
+            if (unreadOf != s.username) _unreadMessages.value = 0
         }
         if (lastNotifSync > 0 && now - lastNotifSync <= NOTIF_SYNC_THROTTLE_MS) return
         lastNotifSync = now

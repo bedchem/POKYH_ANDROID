@@ -79,6 +79,7 @@ fun CurrentUserAvatar(
         size = size,
         color = tone.fill,
         ink = tone.ink,
+        opens = true,
     )
 }
 

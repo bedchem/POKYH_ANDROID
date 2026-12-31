@@ -259,7 +259,7 @@ internal fun MensaBlock(
 ) {
     val t = strings().home
     val colors = PokyhTheme.colors
-    val day = week.firstOrNull { !it.isPast && it.dishes.isNotEmpty() }
+    val day = week.next()
     if (!loading && day == null) return
     val title = when {
         day == null || day.isToday -> t.mensaToday
@@ -275,7 +275,7 @@ internal fun MensaBlock(
             TileRowSkeleton(rows = 1)
             return@PokyhSection
         }
-        val dishes = day.dishes.take(3)
+        val dishes = day.shown()
         val lead = dishes.first()
         PokyhCard(if (paired) Modifier.fillMaxHeight() else Modifier, padding = PokyhSpacing.sm) {
             // Alone beside the longer messages the dish stands in the middle of its card.

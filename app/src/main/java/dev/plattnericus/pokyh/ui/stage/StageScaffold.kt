@@ -16,7 +16,6 @@ import dev.plattnericus.pokyh.ui.pixel.Wear
 import dev.plattnericus.pokyh.core.art.Season
 import dev.plattnericus.pokyh.core.art.LocalSeason
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.runtime.mutableIntStateOf
 import dev.plattnericus.pokyh.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.ColorFilter
@@ -53,6 +52,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +64,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -261,19 +263,35 @@ private fun BoxScope.StartName(stage: Stage) {
 /** Soft light behind it where it stands free. */
 @Composable
 private fun Spotlight(stage: Stage, dark: Boolean) {
+    val light = rememberLight(stage, dark)
+    Canvas(Modifier.fillMaxSize().ownLayer()) { light(stage, light()) }
+}
+
+/** The light's colour, nothing at all where the mascot does not stand free. Asked while drawing. */
+@Composable
+internal fun rememberLight(stage: Stage, dark: Boolean): () -> Color {
     // Deeper than the stage in light, so the white sheet in front of it stays an edge of its own.
     val light = if (dark) Color.White.copy(alpha = 0.045f) else Brand.accent.copy(alpha = 0.13f)
     val lit = stage.seat !is Seat.Field && stage.seat != Seat.Logo
     val seen = remember { Animatable(if (lit) 1f else 0f) }
     LaunchedEffect(lit) { seen.animateTo(if (lit) 1f else 0f, tween(300)) }
-    Canvas(Modifier.fillMaxSize().ownLayer()) {
-        val p = stage.where(stage.now()) ?: return@Canvas
-        if (seen.value <= 0.01f || p.unit < 2f * density) return@Canvas
-        // It keeps its place when the mascot ducks.
-        val y = (if (p.ground || p.standing) p.groundY else p.y) - Stage.LIGHT_MIDDLE * p.unit
-        drawCircle(light.copy(alpha = light.alpha * seen.value), radius = Stage.LIGHT * p.unit, center = Offset(p.x, y))
-    }
+    return { light.copy(alpha = light.alpha * seen.value) }
 }
+
+/**
+ * Draws the light. It lies on the stage: right after the stage's colour, beneath all that stands or slides in
+ * front of it. [open]: the app is open that far already (pixels), and the light only round it.
+ */
+internal fun DrawScope.light(stage: Stage, color: Color, open: Float = 0f) {
+    val p = stage.lightAt(stage.now()) ?: return
+    val far = Stage.LIGHT * p.unit
+    if (color.alpha <= 0.001f || p.unit < 2f * density || open >= far) return
+    if (open <= 0f) drawCircle(color, far, lightMiddle(p))
+    else drawCircle(color, (far + open) / 2, lightMiddle(p), style = Stroke(far - open))
+}
+
+/** The middle of the light, and of the circle the app opens in. */
+internal fun lightMiddle(p: Perch) = Offset(p.x, p.groundY - Stage.LIGHT_MIDDLE * p.unit)
 
 // ── The mascot ───────────────────────────────────────────────────────────────
 
@@ -551,10 +569,10 @@ internal fun BoxScope.WorkWords(stage: Stage, status: String, register: Boolean)
     val long = stage.strainsAt >= 0
     // What the app itself has to say comes first.
     if (long && waiting && status != t.connecting) return StageWords(stage, status, "", large = false)
-    val words = remember(t) { t.workWords.shuffled() }
+    val words = remember(t, stage.words) { t.workWords.shuffled(kotlin.random.Random(stage.words)) }
     val on = listOf(if (register) t.workRegister else "WebUntis", t.workData, "POKYH")
-    var n by remember { mutableIntStateOf(0) }
-    LaunchedEffect(long) { while (long) { delay(1500); n++ } }
+    // By the stage's clock: from the sign-in to the app's opening the same words go on.
+    val n by remember { derivedStateOf { stage.wordsSaid() } }
     StageWords(stage, if (long) words[n % words.size] else "", if (long) on[n % on.size] else "", large = false)
 }
 

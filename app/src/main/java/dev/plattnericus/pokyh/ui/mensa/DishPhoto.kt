@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.plattnericus.pokyh.core.calm.HoldOpening
 import dev.plattnericus.pokyh.core.images.DishImages
 import dev.plattnericus.pokyh.ui.theme.PokyhIcons
 import dev.plattnericus.pokyh.ui.theme.PokyhTheme
@@ -96,6 +97,8 @@ fun DishPhoto(url: String?, modifier: Modifier = Modifier, px: Int = DishImages.
             .build()
     }
     var plate by remember(address) { mutableStateOf(px >= DishImages.TABLE && drawn == null) }
+    var there by remember(address) { mutableStateOf(url.isNullOrBlank()) }
+    HoldOpening { there }
     Box(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         if (url.isNullOrBlank() || failed) {
             Box(
@@ -111,8 +114,8 @@ fun DishPhoto(url: String?, modifier: Modifier = Modifier, px: Int = DishImages.
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Fit,
                 onLoading = { measure(it.painter?.intrinsicSize) },
-                onSuccess = { measure(it.painter.intrinsicSize); plate = false },
-                onError = { if (it.painter == null) failed = true },
+                onSuccess = { measure(it.painter.intrinsicSize); plate = false; there = true },
+                onError = { if (it.painter == null) failed = true; there = true },
                 // The image takes its own shape inside the square, so the rounding sits on its real corners.
                 modifier = Modifier.aspectRatio(shape).clip(PhotoShape),
             )

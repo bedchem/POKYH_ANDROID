@@ -9,12 +9,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.EnterExitState
 import dev.plattnericus.pokyh.core.calm.HoldCalm
+import dev.plattnericus.pokyh.core.calm.LocalFirstPage
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -141,6 +143,9 @@ private fun NavGraphBuilder.page(
     CompositionLocalProvider(LocalPageArrives provides arrives) {
         Box(Modifier.fillMaxSize().then(give).then(transition.pageFade()).padding(top = LocalPageTop.current)) { this@composable.content(entry) }
     }
+    // After its content, which may still hold the app's opening.
+    val first = LocalFirstPage.current
+    SideEffect { first?.isThere() }
 }
 
 /** Registers every route from [PokyhDestinations] to its real screen composable. How they change: [arrive] and [pageFade]. */

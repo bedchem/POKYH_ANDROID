@@ -55,8 +55,10 @@ class BellStore @Inject constructor(
     data class State(
         val feed: BellFeed.Feed = BellFeed.Feed(emptyList(), emptyList()),
         val fresh: Set<String> = emptySet(),
-        /** New since the bell was last opened; 0 until the account's marks are in. */
+        /** New since the bell was last opened; what it said last until everything is read and the account's marks are in. */
         val newCount: Int = 0,
+        /** [newCount] is a number to go by; before, nothing is known of this account. */
+        val counted: Boolean = false,
         val streak: StreakView? = null,
         /** Nothing has arrived yet. */
         val loading: Boolean = true,
@@ -81,6 +83,10 @@ class BellStore @Inject constructor(
     private var seen = BellFeed.SeenState()
     private var synced = false
     private val asked = HashMap<BellFeed.Source, Long>()
+    /** What is being read right now: until all of it is in, the bell would count up number by number. */
+    private val reading = HashSet<BellFeed.Source>()
+    /** The number on this phone for the next start; -1 while there is none. */
+    private var kept = -1
     private val again = mapOf(
         BellFeed.Source.Todos to 30_000L, BellFeed.Source.Reminders to 30_000L,
         BellFeed.Source.Grades to 60_000L, BellFeed.Source.Messages to 60_000L, BellFeed.Source.Streak to 600_000L,
@@ -157,6 +163,10 @@ class BellStore @Inject constructor(
     /** Everything shown counts as seen. */
     fun seeAll() {
         saveSeen(BellFeed.markSeen(BellFeed.settleSeen(seen, current().feed, loaded(), System.currentTimeMillis()), current().feed))
+        // Also where it still stood there from last time.
+        if (current().newCount == 0) return
+        keepCount(0)
+        _state.update { it.copy(newCount = 0) }
     }
 
     /** These items leave the feed for good, on every device of the account. */
@@ -172,6 +182,10 @@ class BellStore @Inject constructor(
         seen = readSeen(who)
         synced = false
         asked.clear()
+        reading.clear()
+        // What it said last, at once.
+        kept = prefs.getInt("count_$who", -1)
+        _state.update { it.copy(newCount = maxOf(0, kept), counted = kept >= 0) }
         remoteSeen.clear()
         remoteCleared.clear()
         remoteRead = false
@@ -193,6 +207,19 @@ class BellStore @Inject constructor(
         if (at != null && !(force && now - at > (again[source] ?: 60_000L))) return false
         asked[source] = now
         return true
+    }
+
+    /** Reads [source] unless it was read just now. Nothing of an account that has since signed out counts. */
+    private fun read(source: BellFeed.Source, force: Boolean, block: suspend () -> Unit) {
+        if (!due(source, force)) return
+        val who = owner
+        reading += source
+        scope.launch {
+            block()
+            if (who != owner) return@launch
+            reading -= source
+            publishSoon()
+        }
     }
 
     private fun patch(who: String, change: (BellFeed.Input) -> BellFeed.Input, streak: StreakView? = null) {
@@ -225,7 +252,7 @@ class BellStore @Inject constructor(
     private fun load(session: UserSession, force: Boolean) {
         val who = owner
         if (session.hasUntis) {
-            if (due(BellFeed.Source.Grades, force)) scope.launch {
+            read(BellFeed.Source.Grades, force) {
                 val key = "grades-${session.studentId}-${SchoolDates.currentSchoolYear}"
                 val serializer = ListSerializer(SubjectGrades.serializer())
                 // What the Noten tab stored counts at once; the fresh answer replaces it.
@@ -237,7 +264,7 @@ class BellStore @Inject constructor(
                     }
                     .onFailure { asked.remove(BellFeed.Source.Grades) }
             }
-            if (due(BellFeed.Source.Messages, force)) scope.launch {
+            read(BellFeed.Source.Messages, force) {
                 runCatching { untisClient.messages(session, MessageFolder.Inbox) }
                     .onSuccess { list ->
                         patch(who, { i ->
@@ -251,7 +278,7 @@ class BellStore @Inject constructor(
             }
         }
         val token = session.apiToken ?: return
-        if (due(BellFeed.Source.Todos, force)) scope.launch {
+        read(BellFeed.Source.Todos, force) {
             runCatching { backendClient.todos(session.username, token) }
                 .onSuccess { list ->
                     patch(who, { i -> i.copy(todos = list.map { BellFeed.TodoIn(it.id, it.title, BellFeed.parseTime(it.dueAt), it.done) }) })
@@ -259,7 +286,7 @@ class BellStore @Inject constructor(
                 .onFailure { asked.remove(BellFeed.Source.Todos) }
         }
         val classId = session.classId
-        if (classId != null && due(BellFeed.Source.Reminders, force)) scope.launch {
+        if (classId != null) read(BellFeed.Source.Reminders, force) {
             runCatching { backendClient.reminders(classId, token) to appState.blockedPeople.first() }
                 .onSuccess { (all, blocked) ->
                     val list = all.filter { it.createdBy !in blocked }
@@ -278,7 +305,7 @@ class BellStore @Inject constructor(
                 }
                 .onFailure { asked.remove(BellFeed.Source.Reminders) }
         }
-        if (due(BellFeed.Source.Streak, force)) scope.launch {
+        read(BellFeed.Source.Streak, force) {
             runCatching { backendClient.accountActivity(token) }
                 .onSuccess { a ->
                     offlineStore.save(offlineStore.activityKey(session.username), a, dev.plattnericus.pokyh.data.model.ApiAccountActivity.serializer())
@@ -318,8 +345,12 @@ class BellStore @Inject constructor(
         val settled = BellFeed.settleSeen(seen, feed, loaded(), now)
         if (settled != seen) saveSeen(settled, republish = false)
         val fresh = BellFeed.freshKeys(feed, seen)
+        val counted = synced && reading.isEmpty()
+        // Without a connection only part of it is known: shown, but not for the next start.
+        if (counted && !appState.isOffline.value) keepCount(fresh.size)
         _state.update {
-            it.copy(feed = feed, fresh = fresh, newCount = if (synced) fresh.size else 0, loading = loaded().isEmpty(), now = now)
+            val shown = if (counted) it.copy(newCount = fresh.size, counted = true) else it
+            shown.copy(feed = feed, fresh = fresh, loading = loaded().isEmpty(), now = now)
         }
     }
 
@@ -346,10 +377,10 @@ class BellStore @Inject constructor(
         pulledAt = System.currentTimeMillis()
         val who = owner
         // The badge waits for the account's marks (at most 4 s), so another device's clearing
-        // never flashes up as new.
+        // never flashes up as new. No longer for what does not come either.
         scope.launch {
             delay(4_000)
-            if (who == owner && !synced) { synced = true; publish() }
+            if (who == owner && (!synced || reading.isNotEmpty())) { synced = true; reading.clear(); publish() }
         }
         scope.launch {
             runCatching { backendClient.bellMarks(token) }
@@ -396,6 +427,13 @@ class BellStore @Inject constructor(
             cleared = list("cleared"),
         )
     }.getOrDefault(BellFeed.SeenState())
+
+    /** What the badge says, for the next start. */
+    private fun keepCount(count: Int) {
+        if (owner.isEmpty() || count == kept) return
+        kept = count
+        prefs.edit().putInt("count_$owner", count).apply()
+    }
 
     private fun writeSeen(who: String, s: BellFeed.SeenState) {
         if (who.isEmpty()) return
